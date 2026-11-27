@@ -27,27 +27,16 @@
   <h2>Hours</h2>
   {% if report %}
   <table>
-    <tr><th>Employee</th><th>Category</th><th>Shifts</th><th>Total</th><th>Issues</th></tr>
+    <tr><th>Employee</th><th>Category</th><th>Issues</th></tr>
     {% for r in report %}
     <tr>
       <td>{{ r.name }}</td>
       <td><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
-      <td>
-        <details><summary>{{ r.shifts|length }} shift{{ '' if r.shifts|length == 1 else 's' }}</summary>
-          <ul class="shifts">
-          {% for s in r.shifts %}
-            <li>{{ s.in|dt }} → {% if s.out %}{{ s.out|dt('time') }}{% elif s.open %}<em>still in</em>{% else %}<strong class="bad">no clock-out</strong>{% endif %}
-                · {{ s.seconds|duration }}</li>
-          {% endfor %}
-          </ul>
-        </details>
-      </td>
-      <td><strong>{{ r.total_seconds|duration }}</strong></td>
       <td>{% if r.issues %}<span class="tag off">{{ r.issues }} to fix</span>{% else %}—{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
-  <p class="muted">A missed clock-out shows as “no clock-out” and counts 0 hours. Fix it by adding a manual punch below.</p>
+  <p class="muted">Issues are missed clock-outs (or a clock-out with no clock-in). Fix them by adding a manual punch below.</p>
   {% else %}<p class="muted">No time recorded in this range.</p>{% endif %}
 </section>
 

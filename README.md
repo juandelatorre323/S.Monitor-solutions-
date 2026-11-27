@@ -2,11 +2,11 @@
 
 A small web app that records clock-in and clock-out times from RFID tags.
 
-An employee taps their badge once to clock **in** and again to clock **out**. Every scan is saved with a timestamp, and the admin pages show who is on the clock, the full scan log and total hours.
+An employee taps their badge once to clock **in** and again to clock **out**. Every scan is saved with a timestamp, and the admin pages show who is on the clock and the full scan log. Hours can be exported to CSV.
 
 ## Features
 
-- **Kiosk page** (`/`): a large clock with a scan prompt. Each scan shows a coloured confirmation (welcome / goodbye with shift length) and a beep. A side panel lists who is on the clock right now.
+- **Kiosk page** (`/`): a large clock with a scan prompt. Each scan shows a coloured confirmation (welcome / goodbye with the time) and a beep. A side panel lists who is on the clock right now.
 - **Clocking in and out:** each scan flips the employee between IN and OUT, so they don't need to pick a button.
 - **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).
 - **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
@@ -14,7 +14,7 @@ An employee taps their badge once to clock **in** and again to clock **out**. Ev
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
-  - Logs & Hours: filter by employee and date. Hours per employee come from pairing IN/OUT scans, and a missing clock-out is flagged.
+  - Logs & Hours: filter by employee and date. Each employee in the range is listed with their category, and missing clock-outs are flagged as issues.
   - Manual punches to fix a forgotten clock-out, and deletion of bad punches.
   - CSV export of raw scans or of hours per shift, for payroll.
 - All data is kept in one SQLite file. No database server is needed.

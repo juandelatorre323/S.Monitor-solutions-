@@ -62,7 +62,6 @@ tr.inactive td { opacity: .55; }
 .tag.in { color: var(--in); background: var(--in-bg); }
 .tag.out { color: var(--out); background: var(--out-bg); }
 .tag.off { color: var(--err); background: var(--err-bg); }
-.shifts { margin: .4rem 0 0; padding-left: 1.1rem; }
 .flash { padding: .7rem 1rem; border-radius: 8px; margin-bottom: 1rem; }
 .flash.ok { background: var(--in-bg); color: var(--in); }
 .flash.error { background: var(--err-bg); color: var(--err); }

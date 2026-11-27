@@ -24,11 +24,6 @@
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function duration(sec) {
-    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
-    return h ? `${h}h ${pad(m)}m` : `${m}m`;
-  }
-
   function show(state, t, s) {
     card.className = "scan-card " + state;
     title.textContent = t;
@@ -61,8 +56,7 @@
         case "in":
           show("in", `Welcome, ${r.name}`, `Clocked IN at ${timeOf(r.time)}`); beep(true); break;
         case "out":
-          show("out", `Goodbye, ${r.name}`,
-            `Clocked OUT at ${timeOf(r.time)} · shift ${duration(r.shift_seconds || 0)}`); beep(true); break;
+          show("out", `Goodbye, ${r.name}`, `Clocked OUT at ${timeOf(r.time)}`); beep(true); break;
         case "duplicate":
           show("warn", `${r.name}, you're already clocked ${r.direction.toLowerCase()}`, r.message); beep(false); break;
         case "unknown":
