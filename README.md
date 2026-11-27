@@ -11,6 +11,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 - **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).
 - **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
 - **Five employee categories:** Administrative, Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are onsite.
+- **Staff Log** (`/staff`): a read-only history of past Onsite/Offsite scans for **Administrative, Case Managers and Security Monitors**. Each staff member signs in with their own username and password. Residents can't have a login. Staff can filter by person, category and date, and it shows the last 7 days by default. They can't edit or delete anything or open the admin pages.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
@@ -34,6 +35,14 @@ ADMIN_PASSWORD='choose-a-password' python run.py
 Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the admin area.
 
 To reach the kiosk from other devices on your network (for example a tablet at the door), run it with `HOST=0.0.0.0 python run.py` and browse to `http://<server-ip>:5000`.
+
+## Giving staff access to the Staff Log
+
+1. In the admin area, open **Employees**, then **Edit** on the person. They must be in Administrative, Case Managers or Security Monitors.
+2. Under **Staff Log login**, choose a username and a password of at least 8 characters, then click **Create login**.
+3. The person signs in from the **Staff Log** link on the kiosk, or at `/staff`.
+
+Access is checked on every page load. If someone is deactivated, moved to a resident category or has their login removed, they lose access immediately, even if they are already signed in. Passwords are stored hashed, never in plain text. The admin can view the Staff Log too.
 
 ## Connecting an RFID reader
 

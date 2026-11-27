@@ -22,6 +22,35 @@
   </div>
 </form>
 
+<section class="card">
+  <h2>Staff Log login</h2>
+  {% if emp.category in staff_categories %}
+    <p class="muted">Lets {{ emp.name }} sign in at <a href="{{ url_for('staff_login') }}">Staff Log</a> to view past
+      Onsite/Offsite scans. Read-only: they can't change or delete anything.</p>
+    <form method="post" class="stack" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Username <input name="username" value="{{ emp.username or '' }}" required autocomplete="off"></label>
+      <label>{{ 'New password (leave blank to keep the current one)' if emp.password_hash else 'Password' }}
+        <input type="password" name="password" minlength="8" autocomplete="new-password"
+               {% if not emp.password_hash %}required{% endif %}>
+      </label>
+      <div class="row">
+        <button class="primary" name="action" value="set_login">{{ 'Update login' if emp.password_hash else 'Create login' }}</button>
+      </div>
+    </form>
+    {% if emp.password_hash %}
+    <form method="post" class="row" style="margin-top:.75rem">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <span class="muted">Login is active{% if not emp.active %}, but this person is deactivated so it won't work{% endif %}.</span>
+      <button class="small" name="action" value="remove_login">Remove login</button>
+    </form>
+    {% endif %}
+  {% else %}
+    <p class="muted">Only Administrative, Case Managers and Security Monitors can have a Staff Log login.
+      {% if emp.password_hash %}This person has an old login that no longer works because of their category.{% endif %}</p>
+  {% endif %}
+</section>
+
 <form method="post" class="card danger"
       onsubmit='return confirm({{ ("Delete " ~ emp.name ~ " and ALL of their time records? This cannot be undone.")|tojson }});'>
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

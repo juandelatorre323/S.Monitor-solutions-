@@ -25,7 +25,10 @@
 <aside class="kiosk-right">
   <h2>Onsite now <span id="present-count" class="pill">0</span></h2>
   <ul id="present" class="present"></ul>
-  <a class="admin-link" href="{{ url_for('dashboard') }}">Admin</a>
+  <div class="admin-link">
+    <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
+    <a href="{{ url_for('dashboard') }}">Admin</a>
+  </div>
 </aside>
 
 <script>

@@ -18,6 +18,9 @@ CATEGORY_LABELS = dict(CATEGORIES)
 DIRECTION_LABELS = {"IN": "Onsite", "OUT": "Offsite"}
 DEFAULT_CATEGORY = CATEGORIES[0][0]
 
+# Categories whose members can be given a login to the read-only Staff Log.
+STAFF_CATEGORIES = ("administrative", "case_manager", "security_monitor")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS employees (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,6 +87,13 @@ def init_db(app):
         if "category" not in cols:
             db.execute("ALTER TABLE employees ADD COLUMN category TEXT NOT NULL "
                        f"DEFAULT '{DEFAULT_CATEGORY}'")
+        # Staff Log logins (only set for staff categories).
+        if "username" not in cols:
+            db.execute("ALTER TABLE employees ADD COLUMN username TEXT")
+        if "password_hash" not in cols:
+            db.execute("ALTER TABLE employees ADD COLUMN password_hash TEXT")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_username "
+                   "ON employees(username COLLATE NOCASE)")
         db.commit()
     app.teardown_appcontext(close_db)
 

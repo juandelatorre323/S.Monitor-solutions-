@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Staff Log{% endblock %}
+{% block content %}
+<h1>Staff Log</h1>
+<p class="muted">Past Onsite/Offsite scans. Read-only. Shows the last 7 days unless you pick dates.</p>
+
+<form method="get" class="card row filters">
+  <label>Person
+    <select name="employee">
+      <option value="">Everyone</option>
+      {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Category
+    <select name="category">
+      <option value="">All categories</option>
+      {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('staff_log') }}">Reset</a>
+</form>
+
+<section class="card">
+  <h2>Scans ({{ punches|length }}{% if punches|length >= 2000 %}, showing newest 2000{% endif %})</h2>
+  <table>
+    <tr><th>Time</th><th>Person</th><th>Category</th><th>Status</th><th>Source</th></tr>
+    {% for p in punches %}
+    <tr>
+      <td>{{ p.ts|dt }}</td>
+      <td>{{ p.name }}</td>
+      <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
+      <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
+      <td class="muted">{{ p.source }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No scans in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

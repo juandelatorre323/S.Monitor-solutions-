@@ -8,12 +8,27 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {% block nav %}
+  {% if staff_user and not is_admin %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('staff_log') }}">{{ company }} · Staff Log</a>
+    <nav>
+      <a href="{{ url_for('staff_log') }}">Staff Log</a>
+      <a href="{{ url_for('kiosk') }}">Kiosk</a>
+      <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}</span>
+      <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="link">Log out</button>
+      </form>
+    </nav>
+  </header>
+  {% else %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('dashboard') }}">{{ company }} · Time Clock</a>
     <nav>
       <a href="{{ url_for('dashboard') }}">Dashboard</a>
       <a href="{{ url_for('employees') }}">Employees</a>
       <a href="{{ url_for('logs') }}">Logs &amp; Hours</a>
+      <a href="{{ url_for('staff_log') }}">Staff Log</a>
       <a href="{{ url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}
       <form method="post" action="{{ url_for('logout') }}" class="inline">
@@ -23,6 +38,7 @@
       {% endif %}
     </nav>
   </header>
+  {% endif %}
   {% endblock %}
   <main class="{% block main_class %}page{% endblock %}">
     {% with msgs = get_flashed_messages(with_categories=true) %}

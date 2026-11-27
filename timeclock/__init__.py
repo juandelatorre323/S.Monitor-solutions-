@@ -5,14 +5,18 @@ import io
 import os
 import secrets
 import sqlite3
+from datetime import timedelta
 from functools import wraps
 
-from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import clock
-from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, fmt, get_db, init_db,
-                 normalize_uid, now, parse)
+from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, STAFF_CATEGORIES,
+                 fmt, get_db, init_db, normalize_uid, now, parse)
+
+MIN_PASSWORD_LENGTH = 8
 
 
 def create_app(test_config=None):
@@ -48,7 +52,8 @@ def create_app(test_config=None):
     def _ctx():
         return {"company": app.config["COMPANY_NAME"], "csrf_token": _csrf_token,
                 "is_admin": session.get("admin", False),
-                "categories": CATEGORIES}
+                "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
+                "staff_user": _current_staff()}
 
     @app.before_request
     def _csrf_protect():
@@ -103,6 +108,51 @@ def create_app(test_config=None):
     def logout():
         session.pop("admin", None)
         return redirect(url_for("kiosk"))
+
+    # ---------------------------------------------------------------- staff log
+
+    def staff_required(view):
+        """Staff Log access: a signed-in staff member, or the admin."""
+        @wraps(view)
+        def wrapped(*a, **kw):
+            if not (_current_staff() or session.get("admin")):
+                return redirect(url_for("staff_login", next=request.path))
+            return view(*a, **kw)
+        return wrapped
+
+    @app.route("/staff/login", methods=["GET", "POST"])
+    def staff_login():
+        if request.method == "POST":
+            username = request.form.get("username", "").strip()
+            password = request.form.get("password", "")
+            emp = get_db().execute("SELECT * FROM employees WHERE username = ? COLLATE NOCASE",
+                                   (username,)).fetchone() if username else None
+            if emp and emp["password_hash"] and check_password_hash(emp["password_hash"], password) \
+                    and _staff_allowed(emp):
+                session["staff_id"] = emp["id"]
+                return redirect(url_for("staff_log"))
+            flash("Wrong username or password, or this account doesn't have Staff Log access.", "error")
+        return render_template("staff/login.html")
+
+    @app.post("/staff/logout")
+    def staff_logout():
+        session.pop("staff_id", None)
+        return redirect(url_for("staff_login"))
+
+    @app.get("/staff")
+    @staff_required
+    def staff_log():
+        emp_id, start, end, cat = _filters()
+        if not (emp_id or start or end or cat):
+            end = now().strftime("%Y-%m-%d")
+            start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        return render_template(
+            "staff/log.html",
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat),
+            employees=get_db().execute(
+                "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
+            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
+        )
 
     # ---------------------------------------------------------------- admin
 
@@ -175,6 +225,14 @@ def create_app(test_config=None):
                 db.commit()
                 flash(f"Deleted {emp['name']} and their punches.", "ok")
                 return redirect(url_for("employees"))
+            if action == "set_login":
+                return _set_staff_login(emp)
+            if action == "remove_login":
+                db.execute("UPDATE employees SET username = NULL, password_hash = NULL WHERE id = ?",
+                           (emp_id,))
+                db.commit()
+                flash(f"Removed Staff Log login for {emp['name']}.", "ok")
+                return redirect(url_for("edit_employee", emp_id=emp_id))
             name = request.form.get("name", "").strip()
             uid = normalize_uid(request.form.get("tag_uid"))
             active = 1 if request.form.get("active") else 0
@@ -281,6 +339,56 @@ def create_app(test_config=None):
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
     return app
+
+
+def _staff_allowed(emp):
+    return bool(emp["active"]) and emp["category"] in STAFF_CATEGORIES
+
+
+def _current_staff():
+    """The signed-in staff member, or None. Rechecked on every request, so deactivating
+    someone or moving them out of a staff category ends their access straight away."""
+    if "staff_user" not in g:
+        g.staff_user = None
+        sid = session.get("staff_id")
+        if sid:
+            emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (sid,)).fetchone()
+            if emp and emp["password_hash"] and _staff_allowed(emp):
+                g.staff_user = emp
+            else:
+                session.pop("staff_id", None)
+    return g.staff_user
+
+
+def _set_staff_login(emp):
+    back = redirect(url_for("edit_employee", emp_id=emp["id"]))
+    if emp["category"] not in STAFF_CATEGORIES:
+        flash("Only Administrative, Case Managers and Security Monitors can have a Staff Log login.", "error")
+        return back
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+    if not username or any(ch.isspace() for ch in username):
+        flash("Enter a username with no spaces.", "error")
+        return back
+    if not password and not emp["password_hash"]:
+        flash("Set a password.", "error")
+        return back
+    if password and len(password) < MIN_PASSWORD_LENGTH:
+        flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
+        return back
+    db = get_db()
+    try:
+        if password:
+            db.execute("UPDATE employees SET username = ?, password_hash = ? WHERE id = ?",
+                       (username, generate_password_hash(password), emp["id"]))
+        else:
+            db.execute("UPDATE employees SET username = ? WHERE id = ?", (username, emp["id"]))
+        db.commit()
+    except sqlite3.IntegrityError:
+        flash(f"The username {username!r} is already taken.", "error")
+        return back
+    flash(f"Staff Log login saved for {emp['name']} (username: {username}).", "ok")
+    return back
 
 
 def _csrf_token():

@@ -183,3 +183,71 @@ def test_24_hour_times(client, app):
     assert " PM" not in html and " AM" not in html
     with app.app_context():
         assert get_db().execute("SELECT ts FROM punches").fetchone()[0] == "2099-02-03T17:45:00"
+
+
+def csrf_from(client, url):
+    return re.search(r'name="csrf" value="([^"]+)"', client.get(url).get_data(as_text=True)).group(1)
+
+
+def staff_login(app, username, password):
+    c = app.test_client()
+    token = csrf_from(c, "/staff/login")
+    r = c.post("/staff/login", data={"username": username, "password": password, "csrf": token})
+    return c, r
+
+
+def test_staff_log_access(client, app):
+    token = login(client)
+    people = [("Ana", "A1", "administrative"), ("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor"),
+              ("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    client.post("/api/scan", json={"uid": "H1"})
+
+    # all three staff categories can be given a login and see the log
+    for emp_id, user in [(1, "ana"), (2, "cal"), (3, "sue")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+        c, r = staff_login(app, user.upper(), "longpass1")   # username is case-insensitive
+        assert r.status_code == 302, user
+        html = c.get("/staff").get_data(as_text=True)
+        assert "Staff Log" in html and "<td>Hal</td>" in html and "Onsite" in html
+        # read-only: no admin pages
+        assert c.get("/admin").status_code == 302
+        assert c.get("/admin/logs").status_code == 302
+
+    # residents can't get a login
+    client.post("/admin/employees/4", data={"action": "set_login", "username": "ivy",
+                                           "password": "longpass1", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT username FROM employees WHERE id=4").fetchone()[0] is None
+
+    # wrong password, short password, duplicate username
+    assert staff_login(app, "ana", "nope")[1].status_code == 200
+    client.post("/admin/employees/2", data={"action": "set_login", "username": "cal2",
+                                           "password": "short", "csrf": token})
+    client.post("/admin/employees/2", data={"action": "set_login", "username": "ANA",
+                                           "password": "", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT username FROM employees WHERE id=2").fetchone()[0] == "cal"
+
+    # moving someone out of a staff category ends access immediately, even mid-session
+    c, _ = staff_login(app, "sue", "longpass1")
+    assert c.get("/staff").status_code == 200
+    client.post("/admin/employees/3", data={"name": "Sue", "tag_uid": "S1", "category": "in_house_resident",
+                                           "active": "on", "csrf": token})
+    assert c.get("/staff").status_code == 302
+    assert staff_login(app, "sue", "longpass1")[1].status_code == 200
+
+    # deactivating ends access; removing the login does too
+    client.post("/admin/employees/1", data={"name": "Ana", "tag_uid": "A1", "category": "administrative",
+                                           "csrf": token})  # active unchecked
+    assert staff_login(app, "ana", "longpass1")[1].status_code == 200
+    client.post("/admin/employees/2", data={"action": "remove_login", "csrf": token})
+    assert staff_login(app, "cal", "longpass1")[1].status_code == 200
+
+
+def test_staff_log_requires_login(client):
+    assert client.get("/staff").status_code == 302
+    login(client)
+    assert client.get("/staff").status_code == 200   # admin can view it too
