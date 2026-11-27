@@ -10,6 +10,11 @@
     <input name="tag_uid" value="{{ emp.tag_uid }}" required
            onkeydown="if (event.key === 'Enter') event.preventDefault();">
   </label>
+  <label>Category
+    <select name="category" required>
+      {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
   <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can clock in/out)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>

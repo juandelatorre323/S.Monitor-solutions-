@@ -102,3 +102,28 @@ body.kiosk { min-height: 100vh; }
   .kiosk-main { grid-template-columns: 1fr; }
   .kiosk-right { border-left: none; border-top: 1px solid var(--line); }
 }
+
+/* employee categories */
+.cat { display: inline-block; font-size: .75rem; font-weight: 600; padding: .1rem .5rem; border-radius: 6px;
+  background: var(--c-bg); color: var(--c-fg); white-space: nowrap; }
+.cat-administrative          { --c-fg: #6639ba; --c-bg: #f3eefc; }
+.cat-case_manager            { --c-fg: #0b6e70; --c-bg: #e3f5f5; }
+.cat-security_monitor        { --c-fg: #b42318; --c-bg: #fdeceb; }
+.cat-in_house_resident       { --c-fg: #0b5cad; --c-bg: #e7f0fb; }
+.cat-home_detention_resident { --c-fg: #8a5a00; --c-bg: #fff4d6; }
+@media (prefers-color-scheme: dark) {
+  .cat-administrative          { --c-fg: #c4a6ff; --c-bg: #2a1d45; }
+  .cat-case_manager            { --c-fg: #5fd4d6; --c-bg: #0f3233; }
+  .cat-security_monitor        { --c-fg: #ff7b72; --c-bg: #3d1614; }
+  .cat-in_house_resident       { --c-fg: #66a6ff; --c-bg: #132741; }
+  .cat-home_detention_resident { --c-fg: #e3b341; --c-bg: #3a2e0c; }
+}
+.present .cat { margin-top: .2rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.chip { text-decoration: none; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 99px; padding: .3rem .8rem; font-size: .9rem; }
+.chip span { color: var(--muted); margin-left: .25rem; }
+.chip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.catgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.catbox { text-decoration: none; border-radius: 10px; padding: .8rem 1rem; background: var(--c-bg); color: var(--c-fg); font-weight: 600; }
+.catbox span { display: block; font-size: 1.7rem; font-weight: 700; }

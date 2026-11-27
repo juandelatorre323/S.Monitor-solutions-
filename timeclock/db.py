@@ -4,11 +4,23 @@ from datetime import datetime
 
 from flask import current_app, g
 
+# (key stored in the database, label shown to people), in display order.
+CATEGORIES = [
+    ("administrative", "Administrative"),
+    ("case_manager", "Case Managers"),
+    ("security_monitor", "Security Monitors"),
+    ("in_house_resident", "In House Residents"),
+    ("home_detention_resident", "Home Detention Residents"),
+]
+CATEGORY_LABELS = dict(CATEGORIES)
+DEFAULT_CATEGORY = CATEGORIES[0][0]
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS employees (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL,
     tag_uid     TEXT NOT NULL UNIQUE,
+    category    TEXT NOT NULL DEFAULT 'administrative',
     active      INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT NOT NULL
 );
@@ -64,6 +76,11 @@ def init_db(app):
     with app.app_context():
         db = get_db()
         db.executescript(SCHEMA)
+        # Databases created before categories existed: add the column.
+        cols = {r["name"] for r in db.execute("PRAGMA table_info(employees)")}
+        if "category" not in cols:
+            db.execute("ALTER TABLE employees ADD COLUMN category TEXT NOT NULL "
+                       f"DEFAULT '{DEFAULT_CATEGORY}'")
         db.commit()
     app.teardown_appcontext(close_db)
 

@@ -67,7 +67,7 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
 def currently_in():
     """Employees whose most recent punch is IN."""
     return get_db().execute(
-        """SELECT e.id, e.name, e.tag_uid, p.ts AS since
+        """SELECT e.id, e.name, e.tag_uid, e.category, p.ts AS since
            FROM employees e
            JOIN punches p ON p.id = (
                SELECT id FROM punches WHERE employee_id = e.id ORDER BY ts DESC, id DESC LIMIT 1)
@@ -76,14 +76,17 @@ def currently_in():
     ).fetchall()
 
 
-def query_punches(employee_id=None, start=None, end=None, limit=None):
-    """Punches filtered by employee and date range (start/end are 'YYYY-MM-DD', inclusive)."""
-    sql = ["""SELECT p.*, e.name, e.tag_uid FROM punches p
+def query_punches(employee_id=None, start=None, end=None, limit=None, category=None):
+    """Punches filtered by employee, category and date range (start/end are 'YYYY-MM-DD', inclusive)."""
+    sql = ["""SELECT p.*, e.name, e.tag_uid, e.category FROM punches p
               JOIN employees e ON e.id = p.employee_id WHERE 1=1"""]
     args = []
     if employee_id:
         sql.append("AND p.employee_id = ?")
         args.append(employee_id)
+    if category:
+        sql.append("AND e.category = ?")
+        args.append(category)
     if start:
         sql.append("AND p.ts >= ?")
         args.append(start + "T00:00:00")
@@ -97,14 +100,14 @@ def query_punches(employee_id=None, start=None, end=None, limit=None):
     return get_db().execute(" ".join(sql), args).fetchall()
 
 
-def hours_report(employee_id=None, start=None, end=None, until=None):
+def hours_report(employee_id=None, start=None, end=None, until=None, category=None):
     """Pair IN/OUT punches into shifts and total them per employee.
 
     An IN with no matching OUT counts as an open shift (measured up to ``until``,
     default now) and is flagged so it can be corrected.
     """
     until = until or now()
-    rows = sorted(query_punches(employee_id, start, end), key=lambda r: (r["ts"], r["id"]))
+    rows = sorted(query_punches(employee_id, start, end, category=category), key=lambda r: (r["ts"], r["id"]))
     per_emp = defaultdict(list)
     for r in rows:
         per_emp[r["employee_id"]].append(r)
@@ -131,6 +134,7 @@ def hours_report(employee_id=None, start=None, end=None, until=None):
         report.append({
             "employee_id": emp_id,
             "name": punches[0]["name"],
+            "category": punches[0]["category"],
             "shifts": shifts,
             "total_seconds": sum(s["seconds"] for s in shifts),
             "issues": sum(1 for s in shifts if s["missing_out"]) + orphan_outs,

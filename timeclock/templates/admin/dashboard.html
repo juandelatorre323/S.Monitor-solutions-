@@ -34,14 +34,25 @@
 </section>
 {% endif %}
 
+<section class="card">
+  <h2>On the clock by category</h2>
+  <div class="catgrid">
+    {% for key, label in categories %}
+    <a class="catbox cat-{{ key }}" href="{{ url_for('logs', category=key) }}">
+      <span>{{ present_by_cat[key] }}</span>{{ label }}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
 <div class="grid2">
   <section class="card">
     <h2>On the clock</h2>
     {% if present %}
     <table>
-      <tr><th>Name</th><th>Since</th><th>Elapsed</th></tr>
+      <tr><th>Name</th><th>Category</th><th>Since</th><th>Elapsed</th></tr>
       {% for p in present %}
-      <tr><td>{{ p.name }}</td><td>{{ p.since|dt }}</td><td class="elapsed" data-since="{{ p.since }}"></td></tr>
+      <tr><td>{{ p.name }}</td><td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td><td>{{ p.since|dt }}</td><td class="elapsed" data-since="{{ p.since }}"></td></tr>
       {% endfor %}
     </table>
     {% else %}<p class="muted">Nobody is clocked in.</p>{% endif %}

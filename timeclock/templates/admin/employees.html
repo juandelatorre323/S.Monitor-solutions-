@@ -12,17 +12,30 @@
       <input name="tag_uid" value="{{ prefill_uid }}" required placeholder="Click here and scan the badge"
              onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.form.name.focus(); }">
     </label>
+    <label>Category
+      <select name="category" required>
+        {% for key, label in categories %}<option value="{{ key }}" {% if cat_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
     <button class="primary">Add</button>
   </form>
   <p class="muted">Tip: click the Tag ID box and tap the badge on a USB reader to fill it in.</p>
 </section>
 
+<nav class="chips" aria-label="Filter by category">
+  <a class="chip {{ 'on' if not cat_filter }}" href="{{ url_for('employees') }}">All <span>{{ counts.values()|sum }}</span></a>
+  {% for key, label in categories %}
+  <a class="chip {{ 'on' if cat_filter == key }}" href="{{ url_for('employees', category=key) }}">{{ label }} <span>{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+
 <section class="card">
   <table>
-    <tr><th>Name</th><th>Tag ID</th><th>Status</th><th>Last scan</th><th></th></tr>
+    <tr><th>Name</th><th>Category</th><th>Tag ID</th><th>Status</th><th>Last scan</th><th></th></tr>
     {% for e in employees %}
     <tr class="{{ '' if e.active else 'inactive' }}">
       <td>{{ e.name }}</td>
+      <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       <td><code>{{ e.tag_uid }}</code></td>
       <td>
         {% if not e.active %}<span class="tag off">Deactivated</span>
@@ -36,7 +49,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">No employees yet. Add one above.</td></tr>
+    <tr><td colspan="6" class="muted">{% if cat_filter %}No one in {{ cat_filter|category }} yet.{% else %}No employees yet. Add one above.{% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>

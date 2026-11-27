@@ -118,7 +118,7 @@ def test_admin_flow(client, app):
     client.post("/admin/punches", data={"employee_id": 1, "direction": "OUT",
                                         "ts": "2099-01-01T17:00", "csrf": token})
     csv_text = client.get("/admin/export.csv?start=2099-01-01&end=2099-01-01").get_data(as_text=True)
-    assert "Ben,NEW1,OUT,2099-01-01T17:00:00,manual" in csv_text
+    assert "Ben,Administrative,NEW1,OUT,2099-01-01T17:00:00,manual" in csv_text
     assert client.get("/admin/logs").status_code == 200
     assert client.get("/admin/employees/1").status_code == 200
 
@@ -126,3 +126,47 @@ def test_admin_flow(client, app):
 def test_csrf_required(client):
     login(client)
     assert client.post("/admin/employees", data={"name": "X", "tag_uid": "Y"}).status_code == 400
+
+
+def test_categories(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ana", "A1", "case_manager"), ("Sam", "S1", "security_monitor"),
+                           ("Rex", "R1", "home_detention_resident")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    # invalid category rejected
+    client.post("/admin/employees", data={"name": "Bad", "tag_uid": "B1", "category": "nope", "csrf": token})
+    with app.app_context():
+        rows = {r["name"]: r["category"] for r in get_db().execute("SELECT name, category FROM employees")}
+    assert rows == {"Ana": "case_manager", "Sam": "security_monitor", "Rex": "home_detention_resident"}
+
+    for uid in ("A1", "S1", "R1"):
+        client.post("/api/scan", json={"uid": uid})
+    present = {p["name"]: p["category_label"] for p in client.get("/api/present").json}
+    assert present["Rex"] == "Home Detention Residents"
+
+    client.get("/admin")  # consume flash messages
+    html = client.get("/admin/employees?category=security_monitor").get_data(as_text=True)
+    assert "Sam" in html and "Ana" not in html
+    csv_text = client.get("/admin/export.csv?category=case_manager").get_data(as_text=True)
+    assert "Ana,Case Managers,A1,IN" in csv_text and "Sam" not in csv_text
+    html = client.get("/admin/logs?category=home_detention_resident").get_data(as_text=True)
+    assert "<td>Rex</td>" in html and "<td>Sam</td>" not in html
+
+    # change category on edit
+    client.post("/admin/employees/1", data={"name": "Ana", "tag_uid": "A1", "category": "in_house_resident",
+                                            "active": "on", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT category FROM employees WHERE id=1").fetchone()[0] == "in_house_resident"
+
+
+def test_existing_database_gets_category_column(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE employees (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, "
+                "tag_uid TEXT NOT NULL UNIQUE, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL)")
+    con.execute("INSERT INTO employees (name, tag_uid, created_at) VALUES ('Old', 'OLD1', '2026-01-01T00:00:00')")
+    con.commit(); con.close()
+    app = create_app({"TESTING": True, "DATABASE": str(path), "SECRET_KEY": "x"})
+    with app.app_context():
+        assert get_db().execute("SELECT category FROM employees").fetchone()[0] == "administrative"

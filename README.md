@@ -10,13 +10,16 @@ An employee taps their badge once to clock **in** and again to clock **out**. Ev
 - **Clocking in and out:** each scan flips the employee between IN and OUT, so they don't need to pick a button.
 - **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).
 - **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
+- **Five employee categories:** Administrative, Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are on the clock.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
-  - Employees: add, edit, deactivate or delete people. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
+  - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
   - Logs & Hours: filter by employee and date. Hours per employee come from pairing IN/OUT scans, and a missing clock-out is flagged.
   - Manual punches to fix a forgotten clock-out, and deletion of bad punches.
   - CSV export of raw scans or of hours per shift, for payroll.
 - All data is kept in one SQLite file. No database server is needed.
+
+To rename the categories or add more, edit the `CATEGORIES` list in `timeclock/db.py`. If you upgrade a database created before categories existed, everyone in it is set to Administrative and can be changed afterwards.
 
 ## Quick start
 

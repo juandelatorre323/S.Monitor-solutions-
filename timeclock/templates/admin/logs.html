@@ -10,6 +10,12 @@
       {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
     </select>
   </label>
+  <label>Category
+    <select name="category">
+      <option value="">All categories</option>
+      {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>
@@ -21,10 +27,11 @@
   <h2>Hours</h2>
   {% if report %}
   <table>
-    <tr><th>Employee</th><th>Shifts</th><th>Total</th><th>Issues</th></tr>
+    <tr><th>Employee</th><th>Category</th><th>Shifts</th><th>Total</th><th>Issues</th></tr>
     {% for r in report %}
     <tr>
       <td>{{ r.name }}</td>
+      <td><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
       <td>
         <details><summary>{{ r.shifts|length }} shift{{ '' if r.shifts|length == 1 else 's' }}</summary>
           <ul class="shifts">
@@ -50,7 +57,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label>Employee
       <select name="employee_id" required>
-        {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+        {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }} ({{ e.category|category }})</option>{% endfor %}
       </select>
     </label>
     <label>Direction
@@ -64,11 +71,12 @@
 <section class="card">
   <h2>Scans ({{ punches|length }})</h2>
   <table>
-    <tr><th>Time</th><th>Employee</th><th>Tag</th><th>Direction</th><th>Source</th><th></th></tr>
+    <tr><th>Time</th><th>Employee</th><th>Category</th><th>Tag</th><th>Direction</th><th>Source</th><th></th></tr>
     {% for p in punches %}
     <tr>
       <td>{{ p.ts|dt }}</td>
       <td>{{ p.name }}</td>
+      <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
       <td><code>{{ p.tag_uid }}</code></td>
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction }}</span></td>
       <td class="muted">{{ p.source }}</td>
@@ -81,7 +89,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="muted">No scans in this range.</td></tr>
+    <tr><td colspan="7" class="muted">No scans in this range.</td></tr>
     {% endfor %}
   </table>
 </section>

@@ -94,6 +94,8 @@
       for (const p of list) {
         const li = document.createElement("li");
         const n = document.createElement("span"); n.textContent = p.name;
+        const c = document.createElement("small"); c.className = "cat cat-" + p.category; c.textContent = p.category_label;
+        n.append(document.createElement("br"), c);
         const t = document.createElement("span"); t.className = "since"; t.textContent = "since " + timeOf(p.since);
         li.append(n, t); ul.appendChild(li);
       }

@@ -11,7 +11,8 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect, render_temp
                    request, session, url_for)
 
 from . import clock
-from .db import fmt, get_db, init_db, normalize_uid, now, parse
+from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, fmt, get_db, init_db,
+                 normalize_uid, now, parse)
 
 
 def create_app(test_config=None):
@@ -40,11 +41,13 @@ def create_app(test_config=None):
         return d.strftime("%a %b %d, %Y  %I:%M %p").replace(" 0", " ")
 
     app.jinja_env.filters["duration"] = clock.format_duration
+    app.jinja_env.filters["category"] = lambda key: CATEGORY_LABELS.get(key, key or "")
 
     @app.context_processor
     def _ctx():
         return {"company": app.config["COMPANY_NAME"], "csrf_token": _csrf_token,
-                "is_admin": session.get("admin", False)}
+                "is_admin": session.get("admin", False),
+                "categories": CATEGORIES}
 
     @app.before_request
     def _csrf_protect():
@@ -70,7 +73,9 @@ def create_app(test_config=None):
 
     @app.get("/api/present")
     def api_present():
-        return jsonify([{"name": r["name"], "since": r["since"]} for r in clock.currently_in()])
+        return jsonify([{"name": r["name"], "since": r["since"], "category": r["category"],
+                         "category_label": CATEGORY_LABELS.get(r["category"], r["category"])}
+                        for r in clock.currently_in()])
 
     # ---------------------------------------------------------------- auth
 
@@ -105,9 +110,11 @@ def create_app(test_config=None):
     def dashboard():
         today = now().strftime("%Y-%m-%d")
         db = get_db()
+        present = clock.currently_in()
         return render_template(
             "admin/dashboard.html",
-            present=clock.currently_in(),
+            present=present,
+            present_by_cat={k: sum(1 for p in present if p["category"] == k) for k, _ in CATEGORIES},
             today_punches=clock.query_punches(start=today, end=today),
             unknown=db.execute("SELECT * FROM unknown_scans ORDER BY last_seen DESC").fetchall(),
             employee_count=db.execute("SELECT COUNT(*) FROM employees WHERE active = 1").fetchone()[0],
@@ -123,24 +130,32 @@ def create_app(test_config=None):
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_ts
                FROM employees e ORDER BY e.active DESC, e.name COLLATE NOCASE"""
         ).fetchall()
-        return render_template("admin/employees.html", employees=rows,
-                               prefill_uid=normalize_uid(request.args.get("uid")))
+        cat = request.args.get("category") or ""
+        counts = {k: sum(1 for r in rows if r["category"] == k) for k, _ in CATEGORIES}
+        if cat:
+            rows = [r for r in rows if r["category"] == cat]
+        return render_template("admin/employees.html", employees=rows, counts=counts,
+                               cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")))
 
     @app.post("/admin/employees")
     @admin_required
     def add_employee():
         name = request.form.get("name", "").strip()
         uid = normalize_uid(request.form.get("tag_uid"))
+        category = request.form.get("category", DEFAULT_CATEGORY)
         if not name or not uid:
             flash("Name and tag are both required.", "error")
             return redirect(url_for("employees", uid=uid))
+        if category not in CATEGORY_LABELS:
+            flash("Pick a valid category.", "error")
+            return redirect(url_for("employees", uid=uid))
         db = get_db()
         try:
-            db.execute("INSERT INTO employees (name, tag_uid, created_at) VALUES (?, ?, ?)",
-                       (name, uid, fmt(now())))
+            db.execute("INSERT INTO employees (name, tag_uid, category, created_at) VALUES (?, ?, ?, ?)",
+                       (name, uid, category, fmt(now())))
             db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
             db.commit()
-            flash(f"Added {name} with tag {uid}.", "ok")
+            flash(f"Added {name} ({CATEGORY_LABELS[category]}) with tag {uid}.", "ok")
         except sqlite3.IntegrityError:
             flash(f"Tag {uid} is already assigned to someone else.", "error")
         return redirect(url_for("employees"))
@@ -162,12 +177,15 @@ def create_app(test_config=None):
             name = request.form.get("name", "").strip()
             uid = normalize_uid(request.form.get("tag_uid"))
             active = 1 if request.form.get("active") else 0
+            category = request.form.get("category", "")
             if not name or not uid:
                 flash("Name and tag are both required.", "error")
+            elif category not in CATEGORY_LABELS:
+                flash("Pick a valid category.", "error")
             else:
                 try:
-                    db.execute("UPDATE employees SET name = ?, tag_uid = ?, active = ? WHERE id = ?",
-                               (name, uid, active, emp_id))
+                    db.execute("UPDATE employees SET name = ?, tag_uid = ?, category = ?, active = ? "
+                               "WHERE id = ?", (name, uid, category, active, emp_id))
                     db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
                     db.commit()
                     flash("Saved.", "ok")
@@ -184,22 +202,25 @@ def create_app(test_config=None):
         return redirect(url_for("dashboard"))
 
     def _filters():
+        cat = request.args.get("category") or None
         return (request.args.get("employee", type=int),
                 request.args.get("start") or None,
-                request.args.get("end") or None)
+                request.args.get("end") or None,
+                cat if cat in CATEGORY_LABELS else None)
 
     @app.get("/admin/logs")
     @admin_required
     def logs():
-        emp_id, start, end = _filters()
-        if not (emp_id or start or end):
+        emp_id, start, end, cat = _filters()
+        if not (emp_id or start or end or cat):
             start = end = now().strftime("%Y-%m-%d")
         return render_template(
             "admin/logs.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000),
-            report=clock.hours_report(emp_id, start, end),
-            employees=get_db().execute("SELECT id, name FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
-            f={"employee": emp_id, "start": start or "", "end": end or ""},
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat),
+            report=clock.hours_report(emp_id, start, end, category=cat),
+            employees=get_db().execute(
+                "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
+            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
             now_local=now().strftime("%Y-%m-%dT%H:%M"),
         )
 
@@ -234,22 +255,24 @@ def create_app(test_config=None):
     @app.get("/admin/export.csv")
     @admin_required
     def export_csv():
-        emp_id, start, end = _filters()
+        emp_id, start, end, cat = _filters()
         kind = request.args.get("kind", "punches")
         buf = io.StringIO()
         w = csv.writer(buf)
         if kind == "hours":
-            w.writerow(["employee", "clock_in", "clock_out", "hours", "note"])
-            for r in clock.hours_report(emp_id, start, end):
+            w.writerow(["employee", "category", "clock_in", "clock_out", "hours", "note"])
+            for r in clock.hours_report(emp_id, start, end, category=cat):
+                label = CATEGORY_LABELS.get(r["category"], r["category"])
                 for s in r["shifts"]:
                     note = "missing clock-out" if s["missing_out"] else ("still clocked in" if s.get("open") else "")
-                    w.writerow([r["name"], s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
-                w.writerow([r["name"], "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
+                    w.writerow([r["name"], label, s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
+                w.writerow([r["name"], label, "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
         else:
-            w.writerow(["id", "employee", "tag_uid", "direction", "timestamp", "source"])
-            for p in reversed(clock.query_punches(emp_id, start, end)):
-                w.writerow([p["id"], p["name"], p["tag_uid"], p["direction"], p["ts"], p["source"]])
-        name = f"timeclock-{kind}-{start or 'all'}-to-{end or 'all'}.csv"
+            w.writerow(["id", "employee", "category", "tag_uid", "direction", "timestamp", "source"])
+            for p in reversed(clock.query_punches(emp_id, start, end, category=cat)):
+                w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
+                            p["tag_uid"], p["direction"], p["ts"], p["source"]])
+        name = f"timeclock-{kind}-{cat + '-' if cat else ''}{start or 'all'}-to-{end or 'all'}.csv"
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
