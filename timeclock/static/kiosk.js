@@ -35,7 +35,7 @@
     cat.textContent = (r && r.category_label) || "";
     clearTimeout(resetTimer);
     resetTimer = setTimeout(() => show("idle", "Scan your tag",
-      "Hold your RFID badge to the reader to clock in or out"), 5000);
+      "Hold your RFID badge to the reader to go onsite or offsite"), 5000);
   }
 
   function beep(ok) {
@@ -59,11 +59,11 @@
       const r = await res.json();
       switch (r.status) {
         case "in":
-          show("in", `Welcome, ${r.name}`, `Clocked IN at ${timeOf(r.time)}`, r); beep(true); break;
+          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r); beep(true); break;
         case "out":
-          show("out", `Goodbye, ${r.name}`, `Clocked OUT at ${timeOf(r.time)}`, r); beep(true); break;
+          show("out", `Goodbye, ${r.name}`, `Offsite at ${timeOf(r.time)}`, r); beep(true); break;
         case "duplicate":
-          show("warn", `${r.name}, you're already clocked ${r.direction.toLowerCase()}`, r.message, r); beep(false); break;
+          show("warn", `${r.name}, you're already ${r.direction_label.toLowerCase()}`, r.message, r); beep(false); break;
         case "unknown":
           show("error", "Tag not recognized", `Tag ${r.uid} · ${r.message}`); beep(false); break;
         default:
@@ -85,7 +85,7 @@
       ul.innerHTML = "";
       if (!list.length) {
         const li = document.createElement("li");
-        li.className = "empty"; li.textContent = "Nobody is clocked in";
+        li.className = "empty"; li.textContent = "Nobody is onsite";
         ul.appendChild(li);
       }
       for (const p of list) {

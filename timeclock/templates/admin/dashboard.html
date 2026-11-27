@@ -4,7 +4,7 @@
 <h1>Dashboard</h1>
 
 <div class="stats">
-  <div class="stat"><span>{{ present|length }}</span>clocked in now</div>
+  <div class="stat"><span>{{ present|length }}</span>onsite now</div>
   <div class="stat"><span>{{ today_punches|length }}</span>scans today</div>
   <div class="stat"><span>{{ employee_count }}</span>active employees</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
@@ -35,7 +35,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>On the clock by category</h2>
+  <h2>Onsite by category</h2>
   <div class="catgrid">
     {% for key, label in categories %}
     <a class="catbox cat-{{ key }}" href="{{ url_for('logs', category=key) }}">
@@ -47,7 +47,7 @@
 
 <div class="grid2">
   <section class="card">
-    <h2>On the clock</h2>
+    <h2>Onsite now</h2>
     {% if present %}
     <table>
       <tr><th>Name</th><th>Category</th><th>Since</th><th>Elapsed</th></tr>
@@ -55,7 +55,7 @@
       <tr><td>{{ p.name }}</td><td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td><td>{{ p.since|dt }}</td><td class="elapsed" data-since="{{ p.since }}"></td></tr>
       {% endfor %}
     </table>
-    {% else %}<p class="muted">Nobody is clocked in.</p>{% endif %}
+    {% else %}<p class="muted">Nobody is onsite.</p>{% endif %}
   </section>
 
   <section class="card">
@@ -65,7 +65,7 @@
       <tr><th>Time</th><th>Name</th><th></th></tr>
       {% for p in today_punches[:50] %}
       <tr><td>{{ p.ts|dt('time') }}</td><td>{{ p.name }}</td>
-          <td><span class="tag {{ p.direction|lower }}">{{ p.direction }}</span>{% if p.source == 'manual' %} <span class="muted">manual</span>{% endif %}</td></tr>
+          <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span>{% if p.source == 'manual' %} <span class="muted">manual</span>{% endif %}</td></tr>
       {% endfor %}
     </table>
     <p><a href="{{ url_for('logs') }}">See all logs →</a></p>

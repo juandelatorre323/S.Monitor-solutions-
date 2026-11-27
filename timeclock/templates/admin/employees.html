@@ -39,8 +39,8 @@
       <td><code>{{ e.tag_uid }}</code></td>
       <td>
         {% if not e.active %}<span class="tag off">Deactivated</span>
-        {% elif e.last_dir == 'IN' %}<span class="tag in">IN</span>
-        {% else %}<span class="tag out">OUT</span>{% endif %}
+        {% elif e.last_dir == 'IN' %}<span class="tag in">Onsite</span>
+        {% else %}<span class="tag out">Offsite</span>{% endif %}
       </td>
       <td>{{ e.last_ts|dt if e.last_ts else '—' }}</td>
       <td class="actions">

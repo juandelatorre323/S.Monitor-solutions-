@@ -15,7 +15,7 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can clock in/out)</label>
+  <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can scan onsite/offsite)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>
     <a class="btn" href="{{ url_for('employees') }}">Cancel</a>

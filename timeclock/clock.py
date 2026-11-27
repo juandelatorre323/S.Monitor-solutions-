@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
-from .db import CATEGORY_LABELS, fmt, get_db, normalize_uid, now, parse
+from .db import CATEGORY_LABELS, DIRECTION_LABELS, fmt, get_db, normalize_uid, now, parse
 
 
 def last_punch(employee_id):
@@ -48,6 +48,7 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
         if at - parse(prev["ts"]) < timedelta(seconds=debounce_seconds):
             return {"status": "duplicate", **who,
                     "direction": prev["direction"], "time": prev["ts"],
+                    "direction_label": DIRECTION_LABELS[prev["direction"]],
                     "message": "Already recorded. Please wait before scanning again."}
 
     direction = "OUT" if prev is not None and prev["direction"] == "IN" else "IN"
@@ -58,7 +59,7 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
     db.commit()
 
     result = {"status": direction.lower(), **who,
-              "direction": direction, "time": ts}
+              "direction": direction, "direction_label": DIRECTION_LABELS[direction], "time": ts}
     if direction == "OUT":
         start = parse(prev["ts"])
         result["shift_seconds"] = int((at - start).total_seconds())

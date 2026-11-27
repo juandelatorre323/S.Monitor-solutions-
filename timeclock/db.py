@@ -13,6 +13,9 @@ CATEGORIES = [
     ("home_detention_resident", "Home Detention Residents"),
 ]
 CATEGORY_LABELS = dict(CATEGORIES)
+
+# Punches are stored as IN/OUT; people see them as Onsite/Offsite.
+DIRECTION_LABELS = {"IN": "Onsite", "OUT": "Offsite"}
 DEFAULT_CATEGORY = CATEGORIES[0][0]
 
 SCHEMA = """

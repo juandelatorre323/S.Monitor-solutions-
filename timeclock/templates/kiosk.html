@@ -13,7 +13,7 @@
     <div class="scan-icon">◎</div>
     <div id="card-cat" class="scan-cat" hidden></div>
     <div id="card-title" class="scan-title">Scan your tag</div>
-    <div id="card-sub" class="scan-sub">Hold your RFID badge to the reader to clock in or out</div>
+    <div id="card-sub" class="scan-sub">Hold your RFID badge to the reader to go onsite or offsite</div>
   </div>
 
   <form id="scan-form" class="manual" autocomplete="off">
@@ -23,7 +23,7 @@
 </section>
 
 <aside class="kiosk-right">
-  <h2>On the clock <span id="present-count" class="pill">0</span></h2>
+  <h2>Onsite now <span id="present-count" class="pill">0</span></h2>
   <ul id="present" class="present"></ul>
   <a class="admin-link" href="{{ url_for('dashboard') }}">Admin</a>
 </aside>

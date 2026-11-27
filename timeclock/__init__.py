@@ -1,4 +1,4 @@
-"""RFID time clock: scan a tag to clock in, scan again to clock out."""
+"""RFID time clock: scan a tag to go onsite, scan again to go offsite."""
 import csv
 import hmac
 import io
@@ -11,7 +11,7 @@ from flask import (Flask, Response, abort, flash, jsonify, redirect, render_temp
                    request, session, url_for)
 
 from . import clock
-from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, fmt, get_db, init_db,
+from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, fmt, get_db, init_db,
                  normalize_uid, now, parse)
 
 
@@ -41,6 +41,7 @@ def create_app(test_config=None):
         return d.strftime("%a %b %d, %Y  %H:%M")
 
     app.jinja_env.filters["duration"] = clock.format_duration
+    app.jinja_env.filters["direction"] = lambda d: DIRECTION_LABELS.get(d, d or "")
     app.jinja_env.filters["category"] = lambda key: CATEGORY_LABELS.get(key, key or "")
 
     @app.context_processor
@@ -238,7 +239,7 @@ def create_app(test_config=None):
         except ValueError:
             ts = None
         if not emp_id or direction not in ("IN", "OUT") or not ts:
-            flash("Pick an employee, direction and time.", "error")
+            flash("Pick an employee, Onsite/Offsite and a time.", "error")
         else:
             get_db().execute(
                 "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'manual')",
@@ -263,18 +264,18 @@ def create_app(test_config=None):
         buf = io.StringIO()
         w = csv.writer(buf)
         if kind == "hours":
-            w.writerow(["employee", "category", "clock_in", "clock_out", "hours", "note"])
+            w.writerow(["employee", "category", "onsite", "offsite", "hours", "note"])
             for r in clock.hours_report(emp_id, start, end, category=cat):
                 label = CATEGORY_LABELS.get(r["category"], r["category"])
                 for s in r["shifts"]:
-                    note = "missing clock-out" if s["missing_out"] else ("still clocked in" if s.get("open") else "")
+                    note = "missing offsite" if s["missing_out"] else ("still onsite" if s.get("open") else "")
                     w.writerow([r["name"], label, s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
                 w.writerow([r["name"], label, "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
         else:
-            w.writerow(["id", "employee", "category", "tag_uid", "direction", "timestamp", "source"])
+            w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source"])
             for p in reversed(clock.query_punches(emp_id, start, end, category=cat)):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
-                            p["tag_uid"], p["direction"], p["ts"], p["source"]])
+                            p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"]])
         name = f"timeclock-{kind}-{cat + '-' if cat else ''}{start or 'all'}-to-{end or 'all'}.csv"
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})

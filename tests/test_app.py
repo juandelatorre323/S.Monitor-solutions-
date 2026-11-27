@@ -119,7 +119,7 @@ def test_admin_flow(client, app):
     client.post("/admin/punches", data={"employee_id": 1, "direction": "OUT",
                                         "ts": "2099-01-01T17:00", "csrf": token})
     csv_text = client.get("/admin/export.csv?start=2099-01-01&end=2099-01-01").get_data(as_text=True)
-    assert "Ben,Administrative,NEW1,OUT,2099-01-01T17:00:00,manual" in csv_text
+    assert "Ben,Administrative,NEW1,Offsite,2099-01-01T17:00:00,manual" in csv_text
     assert client.get("/admin/logs").status_code == 200
     assert client.get("/admin/employees/1").status_code == 200
 
@@ -149,7 +149,7 @@ def test_categories(client, app):
     html = client.get("/admin/employees?category=security_monitor").get_data(as_text=True)
     assert "Sam" in html and "Ana" not in html
     csv_text = client.get("/admin/export.csv?category=case_manager").get_data(as_text=True)
-    assert "Ana,Case Managers,A1,IN" in csv_text and "Sam" not in csv_text
+    assert "Ana,Case Managers,A1,Onsite" in csv_text and "Sam" not in csv_text
     html = client.get("/admin/logs?category=home_detention_resident").get_data(as_text=True)
     assert "<td>Rex</td>" in html and "<td>Sam</td>" not in html
 
