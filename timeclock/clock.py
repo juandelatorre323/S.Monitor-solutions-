@@ -2,7 +2,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
-from .db import fmt, get_db, normalize_uid, now, parse
+from .db import CATEGORY_LABELS, fmt, get_db, normalize_uid, now, parse
 
 
 def last_punch(employee_id):
@@ -38,14 +38,15 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
         return {"status": "unknown", "uid": uid, "time": ts,
                 "message": "Unknown tag. Ask an admin to register it."}
 
+    who = {"uid": uid, "name": emp["name"], "category": emp["category"],
+           "category_label": CATEGORY_LABELS.get(emp["category"], emp["category"])}
     if not emp["active"]:
-        return {"status": "inactive", "uid": uid, "name": emp["name"], "time": ts,
-                "message": "This tag is deactivated."}
+        return {"status": "inactive", **who, "time": ts, "message": "This tag is deactivated."}
 
     prev = last_punch(emp["id"])
     if prev is not None and debounce_seconds > 0:
         if at - parse(prev["ts"]) < timedelta(seconds=debounce_seconds):
-            return {"status": "duplicate", "uid": uid, "name": emp["name"],
+            return {"status": "duplicate", **who,
                     "direction": prev["direction"], "time": prev["ts"],
                     "message": "Already recorded. Please wait before scanning again."}
 
@@ -56,7 +57,7 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
     )
     db.commit()
 
-    result = {"status": direction.lower(), "uid": uid, "name": emp["name"],
+    result = {"status": direction.lower(), **who,
               "direction": direction, "time": ts}
     if direction == "OUT":
         start = parse(prev["ts"])

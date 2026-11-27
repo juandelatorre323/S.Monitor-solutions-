@@ -39,6 +39,7 @@ def test_toggle_in_out_and_shift(app):
     assert scan(app, "04a1b2c3", T0)["status"] == "in"
     r = scan(app, "04:A1:B2:C3", T0 + timedelta(hours=8, minutes=30))
     assert r["status"] == "out" and r["shift_seconds"] == 8.5 * 3600
+    assert r["category_label"] == "Administrative"
     assert scan(app, "04A1B2C3", T0 + timedelta(hours=9))["status"] == "in"
 
 

@@ -6,6 +6,7 @@
   const card = document.getElementById("card");
   const title = document.getElementById("card-title");
   const sub = document.getElementById("card-sub");
+  const cat = document.getElementById("card-cat");
   let resetTimer = null;
   let busy = false;
 
@@ -24,10 +25,14 @@
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function show(state, t, s) {
+  function show(state, t, s, r) {
     card.className = "scan-card " + state;
     title.textContent = t;
     sub.textContent = s;
+    // Category label for the person who scanned (hidden when there's no person).
+    cat.hidden = !(r && r.category_label);
+    cat.className = "scan-cat cat" + (r && r.category ? " cat-" + r.category : "");
+    cat.textContent = (r && r.category_label) || "";
     clearTimeout(resetTimer);
     resetTimer = setTimeout(() => show("idle", "Scan your tag",
       "Hold your RFID badge to the reader to clock in or out"), 5000);
@@ -54,11 +59,11 @@
       const r = await res.json();
       switch (r.status) {
         case "in":
-          show("in", `Welcome, ${r.name}`, `Clocked IN at ${timeOf(r.time)}`); beep(true); break;
+          show("in", `Welcome, ${r.name}`, `Clocked IN at ${timeOf(r.time)}`, r); beep(true); break;
         case "out":
-          show("out", `Goodbye, ${r.name}`, `Clocked OUT at ${timeOf(r.time)}`); beep(true); break;
+          show("out", `Goodbye, ${r.name}`, `Clocked OUT at ${timeOf(r.time)}`, r); beep(true); break;
         case "duplicate":
-          show("warn", `${r.name}, you're already clocked ${r.direction.toLowerCase()}`, r.message); beep(false); break;
+          show("warn", `${r.name}, you're already clocked ${r.direction.toLowerCase()}`, r.message, r); beep(false); break;
         case "unknown":
           show("error", "Tag not recognized", `Tag ${r.uid} · ${r.message}`); beep(false); break;
         default:

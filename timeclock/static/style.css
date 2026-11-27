@@ -126,3 +126,5 @@ body.kiosk { min-height: 100vh; }
 .catgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
 .catbox { text-decoration: none; border-radius: 10px; padding: .8rem 1rem; background: var(--c-bg); color: var(--c-fg); font-weight: 600; }
 .catbox span { display: block; font-size: 1.7rem; font-weight: 700; }
+.scan-card .scan-cat { font-size: 1rem; padding: .25rem .8rem; margin-bottom: .6rem; }
+.scan-cat[hidden] { display: none; }
