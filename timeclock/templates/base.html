@@ -13,6 +13,7 @@
     <a class="brand" href="{{ url_for('staff_log') }}">{{ company }} · Staff Log</a>
     <nav>
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
+      <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('kiosk') }}">Kiosk</a>
       <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}</span>
       <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
@@ -29,6 +30,7 @@
       <a href="{{ url_for('employees') }}">Employees</a>
       <a href="{{ url_for('logs') }}">Logs &amp; Hours</a>
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
+      <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}
       <form method="post" action="{{ url_for('logout') }}" class="inline">

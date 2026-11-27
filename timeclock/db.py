@@ -26,6 +26,15 @@ RESIDENT_CATEGORIES = ("in_house_resident", "home_detention_resident")
 TEST_TYPES = {"ba": "Breathalyzer Analysis (BA)", "ua": "Urinalysis (UA)"}
 TEST_RESULTS = {"POS": "Positive", "NEG": "Negative"}
 
+# Secondary Log entry types for residents. Each has two mutually exclusive check boxes;
+# "flag" is the result highlighted in red. Edit labels here to change what staff see.
+SECONDARY_TYPES = {
+    "vehicle_search": {"label": "Vehicle Search",
+                       "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
+    "official_call": {"label": "Official Call",
+                      "results": {"VERIFIED": "Verified", "UNVERIFIED": "Not verified"}, "flag": "UNVERIFIED"},
+}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS employees (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,6 +54,20 @@ CREATE TABLE IF NOT EXISTS punches (
 );
 CREATE INDEX IF NOT EXISTS idx_punches_emp_ts ON punches(employee_id, ts);
 CREATE INDEX IF NOT EXISTS idx_punches_ts ON punches(ts);
+
+CREATE TABLE IF NOT EXISTS secondary_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,
+    ts          TEXT NOT NULL,
+    result      TEXT,
+    note        TEXT NOT NULL DEFAULT '',
+    created_by  TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_by  TEXT,
+    updated_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_secondary_ts ON secondary_log(ts);
 
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,

@@ -291,3 +291,56 @@ def test_ba_ua_results(client, app):
 
     csv_text = client.get("/admin/export.csv").get_data(as_text=True)
     assert "Ivy,In House Residents,I1,Onsite," in csv_text and ",rfid,Negative,Positive,Sue," in csv_text
+
+
+def test_secondary_log(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+                           ("Cal", "C1", "case_manager")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
+                                           "password": "longpass1", "csrf": token})
+    staff, _ = staff_login(app, "cal", "longpass1")
+    st = csrf_from(staff, "/secondary")
+
+    # staff logs a vehicle search with a result, and an official call with no result yet
+    staff.post("/secondary", data={"employee_id": 1, "kind": "vehicle_search", "date": "2026-11-20",
+                                   "time": "21:15", "result": "CLEAR", "note": "plate ABC123", "csrf": st})
+    staff.post("/secondary", data={"employee_id": 2, "kind": "official_call", "date": "2026-11-21",
+                                   "time": "09:05", "csrf": st})
+    # rejected: staff member as subject, bad time, result from the other type
+    staff.post("/secondary", data={"employee_id": 3, "kind": "official_call", "date": "2026-11-21",
+                                   "time": "09:05", "csrf": st})
+    staff.post("/secondary", data={"employee_id": 1, "kind": "official_call", "date": "2026-11-21",
+                                   "time": "9am", "csrf": st})
+    staff.post("/secondary", data={"employee_id": 1, "kind": "official_call", "date": "2026-11-21",
+                                   "time": "10:00", "result": "FOUND", "csrf": st})
+    with app.app_context():
+        rows = [dict(r) for r in get_db().execute("SELECT * FROM secondary_log ORDER BY id")]
+    assert len(rows) == 2
+    assert rows[0]["ts"] == "2026-11-20T21:15:00" and rows[0]["result"] == "CLEAR" and rows[0]["created_by"] == "Cal"
+    assert rows[1]["result"] is None
+
+    # tick a result later
+    r = staff.post("/secondary/2/result", data={"result": "UNVERIFIED", "csrf": st},
+                   headers={"X-Requested-With": "fetch"})
+    assert r.json["ok"] and r.json["by"] == "Cal"
+    assert staff.post("/secondary/2/result", data={"result": "CLEAR", "csrf": st}).status_code == 400
+
+    html = staff.get("/secondary?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
+    assert "plate ABC123" in html and "Official Call" in html and "Export CSV" not in html
+    html = staff.get("/secondary?start=2026-11-01&end=2026-11-30&kind=vehicle_search").get_data(as_text=True)
+    assert "<td>Ivy</td>" in html and "<td>Hal</td>" not in html
+
+    # staff can't delete or export; admin can
+    assert staff.post("/secondary/1/delete", data={"csrf": st}).status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 2
+    csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
+    assert "Ivy,In House Residents,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
+    assert "Hal,Home Detention Residents,Official Call,2026-11-21T09:05:00,Not verified" in csv_text
+    client.post("/secondary/1/delete", data={"csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 1
+
+    assert app.test_client().get("/secondary").status_code == 302

@@ -140,3 +140,11 @@ body.kiosk { min-height: 100vh; }
 .tests-cell.positive { background: var(--err-bg); }
 .tests-cell.positive .tick.pos { color: var(--err); font-weight: 700; }
 .tests-meta { font-size: .85rem; min-width: 9rem; }
+
+/* Secondary Log */
+.result-pick { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: .25rem; }
+.result-pick legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: .25rem; }
+.result-opts { display: flex; gap: .8rem; padding: .5rem 0; }
+.result-opts[hidden] { display: none; }
+.result-opts .tick + .tick { margin-top: 0; }
+label.grow { flex: 1 1 220px; }

@@ -14,7 +14,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import clock
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
-                 STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
+                 SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -54,6 +54,7 @@ def create_app(test_config=None):
                 "is_admin": session.get("admin", False),
                 "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
                 "resident_categories": RESIDENT_CATEGORIES, "test_results": TEST_RESULTS,
+                "secondary_types": SECONDARY_TYPES,
                 "staff_user": _current_staff()}
 
     @app.before_request
@@ -187,6 +188,125 @@ def create_app(test_config=None):
             return jsonify({"ok": True, "ba": values["ba"], "ua": values["ua"], "by": by, "at": at})
         flash("Test results saved.", "ok")
         return redirect(request.referrer or url_for("staff_log"))
+
+    # ---------------------------------------------------------------- secondary log
+
+    def _who():
+        staff = _current_staff()
+        return staff["name"] if staff else "Admin"
+
+    def _secondary_filters():
+        emp_id, start, end, cat = _filters()
+        kind = request.args.get("kind") or None
+        return emp_id, start, end, (kind if kind in SECONDARY_TYPES else None)
+
+    def _query_secondary(emp_id=None, start=None, end=None, kind=None, limit=None):
+        sql = ["""SELECT s.*, e.name, e.category FROM secondary_log s
+                  JOIN employees e ON e.id = s.employee_id WHERE 1=1"""]
+        args = []
+        for cond, val in (("s.employee_id = ?", emp_id), ("s.kind = ?", kind),
+                          ("s.ts >= ?", start and start + "T00:00:00"),
+                          ("s.ts <= ?", end and end + "T23:59:59")):
+            if val:
+                sql.append("AND " + cond)
+                args.append(val)
+        sql.append("ORDER BY s.ts DESC, s.id DESC")
+        if limit:
+            sql.append(f"LIMIT {int(limit)}")
+        return get_db().execute(" ".join(sql), args).fetchall()
+
+    def _residents():
+        marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        return get_db().execute(
+            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1 "
+            "ORDER BY name COLLATE NOCASE", RESIDENT_CATEGORIES).fetchall()
+
+    @app.get("/secondary")
+    @staff_required
+    def secondary_log():
+        emp_id, start, end, kind = _secondary_filters()
+        if not (emp_id or start or end or kind):
+            end = now().strftime("%Y-%m-%d")
+            start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        return render_template(
+            "secondary.html",
+            entries=_query_secondary(emp_id, start, end, kind, limit=2000),
+            residents=_residents(),
+            f={"employee": emp_id, "start": start or "", "end": end or "", "kind": kind or ""},
+            today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
+        )
+
+    @app.post("/secondary")
+    @staff_required
+    def add_secondary():
+        emp_id = request.form.get("employee_id", type=int)
+        kind = request.form.get("kind", "")
+        result = request.form.get("result", "") or None
+        note = request.form.get("note", "").strip()[:500]
+        try:
+            ts = fmt(parse(f"{request.form.get('date', '')}T{request.form.get('time', '').strip()}:00"))
+        except ValueError:
+            ts = None
+        emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
+        if kind not in SECONDARY_TYPES or not ts:
+            flash("Pick a type, a date and a 24-hour time (HH:MM).", "error")
+        elif emp is None or emp["category"] not in RESIDENT_CATEGORIES:
+            flash("Pick an In House or Home Detention Resident.", "error")
+        elif result and result not in SECONDARY_TYPES[kind]["results"]:
+            flash("Invalid result.", "error")
+        else:
+            by, at = _who(), fmt(now())
+            get_db().execute(
+                """INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at,
+                                              updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None))
+            get_db().commit()
+            flash(f"{SECONDARY_TYPES[kind]['label']} logged for {emp['name']}.", "ok")
+        return redirect(request.referrer or url_for("secondary_log"))
+
+    @app.post("/secondary/<int:entry_id>/result")
+    @staff_required
+    def set_secondary_result(entry_id):
+        db = get_db()
+        row = db.execute("SELECT * FROM secondary_log WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            abort(404)
+        result = request.form.get("result", "") or None
+        if result and result not in SECONDARY_TYPES.get(row["kind"], {}).get("results", {}):
+            abort(400, "Invalid result.")
+        by, at = _who(), fmt(now())
+        db.execute("UPDATE secondary_log SET result = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+                   (result, by, at, entry_id))
+        db.commit()
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": True, "result": result, "by": by, "at": at})
+        flash("Saved.", "ok")
+        return redirect(request.referrer or url_for("secondary_log"))
+
+    @app.post("/secondary/<int:entry_id>/delete")
+    @admin_required
+    def delete_secondary(entry_id):
+        get_db().execute("DELETE FROM secondary_log WHERE id = ?", (entry_id,))
+        get_db().commit()
+        flash("Entry deleted.", "ok")
+        return redirect(request.referrer or url_for("secondary_log"))
+
+    @app.get("/admin/secondary.csv")
+    @admin_required
+    def export_secondary():
+        emp_id, start, end, kind = _secondary_filters()
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "resident", "category", "type", "timestamp", "result", "note",
+                    "logged_by", "logged_at", "result_set_by", "result_set_at"])
+        for r in reversed(_query_secondary(emp_id, start, end, kind)):
+            t = SECONDARY_TYPES.get(r["kind"], {"label": r["kind"], "results": {}})
+            w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]), t["label"],
+                        r["ts"], t["results"].get(r["result"], ""), r["note"], r["created_by"], r["created_at"],
+                        r["updated_by"] or "", r["updated_at"] or ""])
+        name = f"secondary-log-{start or 'all'}-to-{end or 'all'}.csv"
+        return Response(buf.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename={name}"})
 
     # ---------------------------------------------------------------- admin
 

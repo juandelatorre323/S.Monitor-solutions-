@@ -7,11 +7,11 @@
     {% set val = p[key ~ "_result"] %}
     <td class="tests-cell {{ 'positive' if val == 'POS' }}">
       {% if loop.first %}
-      <form id="tests-{{ p.id }}" method="post" action="{{ url_for('set_tests', punch_id=p.id) }}" class="tests-form">
+      <form id="tests-{{ p.id }}" method="post" action="{{ url_for('set_tests', punch_id=p.id) }}" class="tests-form" data-meta="tests-meta-{{ p.id }}">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       </form>
       {% endif %}
-      <label class="tick pos"><input type="checkbox" form="tests-{{ p.id }}" name="{{ key }}" value="POS"
+      <label class="tick pos"><input type="checkbox" form="tests-{{ p.id }}" name="{{ key }}" value="POS" data-flag
              {% if val == 'POS' %}checked{% endif %} aria-label="{{ short }} positive for {{ p.name }}"> Positive</label>
       <label class="tick neg"><input type="checkbox" form="tests-{{ p.id }}" name="{{ key }}" value="NEG"
              {% if val == 'NEG' %}checked{% endif %} aria-label="{{ short }} negative for {{ p.name }}"> Negative</label>

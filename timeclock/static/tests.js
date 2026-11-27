@@ -1,5 +1,6 @@
-// Saves BA/UA check boxes as soon as they change. Positive and Negative for the
-// same test are mutually exclusive; unticking both means "not tested".
+// Saves result check boxes (BA/UA on scans, Secondary Log results) as soon as they
+// change. Boxes sharing a name are mutually exclusive; unticking all means "not set".
+// The cell is highlighted when a box marked data-flag is ticked.
 (function () {
   function fmt(ts) {
     const d = new Date(ts), p = (n) => String(n).padStart(2, "0");
@@ -18,11 +19,12 @@
     }
     const cell = box.closest("td");
     cell.classList.toggle("positive",
-      [...form.elements].some((x) => x.name === box.name && x.value === "POS" && x.checked));
+      [...form.elements].some((x) => x.name === box.name && "flag" in x.dataset && x.checked));
 
     const data = new FormData(form);
-    for (const key of ["ba", "ua"]) if (!data.has(key)) data.set(key, "");
-    const meta = document.getElementById("tests-meta-" + form.id.replace("tests-", ""));
+    for (const x of form.elements) if (x.type === "checkbox" && !data.has(x.name)) data.set(x.name, "");
+    const meta = document.getElementById(form.dataset.meta);
+    meta.classList.remove("bad");
     try {
       const res = await fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } });
       const r = await res.json();
