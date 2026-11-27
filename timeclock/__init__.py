@@ -13,8 +13,8 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import clock
-from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, STAFF_CATEGORIES,
-                 fmt, get_db, init_db, normalize_uid, now, parse)
+from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
+                 STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -53,6 +53,7 @@ def create_app(test_config=None):
         return {"company": app.config["COMPANY_NAME"], "csrf_token": _csrf_token,
                 "is_admin": session.get("admin", False),
                 "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
+                "resident_categories": RESIDENT_CATEGORIES, "test_results": TEST_RESULTS,
                 "staff_user": _current_staff()}
 
     @app.before_request
@@ -153,6 +154,39 @@ def create_app(test_config=None):
                 "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
         )
+
+    @app.post("/punches/<int:punch_id>/tests")
+    @staff_required
+    def set_tests(punch_id):
+        """Record BA/UA results on a resident's scan. Each field is POS, NEG or empty (not tested)."""
+        db = get_db()
+        row = db.execute("""SELECT p.*, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
+                            WHERE p.id = ?""", (punch_id,)).fetchone()
+        wants_json = request.headers.get("X-Requested-With") == "fetch"
+        if row is None:
+            abort(404)
+        if row["category"] not in RESIDENT_CATEGORIES:
+            msg = "BA/UA results can only be recorded for In House and Home Detention Residents."
+            if wants_json:
+                return jsonify({"ok": False, "message": msg}), 400
+            flash(msg, "error")
+            return redirect(request.referrer or url_for("staff_log"))
+        values = {}
+        for key in TEST_TYPES:
+            v = request.form.get(key, "").upper()
+            if v not in ("", *TEST_RESULTS):
+                abort(400, "Invalid test result.")
+            values[key] = v or None
+        staff = _current_staff()
+        by = f"{staff['name']}" if staff else "Admin"
+        at = fmt(now())
+        db.execute("UPDATE punches SET ba_result = ?, ua_result = ?, tests_by = ?, tests_at = ? WHERE id = ?",
+                   (values["ba"], values["ua"], by, at, punch_id))
+        db.commit()
+        if wants_json:
+            return jsonify({"ok": True, "ba": values["ba"], "ua": values["ua"], "by": by, "at": at})
+        flash("Test results saved.", "ok")
+        return redirect(request.referrer or url_for("staff_log"))
 
     # ---------------------------------------------------------------- admin
 
@@ -330,10 +364,13 @@ def create_app(test_config=None):
                     w.writerow([r["name"], label, s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
                 w.writerow([r["name"], label, "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
         else:
-            w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source"])
+            w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source",
+                        "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at"])
             for p in reversed(clock.query_punches(emp_id, start, end, category=cat)):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
-                            p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"]])
+                            p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"],
+                            TEST_RESULTS.get(p["ba_result"], ""), TEST_RESULTS.get(p["ua_result"], ""),
+                            p["tests_by"] or "", p["tests_at"] or ""])
         name = f"timeclock-{kind}-{cat + '-' if cat else ''}{start or 'all'}-to-{end or 'all'}.csv"
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})

@@ -1,0 +1,29 @@
+{# BA / UA check boxes for one scan row. Residents only; everyone else gets a dash.
+   Positive and Negative are mutually exclusive; ticking neither means "not tested".
+   tests.js saves on change; the Save button is only for browsers without JavaScript. #}
+{% macro test_cells(p) -%}
+  {% if p.category in resident_categories %}
+    {% for key, short in [("ba", "BA"), ("ua", "UA")] %}
+    {% set val = p[key ~ "_result"] %}
+    <td class="tests-cell {{ 'positive' if val == 'POS' }}">
+      {% if loop.first %}
+      <form id="tests-{{ p.id }}" method="post" action="{{ url_for('set_tests', punch_id=p.id) }}" class="tests-form">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      </form>
+      {% endif %}
+      <label class="tick pos"><input type="checkbox" form="tests-{{ p.id }}" name="{{ key }}" value="POS"
+             {% if val == 'POS' %}checked{% endif %} aria-label="{{ short }} positive for {{ p.name }}"> Positive</label>
+      <label class="tick neg"><input type="checkbox" form="tests-{{ p.id }}" name="{{ key }}" value="NEG"
+             {% if val == 'NEG' %}checked{% endif %} aria-label="{{ short }} negative for {{ p.name }}"> Negative</label>
+      {% if not loop.first %}
+      <noscript><button class="small" form="tests-{{ p.id }}">Save</button></noscript>
+      {% endif %}
+    </td>
+    {% endfor %}
+    <td class="muted tests-meta" id="tests-meta-{{ p.id }}">
+      {%- if p.tests_by %}{{ p.tests_by }}<br><small>{{ p.tests_at|dt }}</small>{% endif -%}
+    </td>
+  {% else %}
+    <td class="muted">—</td><td class="muted">—</td><td></td>
+  {% endif %}
+{%- endmacro %}

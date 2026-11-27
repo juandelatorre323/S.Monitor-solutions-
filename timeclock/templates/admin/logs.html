@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_tests.html" import test_cells with context %}
 {% block title %}Logs &amp; Hours{% endblock %}
 {% block content %}
 <h1>Logs &amp; Hours</h1>
@@ -64,7 +65,8 @@
 <section class="card">
   <h2>Scans ({{ punches|length }})</h2>
   <table>
-    <tr><th>Time</th><th>Employee</th><th>Category</th><th>Tag</th><th>Status</th><th>Source</th><th></th></tr>
+    <tr><th>Time</th><th>Employee</th><th>Category</th><th>Tag</th><th>Status</th><th>Source</th>
+        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests recorded by</th><th></th></tr>
     {% for p in punches %}
     <tr>
       <td>{{ p.ts|dt }}</td>
@@ -73,6 +75,7 @@
       <td><code>{{ p.tag_uid }}</code></td>
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
       <td class="muted">{{ p.source }}</td>
+      {{ test_cells(p) }}
       <td>
         <form method="post" action="{{ url_for('delete_punch', punch_id=p.id) }}" class="inline"
               onsubmit="return confirm('Delete this punch?');">
@@ -82,8 +85,9 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="7" class="muted">No scans in this range.</td></tr>
+    <tr><td colspan="10" class="muted">No scans in this range.</td></tr>
     {% endfor %}
   </table>
 </section>
+<script src="{{ url_for('static', filename='tests.js') }}"></script>
 {% endblock %}

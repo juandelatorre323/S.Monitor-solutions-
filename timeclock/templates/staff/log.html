@@ -1,8 +1,11 @@
 {% extends "base.html" %}
+{% from "_tests.html" import test_cells with context %}
 {% block title %}Staff Log{% endblock %}
 {% block content %}
 <h1>Staff Log</h1>
-<p class="muted">Past Onsite/Offsite scans. Read-only. Shows the last 7 days unless you pick dates.</p>
+<p class="muted">Past Onsite/Offsite scans. Shows the last 7 days unless you pick dates.
+  Scans can't be changed here. For In House and Home Detention Residents you can tick the
+  Breathalyzer (BA) and Urinalysis (UA) results, and each tick saves right away.</p>
 
 <form method="get" class="card row filters">
   <label>Person
@@ -26,7 +29,8 @@
 <section class="card">
   <h2>Scans ({{ punches|length }}{% if punches|length >= 2000 %}, showing newest 2000{% endif %})</h2>
   <table>
-    <tr><th>Time</th><th>Person</th><th>Category</th><th>Status</th><th>Source</th></tr>
+    <tr><th>Time</th><th>Person</th><th>Category</th><th>Status</th><th>Source</th>
+        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests recorded by</th></tr>
     {% for p in punches %}
     <tr>
       <td>{{ p.ts|dt }}</td>
@@ -34,10 +38,12 @@
       <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
       <td class="muted">{{ p.source }}</td>
+      {{ test_cells(p) }}
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">No scans in this range.</td></tr>
+    <tr><td colspan="8" class="muted">No scans in this range.</td></tr>
     {% endfor %}
   </table>
 </section>
+<script src="{{ url_for('static', filename='tests.js') }}"></script>
 {% endblock %}

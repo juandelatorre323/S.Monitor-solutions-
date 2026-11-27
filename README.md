@@ -12,6 +12,12 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 - **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
 - **Five employee categories:** Administrative, Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are onsite.
 - **Staff Log** (`/staff`): a read-only history of past Onsite/Offsite scans for **Administrative, Case Managers and Security Monitors**. Each staff member signs in with their own username and password. Residents can't have a login. Staff can filter by person, category and date, and it shows the last 7 days by default. They can't edit or delete anything or open the admin pages.
+- **Breathalyzer (BA) and Urinalysis (UA) results:** every scan by an **In House Resident** or **Home Detention Resident** has BA and UA columns, each with a Positive and a Negative check box. They appear in both the admin Logs and the Staff Log.
+  - Ticking one box unticks the other, and ticking neither means the test wasn't done.
+  - Each tick saves straight away and records who set it and when.
+  - Positive results are highlighted in red.
+  - The admin and all staff (Administrative, Case Managers, Security Monitors) can record results. Apart from these results, the Staff Log stays read-only.
+  - The scans CSV includes the BA and UA results, who recorded them and when.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.

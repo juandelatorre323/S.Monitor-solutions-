@@ -251,3 +251,43 @@ def test_staff_log_requires_login(client):
     assert client.get("/staff").status_code == 302
     login(client)
     assert client.get("/staff").status_code == 200   # admin can view it too
+
+
+def test_ba_ua_results(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+                           ("Sue", "S1", "security_monitor")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for uid in ("I1", "H1", "S1"):
+        client.post("/api/scan", json={"uid": uid})          # punches 1, 2, 3
+    client.post("/admin/employees/3", data={"action": "set_login", "username": "sue",
+                                           "password": "longpass1", "csrf": token})
+
+    # check boxes render for residents only
+    html = client.get("/admin/logs").get_data(as_text=True)
+    assert 'form="tests-1"' in html and 'form="tests-2"' in html and 'form="tests-3"' not in html
+
+    # staff member records results via the Staff Log
+    staff, _ = staff_login(app, "sue", "longpass1")
+    stoken = csrf_from(staff, "/staff")
+    assert 'form="tests-2"' in staff.get("/staff").get_data(as_text=True)
+    r = staff.post("/punches/1/tests", data={"ba": "NEG", "ua": "POS", "csrf": stoken},
+                   headers={"X-Requested-With": "fetch"})
+    assert r.json == {"ok": True, "ba": "NEG", "ua": "POS", "by": "Sue", "at": r.json["at"]}
+    # admin records too; unticking leaves it untested
+    client.post("/punches/2/tests", data={"ba": "POS", "csrf": token})
+    with app.app_context():
+        rows = {r["id"]: (r["ba_result"], r["ua_result"], r["tests_by"])
+                for r in get_db().execute("SELECT * FROM punches")}
+    assert rows[1] == ("NEG", "POS", "Sue") and rows[2] == ("POS", None, "Admin")
+
+    # not allowed: staff scans, bad values, signed-out users, missing token
+    assert staff.post("/punches/3/tests", data={"ba": "POS", "csrf": stoken},
+                      headers={"X-Requested-With": "fetch"}).status_code == 400
+    assert staff.post("/punches/1/tests", data={"ba": "MAYBE", "csrf": stoken}).status_code == 400
+    assert app.test_client().post("/punches/1/tests", data={"ba": "POS"}).status_code in (302, 400)
+    anon = app.test_client(); atoken = csrf_from(anon, "/staff/login")
+    assert anon.post("/punches/1/tests", data={"ba": "POS", "csrf": atoken}).status_code == 302
+
+    csv_text = client.get("/admin/export.csv").get_data(as_text=True)
+    assert "Ivy,In House Residents,I1,Onsite," in csv_text and ",rfid,Negative,Positive,Sue," in csv_text

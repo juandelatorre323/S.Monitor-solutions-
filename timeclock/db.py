@@ -21,6 +21,11 @@ DEFAULT_CATEGORY = CATEGORIES[0][0]
 # Categories whose members can be given a login to the read-only Staff Log.
 STAFF_CATEGORIES = ("administrative", "case_manager", "security_monitor")
 
+# Categories whose scans carry Breathalyzer (BA) and Urinalysis (UA) results.
+RESIDENT_CATEGORIES = ("in_house_resident", "home_detention_resident")
+TEST_TYPES = {"ba": "Breathalyzer Analysis (BA)", "ua": "Urinalysis (UA)"}
+TEST_RESULTS = {"POS": "Positive", "NEG": "Negative"}
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS employees (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,6 +97,11 @@ def init_db(app):
             db.execute("ALTER TABLE employees ADD COLUMN username TEXT")
         if "password_hash" not in cols:
             db.execute("ALTER TABLE employees ADD COLUMN password_hash TEXT")
+        # BA/UA results on resident scans: NULL (not tested), 'POS' or 'NEG'.
+        pcols = {r["name"] for r in db.execute("PRAGMA table_info(punches)")}
+        for col in ("ba_result", "ua_result", "tests_by", "tests_at"):
+            if col not in pcols:
+                db.execute(f"ALTER TABLE punches ADD COLUMN {col} TEXT")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_username "
                    "ON employees(username COLLATE NOCASE)")
         db.commit()
