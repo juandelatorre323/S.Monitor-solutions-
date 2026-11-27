@@ -63,7 +63,11 @@
     <label>Direction
       <select name="direction"><option>IN</option><option>OUT</option></select>
     </label>
-    <label>Time <input type="datetime-local" name="ts" value="{{ now_local }}" required></label>
+    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+    <label>Time (24h)
+      <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
+             pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
+    </label>
     <button class="primary">Add punch</button>
   </form>
 </section>

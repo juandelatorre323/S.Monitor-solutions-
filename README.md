@@ -75,7 +75,7 @@ Set these as environment variables:
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
 
-Timestamps use the local time of the server machine, so make sure its clock and time zone are correct.
+All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps use the local time of the server machine, so make sure its clock and time zone are correct.
 
 ## API
 

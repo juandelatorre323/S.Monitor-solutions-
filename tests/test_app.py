@@ -170,3 +170,15 @@ def test_existing_database_gets_category_column(tmp_path):
     app = create_app({"TESTING": True, "DATABASE": str(path), "SECRET_KEY": "x"})
     with app.app_context():
         assert get_db().execute("SELECT category FROM employees").fetchone()[0] == "administrative"
+
+
+def test_24_hour_times(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Eve", "tag_uid": "E1", "category": "case_manager", "csrf": token})
+    client.post("/admin/punches", data={"employee_id": 1, "direction": "IN", "date": "2099-02-03",
+                                        "time": "17:45", "csrf": token})
+    html = client.get("/admin/logs?start=2099-02-03&end=2099-02-03").get_data(as_text=True)
+    assert "17:45" in html
+    assert " PM" not in html and " AM" not in html
+    with app.app_context():
+        assert get_db().execute("SELECT ts FROM punches").fetchone()[0] == "2099-02-03T17:45:00"

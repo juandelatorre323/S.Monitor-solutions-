@@ -13,17 +13,15 @@
 
   function tick() {
     const d = new Date();
-    let h = d.getHours();
-    const ampm = h >= 12 ? "PM" : "AM";
-    h = h % 12 || 12;
-    document.getElementById("clock").textContent = `${h}:${pad(d.getMinutes())}:${pad(d.getSeconds())} ${ampm}`;
+    document.getElementById("clock").textContent =
+      `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     document.getElementById("date").textContent = d.toLocaleDateString(undefined,
       { weekday: "long", year: "numeric", month: "long", day: "numeric" });
   }
 
   function timeOf(ts) {
     const d = new Date(ts);
-    return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function duration(sec) {

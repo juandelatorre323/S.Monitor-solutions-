@@ -37,8 +37,8 @@ def create_app(test_config=None):
             return ""
         d = parse(ts)
         if style == "time":
-            return d.strftime("%I:%M:%S %p").lstrip("0")
-        return d.strftime("%a %b %d, %Y  %I:%M %p").replace(" 0", " ")
+            return d.strftime("%H:%M:%S")
+        return d.strftime("%a %b %d, %Y  %H:%M")
 
     app.jinja_env.filters["duration"] = clock.format_duration
     app.jinja_env.filters["category"] = lambda key: CATEGORY_LABELS.get(key, key or "")
@@ -221,7 +221,8 @@ def create_app(test_config=None):
             employees=get_db().execute(
                 "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
-            now_local=now().strftime("%Y-%m-%dT%H:%M"),
+            today=now().strftime("%Y-%m-%d"),
+            now_hm=now().strftime("%H:%M"),
         )
 
     @app.post("/admin/punches")
@@ -229,7 +230,9 @@ def create_app(test_config=None):
     def add_punch():
         emp_id = request.form.get("employee_id", type=int)
         direction = request.form.get("direction")
-        when = request.form.get("ts", "")
+        # The form sends a date plus a 24-hour HH:MM time; "ts" (YYYY-MM-DDTHH:MM) also works.
+        when = request.form.get("ts") or (
+            f"{request.form.get('date', '')}T{request.form.get('time', '').strip()}")
         try:
             ts = fmt(parse(when + ":00" if len(when) == 16 else when))
         except ValueError:
