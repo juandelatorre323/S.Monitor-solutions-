@@ -1,0 +1,146 @@
+"""Core time-clock logic: recording scans and computing hours."""
+from collections import defaultdict
+from datetime import timedelta
+
+from .db import fmt, get_db, normalize_uid, now, parse
+
+
+def last_punch(employee_id):
+    return get_db().execute(
+        "SELECT * FROM punches WHERE employee_id = ? ORDER BY ts DESC, id DESC LIMIT 1",
+        (employee_id,),
+    ).fetchone()
+
+
+def record_scan(raw_uid, debounce_seconds=10, at=None):
+    """Handle one tag scan. Toggles the employee between IN and OUT.
+
+    Returns a dict with a ``status`` of: in, out, duplicate, unknown, inactive, invalid.
+    """
+    uid = normalize_uid(raw_uid)
+    if not uid:
+        return {"status": "invalid", "message": "Empty tag read"}
+
+    db = get_db()
+    at = at or now()
+    ts = fmt(at)
+
+    emp = db.execute("SELECT * FROM employees WHERE tag_uid = ?", (uid,)).fetchone()
+    if emp is None:
+        db.execute(
+            """INSERT INTO unknown_scans (tag_uid, first_seen, last_seen, count)
+               VALUES (?, ?, ?, 1)
+               ON CONFLICT(tag_uid) DO UPDATE SET last_seen = excluded.last_seen,
+                                                  count = count + 1""",
+            (uid, ts, ts),
+        )
+        db.commit()
+        return {"status": "unknown", "uid": uid, "time": ts,
+                "message": "Unknown tag. Ask an admin to register it."}
+
+    if not emp["active"]:
+        return {"status": "inactive", "uid": uid, "name": emp["name"], "time": ts,
+                "message": "This tag is deactivated."}
+
+    prev = last_punch(emp["id"])
+    if prev is not None and debounce_seconds > 0:
+        if at - parse(prev["ts"]) < timedelta(seconds=debounce_seconds):
+            return {"status": "duplicate", "uid": uid, "name": emp["name"],
+                    "direction": prev["direction"], "time": prev["ts"],
+                    "message": "Already recorded. Please wait before scanning again."}
+
+    direction = "OUT" if prev is not None and prev["direction"] == "IN" else "IN"
+    db.execute(
+        "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'rfid')",
+        (emp["id"], direction, ts),
+    )
+    db.commit()
+
+    result = {"status": direction.lower(), "uid": uid, "name": emp["name"],
+              "direction": direction, "time": ts}
+    if direction == "OUT":
+        start = parse(prev["ts"])
+        result["shift_seconds"] = int((at - start).total_seconds())
+    return result
+
+
+def currently_in():
+    """Employees whose most recent punch is IN."""
+    return get_db().execute(
+        """SELECT e.id, e.name, e.tag_uid, p.ts AS since
+           FROM employees e
+           JOIN punches p ON p.id = (
+               SELECT id FROM punches WHERE employee_id = e.id ORDER BY ts DESC, id DESC LIMIT 1)
+           WHERE p.direction = 'IN'
+           ORDER BY p.ts"""
+    ).fetchall()
+
+
+def query_punches(employee_id=None, start=None, end=None, limit=None):
+    """Punches filtered by employee and date range (start/end are 'YYYY-MM-DD', inclusive)."""
+    sql = ["""SELECT p.*, e.name, e.tag_uid FROM punches p
+              JOIN employees e ON e.id = p.employee_id WHERE 1=1"""]
+    args = []
+    if employee_id:
+        sql.append("AND p.employee_id = ?")
+        args.append(employee_id)
+    if start:
+        sql.append("AND p.ts >= ?")
+        args.append(start + "T00:00:00")
+    if end:
+        sql.append("AND p.ts <= ?")
+        args.append(end + "T23:59:59")
+    sql.append("ORDER BY p.ts DESC, p.id DESC")
+    if limit:
+        sql.append("LIMIT ?")
+        args.append(int(limit))
+    return get_db().execute(" ".join(sql), args).fetchall()
+
+
+def hours_report(employee_id=None, start=None, end=None, until=None):
+    """Pair IN/OUT punches into shifts and total them per employee.
+
+    An IN with no matching OUT counts as an open shift (measured up to ``until``,
+    default now) and is flagged so it can be corrected.
+    """
+    until = until or now()
+    rows = sorted(query_punches(employee_id, start, end), key=lambda r: (r["ts"], r["id"]))
+    per_emp = defaultdict(list)
+    for r in rows:
+        per_emp[r["employee_id"]].append(r)
+
+    report = []
+    for emp_id, punches in per_emp.items():
+        shifts, open_in, orphan_outs = [], None, 0
+        for p in punches:
+            if p["direction"] == "IN":
+                if open_in is not None:  # IN without OUT, followed by another IN
+                    shifts.append({"in": open_in["ts"], "out": None, "seconds": 0, "missing_out": True})
+                open_in = p
+            else:
+                if open_in is None:
+                    orphan_outs += 1
+                    continue
+                secs = int((parse(p["ts"]) - parse(open_in["ts"])).total_seconds())
+                shifts.append({"in": open_in["ts"], "out": p["ts"], "seconds": secs, "missing_out": False})
+                open_in = None
+        if open_in is not None:
+            secs = max(0, int((until - parse(open_in["ts"])).total_seconds()))
+            shifts.append({"in": open_in["ts"], "out": None, "seconds": secs,
+                           "missing_out": False, "open": True})
+        report.append({
+            "employee_id": emp_id,
+            "name": punches[0]["name"],
+            "shifts": shifts,
+            "total_seconds": sum(s["seconds"] for s in shifts),
+            "issues": sum(1 for s in shifts if s["missing_out"]) + orphan_outs,
+        })
+    report.sort(key=lambda r: r["name"].lower())
+    return report
+
+
+def format_duration(seconds):
+    seconds = int(seconds or 0)
+    h, rem = divmod(seconds, 3600)
+    m = rem // 60
+    return f"{h}h {m:02d}m"

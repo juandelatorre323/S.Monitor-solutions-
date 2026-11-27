@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ emp.name }}{% endblock %}
+{% block main_class %}page narrow{% endblock %}
+{% block content %}
+<h1>Edit employee</h1>
+<form method="post" class="card stack" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Name <input name="name" value="{{ emp.name }}" required></label>
+  <label>Tag ID
+    <input name="tag_uid" value="{{ emp.tag_uid }}" required
+           onkeydown="if (event.key === 'Enter') event.preventDefault();">
+  </label>
+  <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can clock in/out)</label>
+  <div class="row">
+    <button class="primary" name="action" value="save">Save</button>
+    <a class="btn" href="{{ url_for('employees') }}">Cancel</a>
+  </div>
+</form>
+
+<form method="post" class="card danger"
+      onsubmit='return confirm({{ ("Delete " ~ emp.name ~ " and ALL of their time records? This cannot be undone.")|tojson }});'>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Delete employee</h2>
+  <p class="muted">Deletes this person and every punch they've made. To keep their history, uncheck “Active” instead.</p>
+  <button class="danger" name="action" value="delete">Delete permanently</button>
+</form>
+{% endblock %}

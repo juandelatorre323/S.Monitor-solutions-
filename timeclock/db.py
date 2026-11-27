@@ -1,0 +1,75 @@
+"""SQLite storage for employees, punches and unknown tag scans."""
+import sqlite3
+from datetime import datetime
+
+from flask import current_app, g
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS employees (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    tag_uid     TEXT NOT NULL UNIQUE,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS punches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    direction   TEXT NOT NULL CHECK (direction IN ('IN', 'OUT')),
+    ts          TEXT NOT NULL,
+    source      TEXT NOT NULL DEFAULT 'rfid'
+);
+CREATE INDEX IF NOT EXISTS idx_punches_emp_ts ON punches(employee_id, ts);
+CREATE INDEX IF NOT EXISTS idx_punches_ts ON punches(ts);
+
+CREATE TABLE IF NOT EXISTS unknown_scans (
+    tag_uid     TEXT PRIMARY KEY,
+    first_seen  TEXT NOT NULL,
+    last_seen   TEXT NOT NULL,
+    count       INTEGER NOT NULL DEFAULT 1
+);
+"""
+
+
+def now():
+    """Current local time, second precision, as a naive datetime."""
+    return datetime.now().replace(microsecond=0)
+
+
+def fmt(dt):
+    """Store timestamps as sortable local ISO strings: 2026-11-27T08:01:05."""
+    return dt.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def parse(ts):
+    return datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S")
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect(current_app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+        g.db.execute("PRAGMA foreign_keys = ON")
+    return g.db
+
+
+def close_db(_exc=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db(app):
+    with app.app_context():
+        db = get_db()
+        db.executescript(SCHEMA)
+        db.commit()
+    app.teardown_appcontext(close_db)
+
+
+def normalize_uid(raw):
+    """Readers differ in formatting; compare tags as upper-case with no separators."""
+    if raw is None:
+        return ""
+    return "".join(ch for ch in str(raw).strip().upper() if ch.isalnum())

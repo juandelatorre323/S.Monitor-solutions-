@@ -1,0 +1,274 @@
+"""RFID time clock: scan a tag to clock in, scan again to clock out."""
+import csv
+import hmac
+import io
+import os
+import secrets
+import sqlite3
+from functools import wraps
+
+from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template,
+                   request, session, url_for)
+
+from . import clock
+from .db import fmt, get_db, init_db, normalize_uid, now, parse
+
+
+def create_app(test_config=None):
+    app = Flask(__name__, instance_relative_config=True)
+    os.makedirs(app.instance_path, exist_ok=True)
+    app.config.from_mapping(
+        SECRET_KEY=os.environ.get("SECRET_KEY") or _persistent_secret(app.instance_path),
+        DATABASE=os.environ.get("TIMECLOCK_DB", os.path.join(app.instance_path, "timeclock.db")),
+        ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", "admin"),
+        DEBOUNCE_SECONDS=int(os.environ.get("DEBOUNCE_SECONDS", "10")),
+        SCAN_API_KEY=os.environ.get("SCAN_API_KEY", ""),
+        COMPANY_NAME=os.environ.get("COMPANY_NAME", "S.Monitor Solutions"),
+    )
+    if test_config:
+        app.config.update(test_config)
+
+    init_db(app)
+
+    @app.template_filter("dt")
+    def _dt(ts, style="full"):
+        if not ts:
+            return ""
+        d = parse(ts)
+        if style == "time":
+            return d.strftime("%I:%M:%S %p").lstrip("0")
+        return d.strftime("%a %b %d, %Y  %I:%M %p").replace(" 0", " ")
+
+    app.jinja_env.filters["duration"] = clock.format_duration
+
+    @app.context_processor
+    def _ctx():
+        return {"company": app.config["COMPANY_NAME"], "csrf_token": _csrf_token,
+                "is_admin": session.get("admin", False)}
+
+    @app.before_request
+    def _csrf_protect():
+        if request.method == "POST" and request.endpoint != "api_scan":
+            token = session.get("csrf")
+            if not token or not hmac.compare_digest(token, request.form.get("csrf", "")):
+                abort(400, "Invalid or missing form token. Reload the page and try again.")
+
+    # ---------------------------------------------------------------- kiosk
+
+    @app.get("/")
+    def kiosk():
+        return render_template("kiosk.html", scan_key=app.config["SCAN_API_KEY"])
+
+    @app.post("/api/scan")
+    def api_scan():
+        key = app.config["SCAN_API_KEY"]
+        if key and not hmac.compare_digest(key, request.headers.get("X-Scan-Key", "")):
+            return jsonify({"status": "error", "message": "Bad scan key"}), 401
+        data = request.get_json(silent=True) or request.form
+        result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"])
+        return jsonify(result), (400 if result["status"] == "invalid" else 200)
+
+    @app.get("/api/present")
+    def api_present():
+        return jsonify([{"name": r["name"], "since": r["since"]} for r in clock.currently_in()])
+
+    # ---------------------------------------------------------------- auth
+
+    def admin_required(view):
+        @wraps(view)
+        def wrapped(*a, **kw):
+            if not session.get("admin"):
+                return redirect(url_for("login", next=request.path))
+            return view(*a, **kw)
+        return wrapped
+
+    @app.route("/admin/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            if hmac.compare_digest(request.form.get("password", ""), app.config["ADMIN_PASSWORD"]):
+                session["admin"] = True
+                nxt = request.args.get("next", "")
+                return redirect(nxt if nxt.startswith("/admin") else url_for("dashboard"))
+            flash("Wrong password.", "error")
+        return render_template("admin/login.html",
+                               default_pw=app.config["ADMIN_PASSWORD"] == "admin")
+
+    @app.post("/admin/logout")
+    def logout():
+        session.pop("admin", None)
+        return redirect(url_for("kiosk"))
+
+    # ---------------------------------------------------------------- admin
+
+    @app.get("/admin")
+    @admin_required
+    def dashboard():
+        today = now().strftime("%Y-%m-%d")
+        db = get_db()
+        return render_template(
+            "admin/dashboard.html",
+            present=clock.currently_in(),
+            today_punches=clock.query_punches(start=today, end=today),
+            unknown=db.execute("SELECT * FROM unknown_scans ORDER BY last_seen DESC").fetchall(),
+            employee_count=db.execute("SELECT COUNT(*) FROM employees WHERE active = 1").fetchone()[0],
+        )
+
+    @app.get("/admin/employees")
+    @admin_required
+    def employees():
+        rows = get_db().execute(
+            """SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id
+                            ORDER BY ts DESC, id DESC LIMIT 1) AS last_dir,
+                           (SELECT ts FROM punches WHERE employee_id = e.id
+                            ORDER BY ts DESC, id DESC LIMIT 1) AS last_ts
+               FROM employees e ORDER BY e.active DESC, e.name COLLATE NOCASE"""
+        ).fetchall()
+        return render_template("admin/employees.html", employees=rows,
+                               prefill_uid=normalize_uid(request.args.get("uid")))
+
+    @app.post("/admin/employees")
+    @admin_required
+    def add_employee():
+        name = request.form.get("name", "").strip()
+        uid = normalize_uid(request.form.get("tag_uid"))
+        if not name or not uid:
+            flash("Name and tag are both required.", "error")
+            return redirect(url_for("employees", uid=uid))
+        db = get_db()
+        try:
+            db.execute("INSERT INTO employees (name, tag_uid, created_at) VALUES (?, ?, ?)",
+                       (name, uid, fmt(now())))
+            db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
+            db.commit()
+            flash(f"Added {name} with tag {uid}.", "ok")
+        except sqlite3.IntegrityError:
+            flash(f"Tag {uid} is already assigned to someone else.", "error")
+        return redirect(url_for("employees"))
+
+    @app.route("/admin/employees/<int:emp_id>", methods=["GET", "POST"])
+    @admin_required
+    def edit_employee(emp_id):
+        db = get_db()
+        emp = db.execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
+        if emp is None:
+            abort(404)
+        if request.method == "POST":
+            action = request.form.get("action", "save")
+            if action == "delete":
+                db.execute("DELETE FROM employees WHERE id = ?", (emp_id,))
+                db.commit()
+                flash(f"Deleted {emp['name']} and their punches.", "ok")
+                return redirect(url_for("employees"))
+            name = request.form.get("name", "").strip()
+            uid = normalize_uid(request.form.get("tag_uid"))
+            active = 1 if request.form.get("active") else 0
+            if not name or not uid:
+                flash("Name and tag are both required.", "error")
+            else:
+                try:
+                    db.execute("UPDATE employees SET name = ?, tag_uid = ?, active = ? WHERE id = ?",
+                               (name, uid, active, emp_id))
+                    db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
+                    db.commit()
+                    flash("Saved.", "ok")
+                    return redirect(url_for("employees"))
+                except sqlite3.IntegrityError:
+                    flash(f"Tag {uid} is already assigned to someone else.", "error")
+        return render_template("admin/employee_edit.html", emp=emp)
+
+    @app.post("/admin/unknown/<uid>/dismiss")
+    @admin_required
+    def dismiss_unknown(uid):
+        get_db().execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
+        get_db().commit()
+        return redirect(url_for("dashboard"))
+
+    def _filters():
+        return (request.args.get("employee", type=int),
+                request.args.get("start") or None,
+                request.args.get("end") or None)
+
+    @app.get("/admin/logs")
+    @admin_required
+    def logs():
+        emp_id, start, end = _filters()
+        if not (emp_id or start or end):
+            start = end = now().strftime("%Y-%m-%d")
+        return render_template(
+            "admin/logs.html",
+            punches=clock.query_punches(emp_id, start, end, limit=2000),
+            report=clock.hours_report(emp_id, start, end),
+            employees=get_db().execute("SELECT id, name FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
+            f={"employee": emp_id, "start": start or "", "end": end or ""},
+            now_local=now().strftime("%Y-%m-%dT%H:%M"),
+        )
+
+    @app.post("/admin/punches")
+    @admin_required
+    def add_punch():
+        emp_id = request.form.get("employee_id", type=int)
+        direction = request.form.get("direction")
+        when = request.form.get("ts", "")
+        try:
+            ts = fmt(parse(when + ":00" if len(when) == 16 else when))
+        except ValueError:
+            ts = None
+        if not emp_id or direction not in ("IN", "OUT") or not ts:
+            flash("Pick an employee, direction and time.", "error")
+        else:
+            get_db().execute(
+                "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'manual')",
+                (emp_id, direction, ts))
+            get_db().commit()
+            flash("Manual punch added.", "ok")
+        return redirect(request.referrer or url_for("logs"))
+
+    @app.post("/admin/punches/<int:punch_id>/delete")
+    @admin_required
+    def delete_punch(punch_id):
+        get_db().execute("DELETE FROM punches WHERE id = ?", (punch_id,))
+        get_db().commit()
+        flash("Punch deleted.", "ok")
+        return redirect(request.referrer or url_for("logs"))
+
+    @app.get("/admin/export.csv")
+    @admin_required
+    def export_csv():
+        emp_id, start, end = _filters()
+        kind = request.args.get("kind", "punches")
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        if kind == "hours":
+            w.writerow(["employee", "clock_in", "clock_out", "hours", "note"])
+            for r in clock.hours_report(emp_id, start, end):
+                for s in r["shifts"]:
+                    note = "missing clock-out" if s["missing_out"] else ("still clocked in" if s.get("open") else "")
+                    w.writerow([r["name"], s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
+                w.writerow([r["name"], "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
+        else:
+            w.writerow(["id", "employee", "tag_uid", "direction", "timestamp", "source"])
+            for p in reversed(clock.query_punches(emp_id, start, end)):
+                w.writerow([p["id"], p["name"], p["tag_uid"], p["direction"], p["ts"], p["source"]])
+        name = f"timeclock-{kind}-{start or 'all'}-to-{end or 'all'}.csv"
+        return Response(buf.getvalue(), mimetype="text/csv",
+                        headers={"Content-Disposition": f"attachment; filename={name}"})
+
+    return app
+
+
+def _csrf_token():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_urlsafe(24)
+    return session["csrf"]
+
+
+def _persistent_secret(instance_path):
+    """Keep sessions valid across restarts without requiring SECRET_KEY to be set."""
+    path = os.path.join(instance_path, "secret_key")
+    if os.path.exists(path):
+        with open(path) as f:
+            return f.read().strip()
+    key = secrets.token_hex(32)
+    with open(path, "w") as f:
+        f.write(key)
+    return key

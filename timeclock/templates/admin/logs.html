@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Logs &amp; Hours{% endblock %}
+{% block content %}
+<h1>Logs &amp; Hours</h1>
+
+<form method="get" class="card row filters">
+  <label>Employee
+    <select name="employee">
+      <option value="">Everyone</option>
+      {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('export_csv', kind='punches', **f) }}">Export scans CSV</a>
+  <a class="btn" href="{{ url_for('export_csv', kind='hours', **f) }}">Export hours CSV</a>
+</form>
+
+<section class="card">
+  <h2>Hours</h2>
+  {% if report %}
+  <table>
+    <tr><th>Employee</th><th>Shifts</th><th>Total</th><th>Issues</th></tr>
+    {% for r in report %}
+    <tr>
+      <td>{{ r.name }}</td>
+      <td>
+        <details><summary>{{ r.shifts|length }} shift{{ '' if r.shifts|length == 1 else 's' }}</summary>
+          <ul class="shifts">
+          {% for s in r.shifts %}
+            <li>{{ s.in|dt }} → {% if s.out %}{{ s.out|dt('time') }}{% elif s.open %}<em>still in</em>{% else %}<strong class="bad">no clock-out</strong>{% endif %}
+                · {{ s.seconds|duration }}</li>
+          {% endfor %}
+          </ul>
+        </details>
+      </td>
+      <td><strong>{{ r.total_seconds|duration }}</strong></td>
+      <td>{% if r.issues %}<span class="tag off">{{ r.issues }} to fix</span>{% else %}—{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted">A missed clock-out shows as “no clock-out” and counts 0 hours. Fix it by adding a manual punch below.</p>
+  {% else %}<p class="muted">No time recorded in this range.</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Add a manual punch</h2>
+  <form method="post" action="{{ url_for('add_punch') }}" class="row">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Employee
+      <select name="employee_id" required>
+        {% for e in employees %}<option value="{{ e.id }}" {% if f.employee == e.id %}selected{% endif %}>{{ e.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Direction
+      <select name="direction"><option>IN</option><option>OUT</option></select>
+    </label>
+    <label>Time <input type="datetime-local" name="ts" value="{{ now_local }}" required></label>
+    <button class="primary">Add punch</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Scans ({{ punches|length }})</h2>
+  <table>
+    <tr><th>Time</th><th>Employee</th><th>Tag</th><th>Direction</th><th>Source</th><th></th></tr>
+    {% for p in punches %}
+    <tr>
+      <td>{{ p.ts|dt }}</td>
+      <td>{{ p.name }}</td>
+      <td><code>{{ p.tag_uid }}</code></td>
+      <td><span class="tag {{ p.direction|lower }}">{{ p.direction }}</span></td>
+      <td class="muted">{{ p.source }}</td>
+      <td>
+        <form method="post" action="{{ url_for('delete_punch', punch_id=p.id) }}" class="inline"
+              onsubmit="return confirm('Delete this punch?');">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="small">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">No scans in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,105 @@
+# S.Monitor Solutions RFID Time Clock
+
+A small web app that records clock-in and clock-out times from RFID tags.
+
+An employee taps their badge once to clock **in** and again to clock **out**. Every scan is saved with a timestamp, and the admin pages show who is on the clock, the full scan log and total hours.
+
+## Features
+
+- **Kiosk page** (`/`): a large clock with a scan prompt. Each scan shows a coloured confirmation (welcome / goodbye with shift length) and a beep. A side panel lists who is on the clock right now.
+- **Clocking in and out:** each scan flips the employee between IN and OUT, so they don't need to pick a button.
+- **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).
+- **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
+- **Admin area** (`/admin`), password protected:
+  - Dashboard: who is in now, today's activity and unregistered tags.
+  - Employees: add, edit, deactivate or delete people. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
+  - Logs & Hours: filter by employee and date. Hours per employee come from pairing IN/OUT scans, and a missing clock-out is flagged.
+  - Manual punches to fix a forgotten clock-out, and deletion of bad punches.
+  - CSV export of raw scans or of hours per shift, for payroll.
+- All data is kept in one SQLite file. No database server is needed.
+
+## Quick start
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+ADMIN_PASSWORD='choose-a-password' python run.py
+```
+
+Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the admin area.
+
+To reach the kiosk from other devices on your network (for example a tablet at the door), run it with `HOST=0.0.0.0 python run.py` and browse to `http://<server-ip>:5000`.
+
+## Connecting an RFID reader
+
+### USB "keyboard" readers (most common, about $10–30)
+
+Most USB RFID/NFC readers (125 kHz EM4100 and 13.56 MHz MIFARE) act like a keyboard. They type the tag number and press Enter. **No driver or setup is needed:**
+
+1. Plug the reader into the computer or tablet running the kiosk.
+2. Open the kiosk page in a browser, ideally full-screen or in kiosk mode.
+3. Tap a badge. The page keeps its input focused, so the scan is captured right away.
+
+### Serial readers or a Raspberry Pi (RC522, etc.)
+
+If your reader sends tag IDs over a serial port, or you read tags with a script, use the bridge. It forwards each tag ID to the server:
+
+```bash
+pip install pyserial
+python reader_bridge.py --serial /dev/ttyUSB0 --baud 9600 --server http://localhost:5000
+
+# or pipe any program that prints one tag ID per line:
+my_rc522_reader.py | python reader_bridge.py
+```
+
+### Tag ID formatting
+
+Tag IDs are normalised to upper case with spaces, colons and dashes removed. This means `04:a3:2f:9c` and `04A32F9C` count as the same tag. Some readers print the ID in decimal and others in hex. Register each badge by scanning it with the same reader the kiosk uses.
+
+## Configuration
+
+Set these as environment variables:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ADMIN_PASSWORD` | `admin` | Admin login password. **Change it.** |
+| `DEBOUNCE_SECONDS` | `10` | Ignore repeat scans of the same tag within this window |
+| `SCAN_API_KEY` | *(empty)* | If set, `/api/scan` requires the header `X-Scan-Key`. The kiosk page sends it automatically. |
+| `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
+| `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
+| `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
+| `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
+
+Timestamps use the local time of the server machine, so make sure its clock and time zone are correct.
+
+## API
+
+`POST /api/scan` with `{"uid": "04A32F9C"}` (JSON or form). It returns:
+
+```json
+{"status": "in", "name": "Maria Lopez", "direction": "IN", "time": "2026-11-27T08:01:05", "uid": "04A32F9C"}
+```
+
+`status` is one of `in`, `out` (includes `shift_seconds`), `duplicate`, `unknown`, `inactive` or `invalid`.
+
+`GET /api/present` lists the employees who are currently clocked in.
+
+## Running for real
+
+`python run.py` uses Flask's built-in server, which is fine for a single kiosk on a small network. For something sturdier, use a production server:
+
+```bash
+pip install waitress
+waitress-serve --listen=0.0.0.0:5000 --call timeclock:create_app
+```
+
+Back up `instance/timeclock.db` regularly. It holds all your records.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```

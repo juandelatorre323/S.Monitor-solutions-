@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<div class="stats">
+  <div class="stat"><span>{{ present|length }}</span>clocked in now</div>
+  <div class="stat"><span>{{ today_punches|length }}</span>scans today</div>
+  <div class="stat"><span>{{ employee_count }}</span>active employees</div>
+  <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
+</div>
+
+{% if unknown %}
+<section class="card">
+  <h2>Unregistered tags</h2>
+  <p class="muted">These tags were scanned but don't belong to anyone. Register them to an employee.</p>
+  <table>
+    <tr><th>Tag ID</th><th>Last seen</th><th>Scans</th><th></th></tr>
+    {% for u in unknown %}
+    <tr>
+      <td><code>{{ u.tag_uid }}</code></td>
+      <td>{{ u.last_seen|dt }}</td>
+      <td>{{ u.count }}</td>
+      <td class="actions">
+        <a class="btn small" href="{{ url_for('employees', uid=u.tag_uid) }}">Register</a>
+        <form method="post" action="{{ url_for('dismiss_unknown', uid=u.tag_uid) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="small">Dismiss</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<div class="grid2">
+  <section class="card">
+    <h2>On the clock</h2>
+    {% if present %}
+    <table>
+      <tr><th>Name</th><th>Since</th><th>Elapsed</th></tr>
+      {% for p in present %}
+      <tr><td>{{ p.name }}</td><td>{{ p.since|dt }}</td><td class="elapsed" data-since="{{ p.since }}"></td></tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="muted">Nobody is clocked in.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Today's activity</h2>
+    {% if today_punches %}
+    <table>
+      <tr><th>Time</th><th>Name</th><th></th></tr>
+      {% for p in today_punches[:50] %}
+      <tr><td>{{ p.ts|dt('time') }}</td><td>{{ p.name }}</td>
+          <td><span class="tag {{ p.direction|lower }}">{{ p.direction }}</span>{% if p.source == 'manual' %} <span class="muted">manual</span>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    <p><a href="{{ url_for('logs') }}">See all logs →</a></p>
+    {% else %}<p class="muted">No scans yet today.</p>{% endif %}
+  </section>
+</div>
+
+<script>
+  for (const el of document.querySelectorAll(".elapsed")) {
+    const s = Math.max(0, (Date.now() - new Date(el.dataset.since)) / 1000);
+    el.textContent = `${Math.floor(s / 3600)}h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}m`;
+  }
+</script>
+{% endblock %}

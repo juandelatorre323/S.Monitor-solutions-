@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Scan your tag{% endblock %}
+{% block body_class %}kiosk{% endblock %}
+{% block nav %}{% endblock %}
+{% block main_class %}kiosk-main{% endblock %}
+{% block content %}
+<section class="kiosk-left">
+  <div class="kiosk-company">{{ company }}</div>
+  <div id="clock" class="kiosk-clock">--:--</div>
+  <div id="date" class="kiosk-date"></div>
+
+  <div id="card" class="scan-card idle" aria-live="assertive">
+    <div class="scan-icon">◎</div>
+    <div id="card-title" class="scan-title">Scan your tag</div>
+    <div id="card-sub" class="scan-sub">Hold your RFID badge to the reader to clock in or out</div>
+  </div>
+
+  <form id="scan-form" class="manual" autocomplete="off">
+    <input id="uid" name="uid" placeholder="Tag ID (reader types here)" aria-label="Tag ID">
+    <button>Submit</button>
+  </form>
+</section>
+
+<aside class="kiosk-right">
+  <h2>On the clock <span id="present-count" class="pill">0</span></h2>
+  <ul id="present" class="present"></ul>
+  <a class="admin-link" href="{{ url_for('dashboard') }}">Admin</a>
+</aside>
+
+<script>
+  window.SCAN_URL = "{{ url_for('api_scan') }}";
+  window.PRESENT_URL = "{{ url_for('api_present') }}";
+  window.SCAN_KEY = {{ scan_key|tojson }};
+</script>
+<script src="{{ url_for('static', filename='kiosk.js') }}"></script>
+{% endblock %}
