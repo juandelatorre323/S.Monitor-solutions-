@@ -13,6 +13,12 @@
     update the bookmark on that site's kiosk.</p>
   <label>Address <input name="address" value="{{ v.address or '' }}"></label>
   <label>Phone <input name="phone" value="{{ v.phone or '' }}" inputmode="tel"></label>
+  <label>Headcount times (24h)
+    <input name="count_times" value="{{ v.count_times or '' }}" placeholder="{{ default_count_times }}"
+           pattern="[0-9:,; ]*" maxlength="300">
+  </label>
+  <p class="muted small-print">Comma-separated, e.g. <code>00:00, 03:00, 06:00, 12:00, 18:00, 22:00</code>. Leave blank to use
+    the default ({{ default_count_times }}). Set these to match your contract.</p>
   <label class="check"><input type="checkbox" name="active" {% if v.active %}checked{% endif %}> Active (its kiosk works and it's offered on the kiosk site list)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>

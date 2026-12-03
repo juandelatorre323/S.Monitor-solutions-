@@ -13,7 +13,7 @@ Who sees what:
 import re
 import sqlite3
 
-from flask import abort, flash, g, redirect, render_template, request, session, url_for
+from flask import abort, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from .db import STAFF_CATEGORIES, fmt, get_db, now
 
@@ -120,6 +120,11 @@ def employee_site(emp_id):
 
 # ------------------------------------------------------------------ routes
 
+def parse_times(text):
+    from .accountability import parse_times as parse   # imported here: accountability imports this module
+    return parse(text)
+
+
 def _audit(*a, **kw):
     from .security import audit   # imported here: security imports this module
     audit(*a, **kw)
@@ -130,7 +135,8 @@ def register(app, admin_required):
     @app.context_processor
     def _site_ctx():
         sid = current_site_id()
-        return {"current_site": get_site(sid), "sites_list": all_sites(), "site_names": names()}
+        return {"current_site": get_site(sid), "sites_list": all_sites(), "site_names": names(),
+                "default_count_times": current_app.config["COUNT_TIMES"]}
 
     @app.post("/admin/site")
     @admin_required
@@ -151,7 +157,7 @@ def register(app, admin_required):
                FROM employees WHERE active = 1 GROUP BY location_id""")}
 
     def read_form():
-        v = {k: request.form.get(k, "").strip() for k in ("name", "code", "address", "phone")}
+        v = {k: request.form.get(k, "").strip() for k in ("name", "code", "address", "phone", "count_times")}
         v["code"] = v["code"].lower()
         v["active"] = 1 if request.form.get("active") else 0
         errors = []
@@ -160,6 +166,11 @@ def register(app, admin_required):
         if not _CODE.match(v["code"]):
             errors.append("The kiosk code can use lower-case letters, numbers and dashes, e.g. downtown or site-2.")
         v["name"], v["address"], v["phone"] = v["name"][:100], v["address"][:200], v["phone"][:40]
+        try:
+            v["count_times"] = ", ".join(parse_times(v["count_times"]))
+        except ValueError as e:
+            errors.append(f"Count times must be 24-hour HH:MM separated by commas, e.g. 00:00, 06:00, 12:00 "
+                          f"({e} isn't).")
         return v, errors
 
     @app.route("/admin/locations", methods=["GET", "POST"])
@@ -169,9 +180,10 @@ def register(app, admin_required):
             v, errors = read_form()
             if not errors:
                 try:
-                    cur = get_db().execute("""INSERT INTO locations (name, code, address, phone, active, created_at)
-                                        VALUES (?, ?, ?, ?, 1, ?)""",
-                                     (v["name"], v["code"], v["address"], v["phone"], fmt(now())))
+                    cur = get_db().execute("""INSERT INTO locations (name, code, address, phone, active, created_at,
+                                                               count_times)
+                                        VALUES (?, ?, ?, ?, 1, ?, ?)""",
+                                     (v["name"], v["code"], v["address"], v["phone"], fmt(now()), v["count_times"]))
                     get_db().commit()
                     _audit("site_created", "locations", cur.lastrowid, {"name": v["name"], "code": v["code"]},
                            site_id=cur.lastrowid)
@@ -217,10 +229,12 @@ def register(app, admin_required):
             v, errors = read_form()
             if not errors:
                 try:
-                    db.execute("UPDATE locations SET name = ?, code = ?, address = ?, phone = ?, active = ? WHERE id = ?",
-                               (v["name"], v["code"], v["address"], v["phone"], v["active"], site_id))
+                    db.execute("UPDATE locations SET name = ?, code = ?, address = ?, phone = ?, active = ?, "
+                               "count_times = ? WHERE id = ?",
+                               (v["name"], v["code"], v["address"], v["phone"], v["active"], v["count_times"],
+                                site_id))
                     db.commit()
-                    changes = {k: [site[k], v[k]] for k in ("name", "code", "address", "phone", "active")
+                    changes = {k: [site[k], v[k]] for k in ("name", "code", "address", "phone", "active", "count_times")
                                if site[k] != v[k]}
                     if changes:
                         _audit("site_updated", "locations", site_id, changes, site_id=site_id)

@@ -24,6 +24,8 @@
       <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('logbook') }}">Log Book</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
+      <a href="{{ url_for('accountability') }}">Accountability</a>
+      {% if staff_user.category in report_categories %}<a href="{{ url_for('reports') }}">Reports</a>{% endif %}
       {% if staff_user.category in eta_categories %}<a href="{{ url_for('eta_log') }}">ETA Log</a>{% endif %}
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>
@@ -47,6 +49,8 @@
       <a href="{{ url_for('logbook') }}">Log Book</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       <a href="{{ url_for('eta_log') }}">ETA Log</a>
+      <a href="{{ url_for('accountability') }}">Accountability</a>
+      <a href="{{ url_for('reports') }}">Reports</a>
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}
       <a href="{{ url_for('locations') }}">Sites</a>
@@ -74,6 +78,13 @@
   </header>
   {% endif %}
   {% endblock %}
+  {% if acct_alerts and (acct_alerts.due or acct_alerts.missed or acct_alerts.cases) %}
+  <div class="acct-bar no-print" role="status">
+    {% for d in acct_alerts.due %}<a class="acct due" href="{{ url_for('count_sheet', site=d.site.id) }}">Count due: {{ d.time }}{% if sites_list|length > 1 and not current_site %} · {{ d.site.name }}{% endif %} → Start count</a>{% endfor %}
+    {% for m in acct_alerts.missed %}<a class="acct missed" href="{{ url_for('accountability') }}">Missed count: {{ m.slot.strftime('%a %H:%M') }}{% if sites_list|length > 1 and not current_site %} · {{ m.site.name }}{% endif %}</a>{% endfor %}
+    {% for c in acct_alerts.cases %}<a class="acct case" href="{{ url_for('case_view', case_id=c.id) }}">{{ 'Escape' if c.status == 'ESCAPE' else 'Unaccounted' }}: {{ c.name }} (case #{{ c.id }})</a>{% endfor %}
+  </div>
+  {% endif %}
   <main class="{% block main_class %}page{% endblock %}">
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}

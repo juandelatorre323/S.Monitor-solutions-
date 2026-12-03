@@ -159,10 +159,12 @@ Set these as environment variables:
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
 
-Security settings (see [Security and audit](#security-and-audit)):
+Accountability and security settings (see [Resident accountability](#resident-accountability) and [Security and audit](#security-and-audit)):
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `COUNT_TIMES` | `00:00,04:00,08:00,12:00,16:00,20:00` | Headcount times (24h) for sites that don't set their own |
+| `COUNT_WINDOW_MINUTES` | `30` | How long after a scheduled time a count can still be done before it's missed |
 | `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
 | `SESSION_MAX_HOURS` | `12` | Sign out this many hours after signing in, whatever the activity |
 | `LOCKOUT_ATTEMPTS` | `5` | Failed sign-ins in a row before the account is locked |
@@ -186,6 +188,38 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `status` is one of `in`, `out` (includes `shift_seconds`), `duplicate`, `unknown`, `inactive` or `invalid`.
 
 `GET /api/present?site=downtown` lists the people currently onsite at that site (all sites if `site` is left out).
+
+## Resident accountability
+
+**Accountability** in the top bar (all staff and the admin).
+
+**Headcounts.** Each site has its own scheduled count times (**Sites → Edit → Headcount times**, e.g. `00:00, 03:00, 06:00, 12:00, 18:00, 22:00`). Sites that don't set their own use `COUNT_TIMES`. A count is due from 15 minutes before a scheduled time until `COUNT_WINDOW_MINUTES` after it. After that it is missed.
+
+- While a count is due, a **Count due** alert shows at the top of every page for staff at that site.
+- A missed count stays in the alert bar until the next count is done, and is shown as MISSED on the daily report. Slots before a site's first count aren't counted as missed.
+- The count sheet lists every active In House Resident of the site. Next to each name it shows what the scans say (Onsite, Offsite with destination and due-back time, overdue).
+- Staff see each resident in person and mark them **Present**, **Out, authorized** or **Unaccounted**. Every resident must be marked.
+- Saved counts can't be edited. The count page lists differences from the scans, for example someone marked present who never scanned back Onsite.
+- A count outside a scheduled window (a recount or an emergency count) is saved as an extra count.
+
+**Unaccounted resident cases.** Marking a resident Unaccounted opens a case. Cases can also be opened with **Report unaccounted** on an overdue ETA Log entry, or by hand from the Accountability page.
+
+- Opening a case files an incident report (Absconding / unaccounted for, High severity) and adds a Log Book entry.
+- Staff record each step with its time and a note: building search, calls to the resident, employer and family, and notifications to the supervisor, the RRM, the U.S. Marshals, local police and the probation officer. Each step is also added to the incident report, so the report holds the full timeline.
+- **Report escape** records that the escape was reported to the BOP.
+- **Close case** records the outcome (count error, located on an authorized absence, returned, taken into custody).
+- Open cases show in the alert bar until they are closed. Only one open case per resident.
+- The step list and wording are in `timeclock/accountability.py` (`STEPS`). Check them, and the notification deadlines, against your contract's Statement of Work and your escape procedure.
+
+**Reports.** **Reports** in the top bar, for the admin, Administrative staff and Case Managers. Opening a report is recorded in the audit log.
+
+- **Daily accountability report** (one site, one day):
+  - population, and every scheduled count (done, missed or upcoming) plus extra counts;
+  - departures and returns, with late returns and departures without an approved plan flagged;
+  - BA/UA results, Secondary Log entries, incidents and unaccounted cases;
+  - signature lines for "prepared by" and "reviewed by". Print it or save it as PDF from the browser.
+- **Resident summary** (date range): one row per resident with departures, departures without a plan, late returns and total minutes late, times unaccounted at a count, cases, escapes, BA/UA tests and positives, Secondary Log flags and incidents. Print it, or export it to CSV.
+- **Resident activity report** (one resident, date range): everything above in detail, plus movement plans.
 
 ## Security and audit
 

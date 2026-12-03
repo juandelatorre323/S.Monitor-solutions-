@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Unaccounted case #{{ case.id }}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('accountability') }}">← Accountability</a></p>
+<div class="row space-between">
+  <h1>Unaccounted case #{{ case.id }}</h1>
+  <button type="button" class="no-print" onclick="window.print()">Print</button>
+</div>
+<p>
+  <span class="tag {{ 'off' if case.status == 'ESCAPE' else ('pending' if case.status == 'OPEN' else 'sys') }}">{{ case_statuses[case.status] }}</span>
+  <strong>{{ case.name }}</strong> · {{ case.category|category }} · {{ site.name }}
+</p>
+
+<section class="card report">
+  <dl>
+    <dt>Found unaccounted</dt><dd>{{ case.discovered_at|dt }}
+      {% if case.source == 'count' %}· during <a href="{{ url_for('count_view', count_id=case.count_id) }}">count #{{ case.count_id }}</a>
+      {% elif case.source == 'eta' %}· past their ETA (<a href="{{ url_for('eta_log') }}">ETA Log</a>){% endif %}</dd>
+    <dt>{{ 'Time to close' if case.closed_at else 'Time since' }}</dt>
+    <dd><strong class="{{ '' if case.closed_at else 'bad' }}">{{ elapsed // 60 }} h {{ '%02d'|format(elapsed % 60) }} min</strong></dd>
+    <dt>Last seen</dt><dd>{{ case.last_seen_at|dt if case.last_seen_at else '—' }}{% if case.last_seen %}<div class="prose">{{ case.last_seen }}</div>{% endif %}</dd>
+    <dt>Opened by</dt><dd>{{ case.opened_by }} · {{ case.opened_at|dt }}</dd>
+    {% if case.escape_declared_at %}<dt>Escape reported</dt><dd>{{ case.escape_declared_at|dt }} · {{ case.escape_declared_by }}</dd>{% endif %}
+    {% if case.closed_at %}<dt>Closed</dt><dd>{{ case.closed_at|dt }} · {{ case.closed_by }}<br><strong>{{ case.outcome }}</strong>
+      <div class="prose">{{ case.outcome_notes }}</div></dd>{% endif %}
+    <dt>Incident report</dt><dd>{% if case.incident_id %}<a href="{{ url_for('incident_view', incident_id=case.incident_id) }}">#{{ case.incident_id }}</a>
+      <small class="muted">(every step below is also added to it)</small>{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Search and notifications</h2>
+  <p class="muted small-print">Follow your facility's escape procedure and your contract's notification times. This list
+    records what was done and when.</p>
+  <ul class="steps">
+    {% for key, label in step_list %}
+    <li class="{{ 'done' if key in done }}">
+      <span class="step-box" aria-hidden="true">{{ '✓' if key in done else '' }}</span>
+      <span>{{ label }}{% if key in done %}<br><small class="muted">{{ done[key].done_at|dt }} · {{ done[key].by_name }}</small>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+
+  {% if steps %}
+  <h3>Timeline</h3>
+  <table>
+    <tr><th>When</th><th>Step</th><th>Note</th><th>Recorded by</th></tr>
+    {% for s in steps %}
+    <tr><td>{{ s.done_at|dt }}</td><td>{{ step_labels[s.step] }}</td><td class="prose">{{ s.note }}</td>
+      <td>{{ s.by_name }}<br><small class="muted">{{ s.at|dt('hm') }}</small></td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {% if case.status != 'CLOSED' %}
+  <form method="post" action="{{ url_for('case_step', case_id=case.id) }}" class="stack no-print" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <h3>Record a step</h3>
+    <div class="row">
+      <label class="grow">Step
+        <select name="step" required>
+          <option value="">Choose…</option>
+          {% for key, label in step_list %}<option value="{{ key }}">{{ label }}{% if key in done %} (again){% endif %}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+      <label>Time (24h) <input name="time" value="{{ now_hm }}" required size="6" inputmode="numeric"
+             pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time"></label>
+    </div>
+    <label>Note <input name="note" required maxlength="1000"
+           placeholder="What you found, or who you spoke to (name, agency, phone)"></label>
+    <div><button class="primary">Record step</button></div>
+  </form>
+  {% endif %}
+</section>
+
+{% if case.status != 'CLOSED' %}
+<div class="grid2 no-print">
+  {% if case.status == 'OPEN' %}
+  <form method="post" action="{{ url_for('case_status', case_id=case.id) }}" class="card danger stack"
+        onsubmit='return confirm({{ ("Record that an escape has been reported for " ~ case.name ~ "?")|tojson }});'>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="escape">
+    <h2>Report escape</h2>
+    <p class="muted small-print">When the resident hasn't been found and the escape has been reported to the BOP.</p>
+    <label>Reported to, how and when <textarea name="notes" rows="2" required maxlength="2000"
+           placeholder="e.g. RRM duty officer by phone 22:40; escape report emailed"></textarea></label>
+    <div><button class="danger">Record escape report</button></div>
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('case_status', case_id=case.id) }}" class="card stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="close">
+    <h2>Close case</h2>
+    <label>Outcome
+      <select name="outcome" required>
+        <option value="">Choose…</option>
+        {% for o in outcomes %}<option>{{ o }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Notes <textarea name="notes" rows="2" required maxlength="2000"
+           placeholder="Where and when they were found, by whom; who was told the case is closed"></textarea></label>
+    <div><button class="primary">Close case</button></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

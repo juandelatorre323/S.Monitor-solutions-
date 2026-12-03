@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Daily accountability report{% endblock %}
+{% block main_class %}page narrow{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('reports') }}">← Reports</a></p>
+<h1>Daily accountability report</h1>
+<form method="get" class="card stack">
+  <label>Date <input type="date" name="date" value="{{ day }}" required></label>
+  <label>Site
+    <select name="site" required>
+      {% for s in sites_list if s.active %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <div><button class="primary">Open report</button></div>
+</form>
+{% endblock %}

@@ -41,16 +41,18 @@ def find_plan(employee_id, left_at):
 
 
 def sync():
-    """Bring the log up to date with punches. Opens entries for residents whose latest
-    punch is Offsite and closes entries once the resident has scanned Onsite again."""
+    """Bring the log up to date with punches. Opens an entry for each resident Offsite punch
+    and closes it once the resident has scanned Onsite again."""
     db = get_db()
     marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+    # Every resident Offsite scan gets an entry, including trips that were already over by the
+    # time this ran (left and came back between two syncs), so reports see every departure.
     out_now = db.execute(
-        f"""SELECT p.id AS punch_id, p.employee_id, p.ts FROM employees e
-            JOIN punches p ON p.id = (SELECT id FROM punches WHERE employee_id = e.id AND voided_at IS NULL
-                                      ORDER BY ts DESC, id DESC LIMIT 1)
-            WHERE p.direction = 'OUT' AND e.category IN ({marks})
-              AND NOT EXISTS (SELECT 1 FROM eta_log l WHERE l.out_punch_id = p.id)""",
+        f"""SELECT p.id AS punch_id, p.employee_id, p.ts FROM punches p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE p.direction = 'OUT' AND p.voided_at IS NULL AND e.category IN ({marks})
+              AND NOT EXISTS (SELECT 1 FROM eta_log l WHERE l.out_punch_id = p.id)
+            ORDER BY p.ts""",
         RESIDENT_CATEGORIES).fetchall()
     for r in out_now:
         plan = find_plan(r["employee_id"], r["ts"])

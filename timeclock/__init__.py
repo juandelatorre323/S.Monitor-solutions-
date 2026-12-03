@@ -13,7 +13,7 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect
                    request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import clock, eta, incidents, logbook, movement, security, sites
+from . import accountability, clock, eta, incidents, logbook, movement, reports, security, sites
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -37,6 +37,9 @@ def create_app(test_config=None):
         LOCKOUT_ATTEMPTS=int(os.environ.get("LOCKOUT_ATTEMPTS", "5")),
         LOCKOUT_MINUTES=int(os.environ.get("LOCKOUT_MINUTES", "15")),
         PASSWORD_MIN_LENGTH=int(os.environ.get("PASSWORD_MIN_LENGTH", "12")),
+        # Headcount times for sites that don't set their own, and how long a count stays due.
+        COUNT_TIMES=os.environ.get("COUNT_TIMES", "00:00,04:00,08:00,12:00,16:00,20:00"),
+        COUNT_WINDOW_MINUTES=int(os.environ.get("COUNT_WINDOW_MINUTES", "30")),
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
         LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
         SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
@@ -486,7 +489,9 @@ def create_app(test_config=None):
                             + (SELECT COUNT(*) FROM secondary_log WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM movement_plans WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM logbook WHERE employee_id = :e)
-                            + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)""",
+                            + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM count_entries WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM unaccounted WHERE employee_id = :e)""",
                     {"e": emp_id}).fetchone()[0]
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
@@ -666,6 +671,8 @@ def create_app(test_config=None):
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
     incidents.register(app, staff_required, _current_staff)
+    accountability.register(app, staff_required, _current_staff)
+    reports.register(app, _current_staff)
 
     return app
 

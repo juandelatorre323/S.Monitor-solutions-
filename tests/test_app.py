@@ -1109,3 +1109,216 @@ def test_security_headers(client, app):
         assert h in r.headers
     assert r.headers["Cache-Control"] == "no-store"
     assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
+
+
+# ---------------------------------------------------------------- resident accountability
+
+def _acct_setup(client, app, count_times):
+    """Admin, two In House Residents, one Home Detention Resident and a Security Monitor with a login."""
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Rex", "R1", "in_house_resident"),
+                           ("Hal", "H1", "home_detention_resident"), ("Sue", "S1", "security_monitor"),
+                           ("Cal", "C1", "case_manager")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(4, "sue"), (5, "cal")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": STAFF_PW, "csrf": token})
+    r = client.post("/admin/locations/1", data={"name": "Main Site", "code": "main", "active": "on",
+                                                "count_times": count_times, "csrf": token})
+    assert r.status_code == 302, r.get_data(as_text=True)
+    return token
+
+
+def test_headcount_and_unaccounted_case(client, app):
+    from timeclock.db import now
+    hm = now().strftime("%H:%M")
+    token = _acct_setup(client, app, f"{hm}")
+    client.post("/api/scan", json={"uid": "I1"})                        # Ivy onsite
+    client.post("/api/scan", json={"uid": "R1"})
+    with app.app_context():                                             # Rex offsite (a later scan)
+        get_db().execute("UPDATE punches SET ts = strftime('%Y-%m-%dT%H:%M:%S', ts, '-1 minute') WHERE employee_id = 2")
+        get_db().commit()
+    client.post("/api/scan", json={"uid": "R1"})
+
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    html = sue.get("/accountability").get_data(as_text=True)
+    assert "Due now" in html and "Count due: " + hm in html            # schedule + alert bar
+    html = sue.get("/accountability/count?site=1").get_data(as_text=True)
+    assert "Ivy" in html and "Rex" in html and "Hal" not in html        # In House Residents only
+    assert "Scheduled count " + hm in html
+    st = csrf_from(sue, "/accountability")
+    started = re.search(r'name="started_at" value="([^"]+)"', html).group(1)
+
+    # every resident must be marked
+    html = sue.post("/accountability/count", data={"site_id": 1, "started_at": started, "s_1": "PRESENT",
+                                                   "csrf": st}).get_data(as_text=True)
+    assert "Not marked: Rex" in html
+    r = sue.post("/accountability/count", data={"site_id": 1, "started_at": started, "s_1": "PRESENT",
+                                                "s_2": "UNACCOUNTED", "n_2": "Not in room", "csrf": st})
+    assert r.status_code == 302
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM counts").fetchone()
+        assert c["kind"] == "scheduled" and c["scheduled_for"][11:16] == hm
+        assert (c["total"], c["present"], c["unaccounted"]) == (2, 1, 1)
+        case = db.execute("SELECT * FROM unaccounted").fetchone()
+        assert case["employee_id"] == 2 and case["source"] == "count" and case["status"] == "OPEN"
+        inc = db.execute("SELECT * FROM incidents WHERE id = ?", (case["incident_id"],)).fetchone()
+        assert inc["type"] == "Absconding / unaccounted for" and inc["severity"] == "HIGH"
+        assert db.execute("SELECT COUNT(*) FROM logbook WHERE incident_id = ?", (inc["id"],)).fetchone()[0] == 1
+        assert "Count note: Not in room" in case["last_seen"]
+    html = sue.get(r.headers["Location"]).get_data(as_text=True)
+    assert "Unaccounted: Rex (case #1)" in html                          # alert bar
+    assert "Due now" not in sue.get("/accountability").get_data(as_text=True)
+
+    # steps: a note is required; each step goes on the incident report
+    assert "Add a note" in sue.post("/accountability/cases/1/step", data={
+        "step": "search", "date": now().strftime("%Y-%m-%d"), "time": hm, "note": "", "csrf": st},
+        follow_redirects=True).get_data(as_text=True)
+    sue.post("/accountability/cases/1/step", data={"step": "search", "date": now().strftime("%Y-%m-%d"),
+                                                    "time": hm, "note": "Dorms and yard, not found", "csrf": st})
+    sue.post("/accountability/cases/1/step", data={"step": "rrm", "date": now().strftime("%Y-%m-%d"),
+                                                    "time": hm, "note": "RRM duty officer J. Smith", "csrf": st})
+    html = sue.get("/accountability/cases/1").get_data(as_text=True)
+    assert "Dorms and yard, not found" in html and "RRM duty officer J. Smith" in html
+    with app.app_context():
+        addenda = [r[0] for r in get_db().execute("SELECT text FROM incident_addenda ORDER BY id")]
+        assert len(addenda) == 2 and addenda[0].startswith("[Unaccounted case #1] Searched the building")
+
+    # escape, then closed with an outcome
+    sue.post("/accountability/cases/1/status", data={"action": "escape", "notes": "Reported to RRM 22:40",
+                                                      "csrf": st})
+    assert "Escape: Rex" in sue.get("/accountability").get_data(as_text=True)
+    assert "Pick the outcome" in sue.post("/accountability/cases/1/status", data={
+        "action": "close", "notes": "x", "csrf": st}, follow_redirects=True).get_data(as_text=True)
+    sue.post("/accountability/cases/1/status", data={"action": "close", "outcome": "Taken into custody",
+                                                      "notes": "Arrested by USMS", "csrf": st})
+    with app.app_context():
+        case = get_db().execute("SELECT * FROM unaccounted").fetchone()
+        assert case["status"] == "CLOSED" and case["escape_declared_at"] and case["outcome"] == "Taken into custody"
+        actions = {r[0] for r in get_db().execute("SELECT action FROM audit_log")}
+        assert {"count_completed", "case_opened", "case_step", "case_escape", "case_closed"} <= actions
+    assert "Unaccounted: Rex" not in sue.get("/accountability").get_data(as_text=True)
+    assert "is closed" in sue.post("/accountability/cases/1/step", data={
+        "step": "police", "date": now().strftime("%Y-%m-%d"), "time": hm, "note": "x", "csrf": st},
+        follow_redirects=True).get_data(as_text=True)
+
+    # a second count for the same slot is an extra count
+    sue.post("/accountability/count", data={"site_id": 1, "s_1": "PRESENT", "s_2": "OUT", "csrf": st})
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM counts WHERE id = 2").fetchone()
+        assert c["kind"] == "unscheduled" and c["scheduled_for"] is None
+    html = sue.get("/accountability/counts/2").get_data(as_text=True)
+    assert "Differences from the scans" not in html                    # Rex out and scanned Offsite
+
+    # people with counts or cases can't be deleted
+    client.post("/admin/employees/2", data={"action": "delete", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM employees WHERE id = 2").fetchone()[0] == 1
+
+    # another site's staff can't see this site's cases or counts
+    client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    client.post("/admin/employees", data={"name": "Dee", "tag_uid": "D1", "category": "security_monitor",
+                                          "location_id": 2, "csrf": token})
+    client.post("/admin/employees/6", data={"action": "set_login", "username": "dee", "password": STAFF_PW,
+                                           "csrf": token})
+    dee, _ = staff_login(app, "dee", STAFF_PW)
+    assert dee.get("/accountability/cases/1").status_code == 404
+    assert dee.get("/accountability/counts/1").status_code == 404
+    assert dee.get("/accountability/count?site=1").get_data(as_text=True).count("Ivy") == 0
+
+
+def test_count_times_validation_and_missed_alert(client, app):
+    from timeclock.db import fmt, now
+    slot = (now() - timedelta(hours=2)).replace(second=0, microsecond=0)
+    token = _acct_setup(client, app, slot.strftime("%H:%M"))
+    assert "must be 24-hour HH:MM" in client.post("/admin/locations/1", data={
+        "name": "Main Site", "code": "main", "active": "on", "count_times": "8am", "csrf": token},
+        follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT count_times FROM locations WHERE id = 1").fetchone()[0] == slot.strftime("%H:%M")
+        # counts were already being done before this slot, so it counts as missed
+        earlier = fmt(slot - timedelta(hours=1))
+        get_db().execute("""INSERT INTO counts (location_id, kind, started_at, completed_at, by_name, total, present,
+                            out_ok, unaccounted) VALUES (1, 'unscheduled', ?, ?, 'Sue', 2, 2, 0, 0)""", (earlier, earlier))
+        get_db().commit()
+    assert "Missed count" in client.get("/admin").get_data(as_text=True)
+    html = client.get(f"/reports/daily?date={slot:%Y-%m-%d}").get_data(as_text=True)
+    assert "MISSED" in html
+    # a count done since then clears the alert (the report still shows the miss)
+    st = csrf_from(client, "/accountability")
+    client.post("/accountability/count", data={"site_id": 1, "s_1": "PRESENT", "s_2": "PRESENT", "csrf": st})
+    assert "Missed count" not in client.get("/admin").get_data(as_text=True)
+    assert "MISSED" in client.get(f"/reports/daily?date={slot:%Y-%m-%d}").get_data(as_text=True)
+
+
+def test_case_from_overdue_eta(client, app):
+    token = _acct_setup(client, app, "")
+    client.post("/api/scan", json={"uid": "R1"})
+    with app.app_context():
+        get_db().execute("UPDATE punches SET ts = strftime('%Y-%m-%dT%H:%M:%S', ts, '-1 hour')")
+        get_db().commit()
+    client.post("/api/scan", json={"uid": "R1"})                        # Rex leaves
+    assert client.get("/eta").status_code == 200                        # opens the ETA entry
+    with app.app_context():
+        get_db().execute("UPDATE eta_log SET eta = '2000-01-01T00:00:00'")
+        get_db().commit()
+    html = client.get("/eta").get_data(as_text=True)
+    assert "/accountability/cases/new?eta=1" in html                     # "Report unaccounted" button
+    html = client.get("/accountability/cases/new?eta=1").get_data(as_text=True)
+    assert "Scanned Offsite" in html
+    from timeclock.db import now
+    data = {"employee_id": 2, "eta_id": 1, "date": now().strftime("%Y-%m-%d"), "time": now().strftime("%H:%M"),
+            "last_seen": "Left for work", "csrf": token}
+    r = client.post("/accountability/cases/new", data=data)
+    assert r.headers["Location"].endswith("/accountability/cases/1")
+    with app.app_context():
+        case = get_db().execute("SELECT * FROM unaccounted").fetchone()
+        assert case["source"] == "eta" and case["eta_id"] == 1
+    # only one open case per resident
+    assert client.post("/accountability/cases/new", data=data).headers["Location"].endswith("/accountability/cases/1")
+    # residents only, and not in the future
+    assert "Pick the resident" in client.post("/accountability/cases/new", data={
+        **data, "employee_id": 4}).get_data(as_text=True)
+
+
+def test_reports(client, app):
+    token = _acct_setup(client, app, "")
+    day = T0.strftime("%Y-%m-%d")
+    scan(app, "R1", T0)                                                 # Rex in
+    scan(app, "R1", T0 + timedelta(hours=1))                            # out at 09:00
+    scan(app, "R1", T0 + timedelta(hours=6))                            # back at 14:00
+    scan(app, "I1", T0)
+    with app.app_context():
+        from timeclock import eta
+        eta.sync()
+        get_db().execute("UPDATE eta_log SET eta = ?", (f"{day}T11:00:00",))   # due back 11:00: 180 min late
+        get_db().execute("UPDATE punches SET ba_result = 'POS' WHERE employee_id = 1")
+        get_db().commit()
+
+    html = client.get("/reports").get_data(as_text=True)
+    assert "Daily accountability report" in html and "Resident summary" in html
+    html = client.get(f"/reports/daily?date={day}").get_data(as_text=True)
+    assert "Rex" in html and "180 min" in html and "No approved plan" in html and "Positive" in html
+    html = client.get(f"/reports/residents?start={day}&end={day}").get_data(as_text=True)
+    assert "Minutes late (total)" in html
+    csv_text = client.get(f"/reports/residents?start={day}&end={day}&format=csv").get_data(as_text=True)
+    lines = csv_text.splitlines()
+    assert lines[0].startswith("Resident,Category,Site,Active,Departures")
+    rex = next(l for l in lines if l.startswith("Rex,"))
+    assert rex.split(",")[4:8] == ["1", "1", "1", "180"]               # departures, no plan, late, minutes
+    ivy = next(l for l in lines if l.startswith("Ivy,"))
+    assert ivy.split(",")[4 + 8] == "1"                                 # BA positive
+    html = client.get(f"/reports/residents/2?start={day}&end={day}").get_data(as_text=True)
+    assert "Resident activity report" in html and "Late" in html
+    assert client.get("/reports/residents/4").status_code == 404        # staff, not a resident
+
+    # Case Managers can see reports; Security Monitors can't
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    assert cal.get("/reports").status_code == 200
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    assert sue.get("/reports").status_code == 403
+    assert "Reports</a>" not in sue.get("/staff").get_data(as_text=True)
+    with app.app_context():
+        actions = [r[0] for r in get_db().execute("SELECT action FROM audit_log")]
+        assert "report_viewed" in actions and "export" in actions

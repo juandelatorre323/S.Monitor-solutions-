@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Accountability{% endblock %}
+{% block content %}
+<div class="row space-between">
+  <h1>Accountability</h1>
+  <a class="btn" href="{{ url_for('case_new') }}">Report unaccounted resident</a>
+</div>
+<p class="muted">Headcounts of In House Residents at the scheduled times, and cases for any resident who can't be
+  accounted for. Count each resident in person. The sheet shows what the scans say so you can spot differences.</p>
+
+{% if cases %}
+<section class="card danger">
+  <h2>Open unaccounted cases ({{ cases|length }})</h2>
+  <table>
+    <tr><th>Case</th><th>Resident</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Discovered</th><th>Status</th></tr>
+    {% for c in cases %}
+    <tr>
+      <td><a href="{{ url_for('case_view', case_id=c.id) }}">#{{ c.id }}</a></td>
+      <td><strong>{{ c.name }}</strong></td>
+      {% if sites_list|length > 1 %}<td>{{ site_names[c.location_id] }}</td>{% endif %}
+      <td>{{ c.discovered_at|dt }}</td>
+      <td><span class="tag {{ 'off' if c.status == 'ESCAPE' else 'pending' }}">{{ case_statuses[c.status] }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+{% for b in boards %}
+<section class="card">
+  <div class="row space-between">
+    <h2>{% if boards|length > 1 or sites_list|length > 1 %}{{ b.site.name }} · {% endif %}Today's counts</h2>
+    {% if b.residents %}
+    <a class="btn primary" href="{{ url_for('count_sheet', site=b.site.id) }}">Start count</a>
+    {% endif %}
+  </div>
+  {% if not b.residents %}
+    <p class="muted">No active In House Residents at this site.</p>
+  {% elif not b.times %}
+    <p class="muted">No count times are set for this site.{% if is_admin %} Set them under
+      <a href="{{ url_for('location_edit', site_id=b.site.id) }}">Sites → Edit</a>.{% endif %}</p>
+  {% else %}
+  <div class="slots">
+    {% for s in b.today %}
+    <div class="slot slot-{{ s.status }}">
+      <strong>{{ s.time }}</strong>
+      {% if s.status == 'done' %}
+        <a href="{{ url_for('count_view', count_id=s.count.id) }}">Done {{ s.count.completed_at|dt('time') }}</a>
+        {% if s.count.unaccounted %}<span class="bad">{{ s.count.unaccounted }} unaccounted</span>{% endif %}
+      {% elif s.status == 'due' %}<span>Due now · until {{ s.until.strftime('%H:%M') }}</span>
+      {% elif s.status == 'missed' %}<span>Missed</span>
+      {% elif s.status == 'upcoming' %}<span class="muted">Upcoming</span>
+      {% else %}<span class="muted">Not tracked</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p class="muted small-print">{{ b.residents }} In House Resident{{ '' if b.residents == 1 else 's' }} to count.
+    A count can be done from 15 minutes before a scheduled time until the window closes. A count at any other time is
+    saved as an extra count.</p>
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Recent counts</h2>
+  <table>
+    <tr><th>#</th><th>Completed</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Type</th><th>By</th>
+      <th>Present</th><th>Out</th><th>Unaccounted</th></tr>
+    {% for c in recent %}
+    <tr>
+      <td><a href="{{ url_for('count_view', count_id=c.id) }}">#{{ c.id }}</a></td>
+      <td>{{ c.completed_at|dt }}</td>
+      {% if sites_list|length > 1 %}<td>{{ site_names[c.location_id] }}</td>{% endif %}
+      <td>{% if c.scheduled_for %}Scheduled {{ c.scheduled_for[11:16] }}{% else %}Extra{% endif %}</td>
+      <td>{{ c.by_name }}</td>
+      <td>{{ c.present }}</td>
+      <td>{{ c.out_ok }}</td>
+      <td>{% if c.unaccounted %}<strong class="bad">{{ c.unaccounted }}</strong>{% else %}0{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No counts yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+{% if closed %}
+<section class="card">
+  <h2>Recently closed cases</h2>
+  <table>
+    <tr><th>Case</th><th>Resident</th><th>Discovered</th><th>Closed</th><th>Outcome</th></tr>
+    {% for c in closed %}
+    <tr>
+      <td><a href="{{ url_for('case_view', case_id=c.id) }}">#{{ c.id }}</a></td>
+      <td>{{ c.name }}</td>
+      <td>{{ c.discovered_at|dt }}</td>
+      <td>{{ c.closed_at|dt }}</td>
+      <td>{{ c.outcome }}{% if c.escape_declared_at %} <span class="tag off">Escape reported</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

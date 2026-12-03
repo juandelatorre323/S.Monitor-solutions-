@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Count #{{ c.id }}{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('accountability') }}">← Accountability</a></p>
+<div class="row space-between">
+  <h1>Count #{{ c.id }} · {{ site.name }}</h1>
+  <button type="button" class="no-print" onclick="window.print()">Print</button>
+</div>
+<p>
+  {% if c.scheduled_for %}<span class="tag in">Scheduled {{ c.scheduled_for|dt('hm') }}</span>{% else %}<span class="tag pending">Extra count</span>{% endif %}
+  Started {{ c.started_at|dt('time') }}, completed {{ c.completed_at|dt }} by <strong>{{ c.by_name }}</strong>.
+</p>
+
+<div class="stats">
+  <div class="stat"><span>{{ c.total }}</span>residents</div>
+  <div class="stat"><span>{{ c.present }}</span>present</div>
+  <div class="stat"><span>{{ c.out_ok }}</span>out, authorized</div>
+  <div class="stat {{ 'alert danger-stat' if c.unaccounted }}"><span>{{ c.unaccounted }}</span>unaccounted</div>
+</div>
+
+{% if issues %}
+<section class="card">
+  <h2>Differences from the scans ({{ issues|length }})</h2>
+  <ul>
+    {% for e, text in issues %}<li><strong>{{ e.name }}</strong>: {{ text }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <table>
+    <tr><th>Resident</th><th>Count</th><th>The scans said</th><th>Note</th></tr>
+    {% for e in entries %}
+    <tr class="{{ 'overdue' if e.status == 'UNACCOUNTED' }}">
+      <td>{{ e.name }}</td>
+      <td><span class="tag {{ {'PRESENT': 'in', 'OUT': 'out'}.get(e.status, 'off') }}">{{ mark_labels[e.status] }}</span>
+        {% if e.status == 'UNACCOUNTED' and e.case_id %}<a href="{{ url_for('case_view', case_id=e.case_id) }}">Case #{{ e.case_id }}</a>{% endif %}</td>
+      <td>{{ system_labels[e.system_status] }}</td>
+      <td>{{ e.note }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if c.notes %}<p class="prose"><strong>Notes:</strong> {{ c.notes }}</p>{% endif %}
+</section>
+{% endblock %}

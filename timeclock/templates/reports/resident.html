@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ emp.name }} · activity report{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('report_residents', start=start, end=end) }}">← Resident summary</a></p>
+<div class="report-head">
+  <div>
+    <h1>Resident activity report</h1>
+    <p><strong>{{ emp.name }}</strong> · {{ emp.category|category }} · {{ site_names[emp.location_id] }}
+      {% if not emp.active %}<span class="muted">(inactive)</span>{% endif %}<br>
+      {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
+  </div>
+  <form method="get" class="row no-print">
+    <label>From <input type="date" name="start" value="{{ start }}"></label>
+    <label>To <input type="date" name="end" value="{{ end }}"></label>
+    <button class="primary">Update</button>
+    <button type="button" onclick="window.print()">Print</button>
+  </form>
+</div>
+<p class="muted small-print">Generated {{ generated|dt }} by {{ by }}.</p>
+
+{% if row %}
+<div class="stats">
+  {% for key, label in columns if key in ('departures', 'late', 'unaccounted', 'cases', 'ba_pos', 'ua_pos', 'flags', 'incidents') %}
+  <div class="stat {{ 'alert danger-stat' if row[key] and key != 'departures' }}"><span>{{ row[key] }}</span>{{ label }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section class="card">
+  <h2>Departures and returns ({{ a.moves|length }})</h2>
+  <table>
+    <tr><th>Left</th><th>Destination</th><th>Due back</th><th>Returned</th><th>Verified</th></tr>
+    {% for m in a.moves %}
+    {% set late = m.eta and (m.returned_at or '9999') > m.eta %}
+    <tr class="{{ 'overdue' if late }}">
+      <td>{{ m.left_at|dt('hm') }}</td>
+      <td>{% if m.plan_id %}{{ m.destination }} <small class="muted">· {{ m.purpose }}</small>{% else %}<span class="bad">No approved plan</span>{% endif %}</td>
+      <td>{{ m.eta|dt('hm') if m.eta else '—' }}</td>
+      <td>{{ m.returned_at|dt('hm') if m.returned_at else 'Still out' }}{% if late %} <span class="tag off">Late</span>{% endif %}</td>
+      <td>{{ m.verified_by or '—' }}</td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>Movement plans ({{ a.plans|length }})</h2>
+  <table>
+    <tr><th>Date</th><th>Leave</th><th>Return</th><th>Destination</th><th>Purpose</th><th>Status</th></tr>
+    {% for p in a.plans %}
+    <tr><td>{{ p.plan_date }}</td><td>{{ p.depart_time }}</td><td>{{ p.return_time }}</td><td>{{ p.destination }}</td>
+      <td>{{ p.purpose }}</td><td><span class="tag status-{{ p.status|lower }}">{{ p.status|title }}</span></td></tr>
+    {% else %}<tr><td colspan="6" class="muted">None.</td></tr>{% endfor %}
+  </table>
+</section>
+
+<div class="grid2">
+  <section class="card">
+    <h2>BA / UA results ({{ a.tests|length }})</h2>
+    <table>
+      <tr><th>When</th><th>BA</th><th>UA</th><th>By</th></tr>
+      {% for t in a.tests %}
+      <tr><td>{{ t.ts|dt('hm') }}</td>
+        <td class="{{ 'bad' if t.ba_result == 'POS' }}">{{ test_results.get(t.ba_result, '—') }}</td>
+        <td class="{{ 'bad' if t.ua_result == 'POS' }}">{{ test_results.get(t.ua_result, '—') }}</td>
+        <td>{{ t.tests_by or '' }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+    </table>
+  </section>
+  <section class="card">
+    <h2>Secondary Log ({{ a.secondary|length }})</h2>
+    <table>
+      <tr><th>When</th><th>Type</th><th>Result</th></tr>
+      {% for s in a.secondary %}
+      {% set t = secondary_types[s.kind] %}
+      <tr><td>{{ s.ts|dt('hm') }}</td><td>{{ t.label }}</td>
+        <td class="{{ 'bad' if s.flagged }}">{{ t.results.get(s.result, 'Pending') }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}
+    </table>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Counts not present ({{ a.counts|length }})</h2>
+  <table>
+    <tr><th>Count</th><th>Marked</th><th>Note</th></tr>
+    {% for c in a.counts %}
+    <tr><td><a href="{{ url_for('count_view', count_id=c.count_id) }}">#{{ c.count_id }}</a> · {{ c.completed_at|dt('hm') }}</td>
+      <td><span class="tag {{ 'out' if c.status == 'OUT' else 'off' }}">{{ mark_labels[c.status] }}</span></td><td>{{ c.note }}</td></tr>
+    {% else %}<tr><td colspan="3" class="muted">Present at every count in this period.</td></tr>{% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>Unaccounted cases and incidents</h2>
+  <table>
+    <tr><th>Record</th><th>When</th><th>Details</th></tr>
+    {% for c in a.cases %}
+    <tr><td><a href="{{ url_for('case_view', case_id=c.id) }}">Unaccounted case #{{ c.id }}</a></td><td>{{ c.discovered_at|dt('hm') }}</td>
+      <td>{{ case_statuses[c.status] }}{% if c.escape_declared_at %} · escape reported {{ c.escape_declared_at|dt('hm') }}{% endif %}{% if c.outcome %} · {{ c.outcome }}{% endif %}</td></tr>
+    {% endfor %}
+    {% for i in a.incidents %}
+    <tr><td><a href="{{ url_for('incident_view', incident_id=i.id) }}">Incident #{{ i.id }}</a></td><td>{{ i.occurred_at|dt('hm') }}</td>
+      <td>{{ i.type }} · {{ incident_severities[i.severity] }} · {{ incident_statuses[i.status] }}</td></tr>
+    {% endfor %}
+    {% if not a.cases and not a.incidents %}<tr><td colspan="3" class="muted">None.</td></tr>{% endif %}
+  </table>
+</section>
+{% endblock %}

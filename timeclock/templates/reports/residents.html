@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Resident summary{% endblock %}
+{% block main_class %}page wide{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('reports') }}">← Reports</a></p>
+<div class="report-head">
+  <div>
+    <h1>Resident summary</h1>
+    <p><strong>{{ company }}{% if current_site %} · {{ current_site.name }}{% endif %}</strong><br>
+      {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
+  </div>
+  <form method="get" class="row no-print">
+    <label>From <input type="date" name="start" value="{{ start }}"></label>
+    <label>To <input type="date" name="end" value="{{ end }}"></label>
+    <button class="primary">Update</button>
+    <button name="format" value="csv">Export CSV</button>
+    <button type="button" onclick="window.print()">Print</button>
+  </form>
+</div>
+<p class="muted small-print">Generated {{ generated|dt }} by {{ by }}. Late returns include residents still out past their
+  ETA now.</p>
+<section class="card">
+  <table class="summary">
+    <tr><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
+      {% for _, label in columns %}<th>{{ label }}</th>{% endfor %}</tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('report_resident', emp_id=r.id, start=start, end=end) }}">{{ r.name }}</a>
+        <br><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span>{% if not r.active %} <span class="muted">(inactive)</span>{% endif %}</td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      {% for key, _ in columns %}
+      <td class="{{ 'bad' if r[key] and key in ('no_plan', 'late', 'late_minutes', 'unaccounted', 'cases', 'escapes', 'ba_pos', 'ua_pos', 'flags') }}">{{ r[key] }}</td>
+      {% endfor %}
+    </tr>
+    {% else %}
+    <tr><td colspan="{{ columns|length + 2 }}" class="muted">No residents.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

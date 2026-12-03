@@ -60,6 +60,7 @@
             <button class="primary small">Save new ETA</button>
           </form>
         </details>
+        {% if overdue %}<a class="btn small danger-link" href="{{ url_for('case_new', eta=r.id) }}">Report unaccounted</a>{% endif %}
       </td>
     </tr>
     {% if history.get(r.id) %}

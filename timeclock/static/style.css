@@ -304,3 +304,37 @@ tr.voided .details .text, tr.voided td > .text { text-decoration: line-through; 
 .use-notice p { margin: 0 0 .5rem; color: var(--text); }
 .audit-details code { white-space: pre-wrap; word-break: break-word; font-size: .8rem; }
 .lock-note { color: var(--err); font-weight: 600; }
+
+/* Accountability: alert bar, count schedule, count sheet, case steps */
+.acct-bar { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem 1rem; background: var(--err-bg);
+  border-bottom: 1px solid var(--err); }
+.acct-bar .acct { font-weight: 600; font-size: .9rem; text-decoration: none; padding: .2rem .7rem; border-radius: 99px;
+  background: var(--panel); border: 1px solid var(--err); color: var(--err); }
+.acct-bar .acct.due { border-color: var(--warn); color: var(--warn); }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; margin: .6rem 0; }
+.slot { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; display: flex; flex-direction: column;
+  gap: .15rem; font-size: .85rem; }
+.slot strong { font-size: 1.1rem; }
+.slot-done { border-color: var(--in); background: var(--in-bg); }
+.slot-due { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+.slot-missed { border-color: var(--err); background: var(--err-bg); color: var(--err); font-weight: 600; }
+.marks { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.marks .tick { font-size: .9rem; white-space: nowrap; }
+.mark-present input { accent-color: var(--in); }
+.mark-out input { accent-color: var(--out); }
+.mark-unaccounted input { accent-color: var(--err); }
+.mark-unaccounted:has(input:checked) { color: var(--err); font-weight: 700; }
+.count-sheet td input:not([type=radio]) { width: 100%; min-width: 8rem; }
+.steps { list-style: none; margin: 0 0 1rem; padding: 0; }
+.steps li { display: flex; gap: .7rem; align-items: flex-start; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.steps .step-box { flex: none; width: 1.3rem; height: 1.3rem; border: 2px solid var(--line); border-radius: 4px;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; color: var(--in); }
+.steps li.done .step-box { border-color: var(--in); background: var(--in-bg); }
+.danger-link { color: var(--err); border-color: var(--err); margin-top: .3rem; display: inline-block; }
+/* Reports */
+.report-head { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.sign { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 2.5rem; }
+.sign div { border-top: 1px solid var(--text); padding-top: .3rem; font-size: .85rem; color: var(--muted); }
+.print-only { display: none; }
+@media print { .print-only { display: block; } .acct-bar { display: none; } }
+.page.wide { max-width: 1400px; }

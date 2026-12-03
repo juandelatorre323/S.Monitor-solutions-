@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Reports</h1>
+<p class="muted">Accountability reports for the RRM (BOP Residential Reentry Management office) and facility management.
+  Every report can be printed; the resident summary can also be exported to CSV. Opening a report is recorded in the
+  audit log.</p>
+
+<div class="grid2">
+  <form method="get" action="{{ url_for('report_daily') }}" class="card stack">
+    <h2>Daily accountability report</h2>
+    <p class="muted small-print">One site, one day: population, counts, departures and returns, late returns, BA/UA
+      results, Secondary Log flags, incidents and unaccounted cases, with signature lines.</p>
+    <div class="row">
+      <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+      {% if not current_site and sites_list|length > 1 %}
+      <label>Site
+        <select name="site" required>
+          {% for s in sites_list if s.active %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <button class="primary">Open report</button>
+    </div>
+  </form>
+
+  <form method="get" action="{{ url_for('report_residents') }}" class="card stack">
+    <h2>Resident summary</h2>
+    <p class="muted small-print">Every resident over a date range: departures, late returns, counts missed, cases,
+      BA/UA results, Secondary Log flags and incidents. Pick a resident from it for their full record.</p>
+    <div class="row">
+      <label>From <input type="date" name="start" value="{{ start }}" required></label>
+      <label>To <input type="date" name="end" value="{{ end }}" required></label>
+      <button class="primary">Open report</button>
+      <button name="format" value="csv">Export CSV</button>
+    </div>
+  </form>
+</div>
+
+<section class="card">
+  <h2>Residents this month <small class="muted">({{ start.strftime('%b %d') }} to {{ end.strftime('%b %d, %Y') }})</small></h2>
+  <table>
+    <tr><th>Resident</th><th>Category</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
+      <th>Departures</th><th>Late returns</th><th>Unaccounted</th><th>Positive tests</th><th>Incidents</th></tr>
+    {% for r in residents %}
+    <tr>
+      <td><a href="{{ url_for('report_resident', emp_id=r.id, start=start, end=end) }}">{{ r.name }}</a>
+        {% if not r.active %}<span class="muted">(inactive)</span>{% endif %}</td>
+      <td><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ r.departures }}</td>
+      <td>{% if r.late %}<span class="bad">{{ r.late }}</span>{% else %}0{% endif %}</td>
+      <td>{% if r.unaccounted or r.cases %}<strong class="bad">{{ r.cases }}</strong>{% else %}0{% endif %}</td>
+      <td>{% set pos = r.ba_pos + r.ua_pos %}{% if pos %}<strong class="bad">{{ pos }}</strong>{% else %}0{% endif %}</td>
+      <td>{{ r.incidents }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No residents.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -234,6 +234,68 @@ CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
 CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
     BEGIN SELECT RAISE(ABORT, 'The audit log is append-only.'); END;
 
+-- Headcounts. Each row is one completed count of a site's In House Residents; it is never
+-- edited. count_entries holds what staff marked for each resident and what the scans said.
+CREATE TABLE IF NOT EXISTS counts (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    location_id   INTEGER NOT NULL REFERENCES locations(id),
+    kind          TEXT NOT NULL,              -- 'scheduled' or 'unscheduled'
+    scheduled_for TEXT,                       -- the scheduled slot it covers, YYYY-MM-DDTHH:MM:00
+    started_at    TEXT NOT NULL,
+    completed_at  TEXT NOT NULL,
+    by_name       TEXT NOT NULL,
+    total         INTEGER NOT NULL,
+    present       INTEGER NOT NULL,
+    out_ok        INTEGER NOT NULL,
+    unaccounted   INTEGER NOT NULL,
+    notes         TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_counts_site ON counts(location_id, completed_at);
+
+CREATE TABLE IF NOT EXISTS count_entries (
+    count_id      INTEGER NOT NULL REFERENCES counts(id),
+    employee_id   INTEGER NOT NULL REFERENCES employees(id),
+    status        TEXT NOT NULL,              -- PRESENT / OUT / UNACCOUNTED
+    system_status TEXT NOT NULL,              -- from the scans: onsite / offsite / other_site / none
+    note          TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (count_id, employee_id)
+);
+
+-- Unaccounted resident cases (possible escape / absconder). Opened from a count, the ETA
+-- Log or by hand; each has a linked incident report. Steps are append-only.
+CREATE TABLE IF NOT EXISTS unaccounted (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id        INTEGER NOT NULL REFERENCES employees(id),
+    location_id        INTEGER NOT NULL REFERENCES locations(id),
+    source             TEXT NOT NULL,         -- count / eta / manual
+    count_id           INTEGER REFERENCES counts(id),
+    eta_id             INTEGER REFERENCES eta_log(id),
+    incident_id        INTEGER REFERENCES incidents(id),
+    last_seen_at       TEXT,
+    last_seen          TEXT NOT NULL DEFAULT '',
+    discovered_at      TEXT NOT NULL,
+    opened_by          TEXT NOT NULL,
+    opened_at          TEXT NOT NULL,
+    status             TEXT NOT NULL DEFAULT 'OPEN',   -- OPEN / ESCAPE / CLOSED
+    escape_declared_at TEXT,
+    escape_declared_by TEXT,
+    outcome            TEXT,
+    outcome_notes      TEXT NOT NULL DEFAULT '',
+    closed_at          TEXT,
+    closed_by          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_unaccounted_status ON unaccounted(status, location_id);
+
+CREATE TABLE IF NOT EXISTS unaccounted_steps (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    case_id     INTEGER NOT NULL REFERENCES unaccounted(id),
+    step        TEXT NOT NULL,
+    done_at     TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    by_name     TEXT NOT NULL,
+    at          TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,
@@ -309,6 +371,9 @@ def init_db(app):
                    "ON employees(username COLLATE NOCASE)")
         _migrate_sites(db)
         _migrate_security(db)
+        # Headcount schedule per site: comma-separated HH:MM; blank uses COUNT_TIMES.
+        if "count_times" not in {r["name"] for r in db.execute("PRAGMA table_info(locations)")}:
+            db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")
         db.commit()
     app.teardown_appcontext(close_db)
 
