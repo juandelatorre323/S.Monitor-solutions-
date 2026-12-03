@@ -48,6 +48,13 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Filters:** by date range, entry type and resident. It shows today by default. **Print** gives a clean paper copy.
   - **Entries can't be edited or deleted.** The admin can **void** one with a reason. It stays in the book, struck through, marked VOID with who voided it, when and why.
   - **Customising:** to change the activity types or verification methods, edit `ONSITE_TYPES` and `VERIFY_METHODS` in `timeclock/logbook.py`.
+  - **Incident reports** (`/logbook/incidents`): any staff member can file one from the Log Book with **+ Incident report**.
+    - **What's on the form:** date and 24-hour time, location, type (altercation, contraband, substance use, medical emergency, injury, threat, property damage, rule violation, absconding, fire/safety, other), severity (Low, Medium, High, Critical), residents involved (several can be ticked), staff and witnesses, what happened and actions taken.
+    - **Check boxes:** injuries (details required), medical/EMS, police called, who was notified, and follow-up needed (details required).
+    - **Log Book entry:** filing adds an *Incident* entry to the Log Book, highlighted, that links to the full report.
+    - **No editing:** the original report can't be changed. Anyone can add time-stamped **addenda**.
+    - **Review:** the admin, Administrative staff and Case Managers can set the status to Open, Under review or Closed. Closing needs review notes, and every review is added to the addenda so nothing is overwritten.
+    - **Report list:** open reports appear first and can be filtered by status, resident and date. The **Incident reports** button on the Log Book shows how many are still open. Each report has a print layout.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.

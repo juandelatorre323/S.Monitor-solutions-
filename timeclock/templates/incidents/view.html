@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Incident report #{{ inc.id }}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All incident reports</a></p>
+<div class="row space-between">
+  <h1>Incident report #{{ inc.id }}</h1>
+  <button type="button" class="no-print" onclick="window.print()">Print</button>
+</div>
+<p>
+  <span class="tag status-{{ inc.status|lower }}">{{ statuses[inc.status] }}</span>
+  <span class="tag sev-{{ inc.severity|lower }}">{{ severities[inc.severity] }} severity</span>
+  <strong>{{ inc.type }}</strong>
+</p>
+
+<section class="card report">
+  <dl>
+    <dt>When</dt><dd>{{ inc.occurred_at|dt }}</dd>
+    <dt>Where</dt><dd>{{ inc.location }}</dd>
+    <dt>Residents involved</dt>
+    <dd>{% for p in people %}<span class="person">{{ p.name }} <span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></span>{% else %}<span class="muted">None listed</span>{% endfor %}</dd>
+    <dt>Staff / witnesses</dt><dd>{{ inc.witnesses or '—' }}</dd>
+    <dt>What happened</dt><dd class="prose">{{ inc.description }}</dd>
+    <dt>Actions taken</dt><dd class="prose">{{ inc.actions_taken or '—' }}</dd>
+    <dt>Injuries</dt><dd>{% if inc.injuries %}<strong class="bad">Yes</strong> · <span class="prose">{{ inc.injury_details }}</span>{% else %}No{% endif %}</dd>
+    <dt>Medical / EMS</dt><dd>{{ 'Yes' if inc.medical else 'No' }}</dd>
+    <dt>Police called</dt><dd>{{ 'Yes' if inc.police else 'No' }}</dd>
+    <dt>Notified</dt><dd>{{ notified|join(', ') if notified else 'Nobody recorded' }}</dd>
+    <dt>Follow-up</dt><dd>{% if inc.follow_up %}<strong>Needed</strong> · <span class="prose">{{ inc.follow_up_details }}</span>{% else %}None{% endif %}</dd>
+    <dt>Reported by</dt><dd>{{ inc.reported_by }} · filed {{ inc.reported_at|dt }}</dd>
+    {% if inc.reviewed_by %}<dt>Last review</dt><dd>{{ inc.reviewed_by }} · {{ inc.reviewed_at|dt }}{% if inc.review_notes %}<div class="prose">{{ inc.review_notes }}</div>{% endif %}</dd>{% endif %}
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Addenda ({{ addenda|length }})</h2>
+  {% for a in addenda %}
+  <div class="addendum {{ 'review' if a.text.startswith('[Review]') }}">
+    <small class="muted">{{ a.at|dt }} · {{ a.by_name }}</small>
+    <div class="prose">{{ a.text }}</div>
+  </div>
+  {% else %}<p class="muted">No addenda yet.</p>{% endfor %}
+  <form method="post" action="{{ url_for('incident_addendum', incident_id=inc.id) }}" class="stack no-print">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Add an addendum <textarea name="text" rows="3" required maxlength="4000"
+      placeholder="New information, statements, corrections"></textarea></label>
+    <div><button class="primary">Add addendum</button></div>
+  </form>
+</section>
+
+{% if can_review %}
+<section class="card no-print">
+  <h2>Review</h2>
+  <form method="post" action="{{ url_for('incident_review', incident_id=inc.id) }}" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Status
+      <select name="status">
+        {% for key, label in statuses.items() %}<option value="{{ key }}" {% if inc.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Review notes <textarea name="review_notes" rows="3" maxlength="4000"
+      placeholder="Findings, outcome, sanctions, referrals. Required to close."></textarea></label>
+    <div><button class="primary">Save review</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

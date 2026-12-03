@@ -14,6 +14,7 @@ from . import eta
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
 
+# "Incident" is a quick one-line note; full reports go through the incident report form.
 ONSITE_TYPES = ["Headcount / round", "Incident", "Visitor", "Delivery", "Maintenance", "Shift change",
                 "General note"]
 VERIFY_METHODS = ["Phone call to resident", "Call to employer / destination", "Site visit",
@@ -109,6 +110,7 @@ def register(app, staff_required, current_staff):
 
         return render_template(
             "logbook.html", entries=entries[:3000], residents=residents(),
+            open_incidents=get_db().execute("SELECT COUNT(*) FROM incidents WHERE status != 'CLOSED'").fetchone()[0],
             onsite_types=ONSITE_TYPES, verify_methods=VERIFY_METHODS, results=RESULTS, kinds=KINDS,
             f={"start": start, "end": end, "kind": kind, "employee": emp_id, "system": show_system},
             today=today, now_hm=now().strftime("%H:%M"),

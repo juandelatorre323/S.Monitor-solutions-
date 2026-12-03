@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Incident reports{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('logbook') }}">← Log Book</a></p>
+<div class="row space-between">
+  <h1>Incident reports</h1>
+  <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ New incident report</a>
+</div>
+
+<form method="get" class="card row filters">
+  <label>Status
+    <select name="status">
+      <option value="">Any status</option>
+      {% for key, label in statuses.items() %}<option value="{{ key }}" {% if f.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Resident
+    <select name="employee">
+      <option value="">Anyone</option>
+      {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('incident_list') }}">Reset</a>
+</form>
+
+<section class="card">
+  <table>
+    <tr><th>#</th><th>When</th><th>Type</th><th>Severity</th><th>Residents</th><th>Location</th><th>Status</th><th>Reported by</th></tr>
+    {% for i in incidents %}
+    <tr>
+      <td><a href="{{ url_for('incident_view', incident_id=i.id) }}">#{{ i.id }}</a></td>
+      <td>{{ i.occurred_at|dt }}</td>
+      <td><a href="{{ url_for('incident_view', incident_id=i.id) }}">{{ i.type }}</a>
+        {% if i.injuries %}<br><small class="bad">Injuries</small>{% endif %}
+        {% if i.police %}<br><small class="bad">Police called</small>{% endif %}</td>
+      <td><span class="tag sev-{{ i.severity|lower }}">{{ incident_severities[i.severity] }}</span></td>
+      <td>{% for p in people.get(i.id, []) %}{{ p.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
+      <td>{{ i.location }}</td>
+      <td><span class="tag status-{{ i.status|lower }}">{{ statuses[i.status] }}</span></td>
+      <td>{{ i.reported_by }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No incident reports match.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

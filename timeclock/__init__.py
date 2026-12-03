@@ -12,7 +12,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import clock, eta, logbook, movement
+from . import clock, eta, incidents, logbook, movement
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
@@ -518,6 +518,7 @@ def create_app(test_config=None):
     movement.register(app, staff_required, _current_staff)
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
+    incidents.register(app, staff_required, _current_staff)
 
     return app
 

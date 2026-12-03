@@ -200,3 +200,26 @@ tr.voided .details .text { text-decoration: line-through; }
   .tests-cell .tick { display: none; }
   .tests-cell .tick:has(input:checked) { display: block; font-weight: 700; }
 }
+
+/* Incident reports */
+.checklist { border: 1px solid var(--line); border-radius: 8px; padding: .7rem 1rem; margin: 0 0 1rem;
+  display: flex; flex-direction: column; gap: .45rem; }
+.checklist legend { font-size: .85rem; color: var(--muted); padding: 0 .3rem; }
+.checklist .tick { font-size: .95rem; }
+.checklist .reveal { margin-left: 1.6rem; }
+.checklist .reveal[hidden] { display: none; }
+.report dl { display: grid; grid-template-columns: 11rem 1fr; gap: .55rem 1rem; margin: 0; }
+.report dt { color: var(--muted); font-size: .9rem; }
+.report dd { margin: 0; }
+.prose { white-space: pre-wrap; }
+.person { display: inline-block; margin: 0 .6rem .3rem 0; }
+.addendum { border-left: 3px solid var(--line); padding: .3rem .8rem; margin-bottom: .8rem; }
+.addendum.review { border-left-color: var(--accent); }
+.tag.sev-low { color: var(--muted); background: var(--line); }
+.tag.sev-medium { color: var(--warn); background: var(--warn-bg); }
+.tag.sev-high, .tag.sev-critical { color: var(--err); background: var(--err-bg); }
+.tag.sev-critical { outline: 1px solid var(--err); }
+.tag.status-open { color: var(--err); background: var(--err-bg); }
+.tag.status-review { color: var(--warn); background: var(--warn-bg); }
+.tag.status-closed { color: var(--in); background: var(--in-bg); }
+@media (max-width: 560px) { .report dl { grid-template-columns: 1fr; } .report dt { margin-top: .4rem; } }

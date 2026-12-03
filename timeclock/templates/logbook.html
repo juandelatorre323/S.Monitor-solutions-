@@ -3,7 +3,11 @@
 {% block content %}
 <div class="row space-between">
   <h1>Log Book</h1>
-  <button type="button" class="no-print" onclick="window.print()">Print</button>
+  <div class="row no-print">
+    <a class="btn" href="{{ url_for('incident_list') }}">Incident reports{% if open_incidents %} <span class="tag status-open">{{ open_incidents }} open</span>{% endif %}</a>
+    <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ Incident report</a>
+    <button type="button" onclick="window.print()">Print</button>
+  </div>
 </div>
 <p class="muted no-print">A time-stamped record of onsite activity and offsite verifications. Entries can't be edited
   or deleted. Add a new entry to correct one. System events (scans, BA/UA, Secondary Log, ETA) are shown alongside
@@ -99,7 +103,7 @@
       <td class="muted">{{ e.by or '' }}</td>
     </tr>
     {% else %}
-    <tr class="{{ 'voided' if e.voided_at }} {{ 'flag-row' if e.result == 'UNVERIFIED' and not e.voided_at }}">
+    <tr class="{{ 'voided' if e.voided_at }} {{ 'flag-row' if (e.result == 'UNVERIFIED' or e.incident_id) and not e.voided_at }}">
       <td><strong>{{ e.ts|dt('hm') }}</strong></td>
       <td>
         <span class="tag {{ 'out' if e.kind == 'offsite' else 'in' }}">{{ 'Offsite verification' if e.kind == 'offsite' else 'Onsite' }}</span>
@@ -109,6 +113,7 @@
       <td class="details">
         <span class="text">{{ e.details }}</span>
         {% if e.contact %}<br><small class="muted">Contact: {{ e.contact }}</small>{% endif %}
+        {% if e.incident_id %}<br><a class="no-print" href="{{ url_for('incident_view', incident_id=e.incident_id) }}">View incident report #{{ e.incident_id }} →</a>{% endif %}
         {% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}
       </td>
       {% if e.kind == 'offsite' and not e.voided_at %}

@@ -141,6 +141,47 @@ CREATE TABLE IF NOT EXISTS logbook (
 );
 CREATE INDEX IF NOT EXISTS idx_logbook_ts ON logbook(ts);
 
+-- Incident reports, filed from the Log Book. The original report is never edited;
+-- later information goes in addenda, and reviewers set the status.
+CREATE TABLE IF NOT EXISTS incidents (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    occurred_at      TEXT NOT NULL,
+    location         TEXT NOT NULL,
+    type             TEXT NOT NULL,
+    severity         TEXT NOT NULL,
+    description      TEXT NOT NULL,
+    actions_taken    TEXT NOT NULL DEFAULT '',
+    witnesses        TEXT NOT NULL DEFAULT '',
+    injuries         INTEGER NOT NULL DEFAULT 0,
+    injury_details   TEXT NOT NULL DEFAULT '',
+    police           INTEGER NOT NULL DEFAULT 0,
+    medical          INTEGER NOT NULL DEFAULT 0,
+    notified         TEXT NOT NULL DEFAULT '',   -- '|'-separated
+    follow_up        INTEGER NOT NULL DEFAULT 0,
+    follow_up_details TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT 'OPEN',
+    reported_by      TEXT NOT NULL,
+    reported_at      TEXT NOT NULL,
+    reviewed_by      TEXT,
+    reviewed_at      TEXT,
+    review_notes     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_incidents_at ON incidents(occurred_at);
+
+CREATE TABLE IF NOT EXISTS incident_people (
+    incident_id  INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    employee_id  INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    PRIMARY KEY (incident_id, employee_id)
+);
+
+CREATE TABLE IF NOT EXISTS incident_addenda (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id  INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+    text         TEXT NOT NULL,
+    by_name      TEXT NOT NULL,
+    at           TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,
@@ -197,6 +238,10 @@ def init_db(app):
         for col in ("ba_result", "ua_result", "tests_by", "tests_at"):
             if col not in pcols:
                 db.execute(f"ALTER TABLE punches ADD COLUMN {col} TEXT")
+        # Log Book entries can link to an incident report.
+        lcols = {r["name"] for r in db.execute("PRAGMA table_info(logbook)")}
+        if "incident_id" not in lcols:
+            db.execute("ALTER TABLE logbook ADD COLUMN incident_id INTEGER REFERENCES incidents(id)")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_username "
                    "ON employees(username COLLATE NOCASE)")
         db.commit()

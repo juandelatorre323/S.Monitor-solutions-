@@ -647,3 +647,65 @@ def test_logbook(client, app):
     html = client.get("/logbook").get_data(as_text=True)
     assert "Headcount: 12 present" in html and "VOID" in html and "Wrong count" in html
     assert app.test_client().get("/logbook").status_code == 302
+
+
+def test_incident_reports(client, app):
+    token = login(client)
+    people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+              ("Sue", "S1", "security_monitor"), ("Cal", "C1", "case_manager")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(3, "sue"), (4, "cal")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+    sm, _ = staff_login(app, "sue", "longpass1")
+    st = csrf_from(sm, "/logbook/incidents/new")
+    good = {"date": "2026-01-10", "time": "21:15", "location": "Dorm B hallway", "type": "Altercation / fight",
+            "severity": "HIGH", "description": "Ivy and Hal argued, Hal pushed Ivy.", "actions_taken": "Separated",
+            "witnesses": "Sue (monitor)", "people": ["1", "2"], "injuries": "1", "injury_details": "Scraped elbow",
+            "police": "", "medical": "1", "notified": ["Case manager", "Bogus"], "csrf": st}
+
+    # validation: injuries ticked without details; staff member listed as involved; future time
+    for bad in [dict(injury_details=""), dict(people=["3"]), dict(date="2099-01-01")]:
+        r = sm.post("/logbook/incidents/new", data={**good, **bad})
+        assert r.status_code == 200 and 'class="flash error"' in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM incidents").fetchone()[0] == 0
+
+    r = sm.post("/logbook/incidents/new", data=good)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/logbook/incidents/1")
+    with app.app_context():
+        db = get_db()
+        inc = db.execute("SELECT * FROM incidents").fetchone()
+        assert inc["reported_by"] == "Sue" and inc["status"] == "OPEN" and inc["injuries"] == 1
+        assert inc["notified"] == "Case manager"
+        assert [r[0] for r in db.execute("SELECT employee_id FROM incident_people ORDER BY 1")] == [1, 2]
+        lb = db.execute("SELECT * FROM logbook").fetchone()
+        assert lb["incident_id"] == 1 and lb["category"] == "Incident" and lb["ts"] == "2026-01-10T21:15:00"
+        assert "Involved: Hal, Ivy." in lb["details"]
+
+    html = sm.get("/logbook?start=2026-01-10").get_data(as_text=True)
+    assert "View incident report #1" in html
+    html = sm.get("/logbook/incidents/1").get_data(as_text=True)
+    assert "Scraped elbow" in html and "Dorm B hallway" in html and "Review</h2>" not in html   # monitor can't review
+
+    # anyone can add an addendum; monitors can't review; case managers can, and need notes to close
+    sm.post("/logbook/incidents/1/addendum", data={"text": "Hal apologised.", "csrf": st})
+    assert sm.post("/logbook/incidents/1/review", data={"status": "CLOSED", "csrf": st}).status_code == 403
+    cm, _ = staff_login(app, "cal", "longpass1")
+    ct = csrf_from(cm, "/logbook/incidents/1")
+    cm.post("/logbook/incidents/1/review", data={"status": "CLOSED", "review_notes": "", "csrf": ct})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM incidents").fetchone()[0] == "OPEN"
+    cm.post("/logbook/incidents/1/review", data={"status": "CLOSED", "review_notes": "Both warned.", "csrf": ct})
+    with app.app_context():
+        db = get_db()
+        inc = db.execute("SELECT * FROM incidents").fetchone()
+        assert inc["status"] == "CLOSED" and inc["reviewed_by"] == "Cal" and inc["review_notes"] == "Both warned."
+        assert [r[0] for r in db.execute("SELECT text FROM incident_addenda ORDER BY id")] == \
+            ["Hal apologised.", "[Review] Status: Closed. Both warned."]
+
+    # list filters
+    assert "Altercation" in sm.get("/logbook/incidents?employee=2").get_data(as_text=True)
+    assert "No incident reports match." in sm.get("/logbook/incidents?status=OPEN").get_data(as_text=True)
+    assert app.test_client().get("/logbook/incidents").status_code == 302
