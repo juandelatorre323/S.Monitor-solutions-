@@ -120,6 +120,27 @@ CREATE TABLE IF NOT EXISTS eta_extensions (
     at          TEXT NOT NULL
 );
 
+-- Log Book: entries written by staff. Never edited or deleted; the admin can void one
+-- with a reason and it stays on record.
+CREATE TABLE IF NOT EXISTS logbook (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts           TEXT NOT NULL,              -- when it happened
+    kind         TEXT NOT NULL,              -- 'onsite' or 'offsite'
+    category     TEXT NOT NULL,              -- activity type, or verification method
+    employee_id  INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+    contact      TEXT NOT NULL DEFAULT '',
+    details      TEXT NOT NULL,
+    result       TEXT,                       -- offsite only: VERIFIED / UNVERIFIED / NULL
+    result_by    TEXT,
+    result_at    TEXT,
+    created_by   TEXT NOT NULL,
+    created_at   TEXT NOT NULL,
+    voided_by    TEXT,
+    voided_at    TEXT,
+    void_reason  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_logbook_ts ON logbook(ts);
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,

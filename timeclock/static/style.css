@@ -178,3 +178,25 @@ details.extend form { min-width: 14rem; }
 a.stat { text-decoration: none; }
 .stat.danger-stat { border-color: var(--err); }
 .stat.danger-stat span { color: var(--err); }
+
+/* Log Book */
+.tag.sys { color: var(--muted); background: var(--line); }
+tr.system-row td { color: var(--muted); font-size: .9rem; }
+tr.flag-row > td { background: var(--err-bg); }
+tr.voided td { opacity: .6; }
+tr.voided .details .text { text-decoration: line-through; }
+.void-note { color: var(--err); font-size: .85rem; margin-top: .3rem; }
+.logbook td.details { min-width: 16rem; }
+.logbook td.details .text { white-space: pre-wrap; }
+.logbook .tag { white-space: nowrap; }
+[data-for][hidden] { display: none !important; }
+@media print {
+  .topbar, .no-print, .flash, details.extend { display: none !important; }
+  body { background: #fff; color: #000; }
+  .card { border: none; padding: 0; }
+  .page { max-width: none; padding: 0; }
+  tr.flag-row > td, .tests-cell.positive { background: none; }
+  .tests-cell input { display: none; }
+  .tests-cell .tick { display: none; }
+  .tests-cell .tick:has(input:checked) { display: block; font-weight: 700; }
+}

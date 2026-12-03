@@ -583,3 +583,67 @@ def test_eta_uses_plan_for_rfid_scan(client, app):
     assert client.post("/api/scan", json={"uid": "I1"}).json["status"] == "out"
     html = client.get("/eta").get_data(as_text=True)
     assert "Offsite now (1)" in html and "23:59" in html
+
+
+def test_logbook(client, app):
+    from timeclock.db import now as real_now
+    token = login(client)
+    people = [("Ivy", "I1", "in_house_resident"), ("Sue", "S1", "security_monitor"), ("Ada", "A1", "administrative")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(2, "sue"), (3, "ada")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+    sm, _ = staff_login(app, "sue", "longpass1")
+    st = csrf_from(sm, "/logbook")
+    today = real_now().strftime("%Y-%m-%d")
+    t = (real_now() - timedelta(minutes=30)).strftime("%H:%M") if real_now().hour or real_now().minute >= 30 else "00:00"
+
+    # Ivy goes offsite (opens an ETA entry)
+    client.post("/api/scan", json={"uid": "I1"})
+    with app.app_context():
+        get_db().execute("UPDATE punches SET direction = 'OUT'")
+        get_db().commit()
+
+    # onsite activity, no resident needed
+    sm.post("/logbook", data={"kind": "onsite", "date": today, "time": t, "onsite_type": "Headcount / round",
+                              "details": "Headcount: 12 present", "csrf": st})
+    # offsite verification, verified -> also ticks the ETA entry
+    r = sm.post("/logbook", data={"kind": "offsite", "date": today, "time": t, "method": "Call to employer / destination",
+                                  "employee_id": 1, "contact": "Supervisor 555-0100", "result": "VERIFIED",
+                                  "details": "Confirmed at work", "csrf": st}, follow_redirects=True)
+    assert "now marked Verified" in r.get_data(as_text=True)
+    # rejected: offsite without resident, offsite for a staff member, future time, missing details
+    bad = [dict(kind="offsite", method="Site visit", details="x"),
+           dict(kind="offsite", method="Site visit", employee_id=2, details="x"),
+           dict(kind="onsite", onsite_type="Incident", details="x", date="2099-01-01"),
+           dict(kind="onsite", onsite_type="Incident", details="")]
+    for b in bad:
+        sm.post("/logbook", data={"date": today, "time": t, "csrf": st, **b})
+    with app.app_context():
+        db = get_db()
+        rows = [dict(r) for r in db.execute("SELECT * FROM logbook ORDER BY id")]
+        assert len(rows) == 2 and rows[1]["result"] == "VERIFIED" and rows[1]["created_by"] == "Sue"
+        assert db.execute("SELECT verified, verified_by FROM eta_log").fetchone()[:] == (1, "Sue")
+
+    html = sm.get("/logbook").get_data(as_text=True)
+    assert "Headcount: 12 present" in html and "Confirmed at work" in html
+    assert "System</span> Scan" in html and "ETA verified" in html        # system events included by default
+    html = sm.get(f"/logbook?start={today}&kind=offsite").get_data(as_text=True)
+    assert "Confirmed at work" in html and "Headcount: 12" not in html and "System</span>" not in html
+    html = sm.get(f"/logbook?start={today}").get_data(as_text=True)        # system box unticked
+    assert "System</span>" not in html and "Headcount: 12" in html
+
+    # tick a result later
+    r = sm.post("/logbook/2/result", data={"result": "UNVERIFIED", "csrf": st}, headers={"X-Requested-With": "fetch"})
+    assert r.json["ok"]
+    assert sm.post("/logbook/1/result", data={"result": "VERIFIED", "csrf": st}).status_code == 400   # onsite entry
+
+    # every staff category can use it; only the admin can void, and voided entries stay visible
+    ad, _ = staff_login(app, "ada", "longpass1")
+    assert ad.get("/logbook").status_code == 200
+    assert sm.post("/logbook/1/void", data={"reason": "x", "csrf": st}).status_code == 403
+    client.post("/logbook/1/void", data={"reason": "Wrong count", "csrf": token})
+    html = client.get("/logbook").get_data(as_text=True)
+    assert "Headcount: 12 present" in html and "VOID" in html and "Wrong count" in html
+    assert app.test_client().get("/logbook").status_code == 302

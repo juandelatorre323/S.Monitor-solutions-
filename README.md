@@ -41,6 +41,13 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Extend / Set ETA:** sets a new date and 24-hour time, and needs a reason. An extension must be later than the current ETA. Every extension is listed under the resident with who made it, when, and the old and new times.
   - **Closing:** the entry closes when the resident scans **Onsite** again. The **Returned** list then shows whether they were on time or how many minutes late, with the original ETA if it was extended. It can be filtered by resident and date.
   - **Dashboard:** the admin dashboard shows a **residents overdue** count that links to the log.
+- **Log Book** (`/logbook`): a time-stamped record of everything that happens on a shift. All staff and the admin can use it.
+  - **Onsite activity:** headcount / round, incident, visitor, delivery, maintenance, shift change or general note. Each has details and, optionally, a resident and a person contacted.
+  - **Offsite verification:** checks that a resident who is out is where they should be. It records the method (phone call to the resident, call to the employer or destination, site visit, GPS / electronic monitoring, other), who was contacted, details, and **Verified / Not verified** check boxes. A *Verified* result also ticks Verified on the resident's open ETA Log entry. *Not verified* is highlighted red.
+  - **System events:** shown alongside entries by default, for a complete record: kiosk scans and manual punches, BA/UA results, Secondary Log entries, and ETA verifications and extensions. Untick *Include system events* to hide them.
+  - **Filters:** by date range, entry type and resident. It shows today by default. **Print** gives a clean paper copy.
+  - **Entries can't be edited or deleted.** The admin can **void** one with a reason. It stays in the book, struck through, marked VOID with who voided it, when and why.
+  - **Customising:** to change the activity types or verification methods, edit `ONSITE_TYPES` and `VERIFY_METHODS` in `timeclock/logbook.py`.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
