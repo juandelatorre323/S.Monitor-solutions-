@@ -239,3 +239,52 @@ tr.voided .details .text { text-decoration: line-through; }
 .card-alert strong { display: block; margin-bottom: .2rem; }
 .monitor-on { color: var(--in); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .overdue-banner { animation: none; } }
+
+/* ---------------------------------------------------------------- phones */
+.menu-toggle { display: none; }
+@media (max-width: 760px) {
+  /* Nav collapses behind the Menu button. */
+  .topbar { flex-wrap: nowrap; position: sticky; top: 0; z-index: 10; }
+  .topbar.open { flex-wrap: wrap; }
+  .menu-toggle { display: inline-block; flex: none; padding: .45rem .8rem; }
+  .topbar nav { display: none; }
+  .topbar.open nav { display: flex; flex-direction: column; align-items: stretch; gap: 0; width: 100%; }
+  .topbar.open nav > a, .topbar.open nav > span, .topbar.open nav > form { padding: .7rem .2rem; border-top: 1px solid var(--line); }
+  .topbar.open nav button.link { font-size: 1rem; }
+  .brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .page { padding: 1rem .75rem 2.5rem; }
+  h1 { font-size: 1.35rem; }
+  .card { padding: .9rem .8rem; }
+
+  /* 16px inputs stop iPhones zooming in when a field is tapped; bigger tap targets. */
+  input, select, textarea, button, .btn { font-size: 16px; min-height: 2.6rem; }
+  input[type=checkbox], input[type=radio] { min-height: 0; width: 1.2rem; height: 1.2rem; }
+  button.link { min-height: 0; }
+  .small { min-height: 2.2rem; }
+  .row > label, .row > select, .row > input { flex: 1 1 100%; }
+  .row > button, .row > .btn { flex: 1 1 auto; }
+
+  /* Tables become a stack of cards, one per row, with the column name beside each value. */
+  table.stackable, table.stackable tbody { display: block; }
+  table.stackable tr.head-row { display: none; }
+  table.stackable tr { display: block; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+  table.stackable td { display: block; position: relative; min-height: 1.9rem; border: none;
+    padding: .3rem .4rem .3rem calc(34% + .6rem); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  table.stackable td::before { content: attr(data-label); position: absolute; left: .4rem; top: .45rem; width: 34%;
+    font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  table.stackable td:not([data-label]), table.stackable td[data-label=""], table.stackable td.full { padding-left: .4rem; }
+  table.stackable td:not([data-label])::before, table.stackable td[data-label=""]::before { content: none; }
+  table.stackable td.actions { text-align: left; }
+  table.stackable td.blank { display: none; }
+  tr.overdue > td, tr.flag-row > td { background: none; }
+  tr.overdue, tr.flag-row { background: var(--err-bg); border-radius: 8px; }
+
+  /* Kiosk on a phone: smaller clock, card fills the width. */
+  .kiosk-left { padding: 1.2rem .75rem; justify-content: flex-start; }
+  .kiosk-date { margin-bottom: 1rem; font-size: 1rem; }
+  .scan-card { padding: 1.4rem 1rem; }
+  .scan-title { font-size: 1.5rem; }
+  .manual { opacity: 1; width: 100%; }
+  .manual input { flex: 1; min-width: 0; }
+}

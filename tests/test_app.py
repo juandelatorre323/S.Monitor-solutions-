@@ -781,3 +781,18 @@ def test_staff_login_next(app):
     tok = csrf_from(s2, "/staff/login")
     r = s2.post("/staff/login?next=//evil.example", data={"username": "sue", "password": "longpass1", "csrf": tok})
     assert r.headers["Location"] == "/staff"
+
+
+def test_mobile_support(client):
+    # every page carries the menu button, the phone script and the home-screen manifest
+    login(client)
+    html = client.get("/admin").get_data(as_text=True)
+    assert 'class="menu-toggle"' in html and "app.js" in html and 'rel="manifest"' in html
+    assert 'name="viewport"' in html
+    m = client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.mimetype == "application/manifest+json"
+    data = m.json
+    assert data["display"] == "standalone" and data["start_url"] == "/staff"
+    for icon in data["icons"]:
+        assert client.get(icon["src"]).status_code == 200
+    assert client.get("/static/icon-180.png").status_code == 200

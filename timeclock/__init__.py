@@ -69,6 +69,19 @@ def create_app(test_config=None):
             if not token or not hmac.compare_digest(token, request.form.get("csrf", "")):
                 abort(400, "Invalid or missing form token. Reload the page and try again.")
 
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        """Lets phones add the app to the home screen and open it full screen."""
+        icon = lambda name, size, kind: {"src": url_for("static", filename=name), "sizes": size, "type": kind}
+        resp = jsonify({
+            "name": app.config["COMPANY_NAME"], "short_name": "S.Monitor",
+            "start_url": url_for("staff_log"), "scope": "/", "display": "standalone",
+            "background_color": "#f4f6f8", "theme_color": "#1f6feb",
+            "icons": [icon("icon-192.png", "192x192", "image/png"), icon("icon-512.png", "512x512", "image/png"),
+                      icon("icon.svg", "any", "image/svg+xml")]})
+        resp.mimetype = "application/manifest+json"
+        return resp
+
     # ---------------------------------------------------------------- kiosk
 
     @app.get("/")

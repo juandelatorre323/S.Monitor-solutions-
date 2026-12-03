@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Time Clock{% endblock %} · {{ company }}</title>
+  <meta name="theme-color" content="#1f6feb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="S.Monitor">
+  <link rel="manifest" href="{{ url_for('manifest') }}">
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -11,7 +18,8 @@
   {% if staff_user and not is_admin %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('staff_log') }}">{{ company }} · Staff Log</a>
-    <nav>
+    <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="staff-nav" aria-label="Menu">☰ Menu</button>
+    <nav id="staff-nav">
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
       <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('logbook') }}">Log Book</a>
@@ -28,7 +36,8 @@
   {% else %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('dashboard') }}">{{ company }} · Time Clock</a>
-    <nav>
+    <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="admin-nav" aria-label="Menu">☰ Menu</button>
+    <nav id="admin-nav">
       <a href="{{ url_for('dashboard') }}">Dashboard</a>
       <a href="{{ url_for('employees') }}">Employees</a>
       <a href="{{ url_for('logs') }}">Logs &amp; Hours</a>
@@ -54,5 +63,6 @@
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

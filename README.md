@@ -82,6 +82,24 @@ Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the
 
 To reach the kiosk from other devices on your network (for example a tablet at the door), run it with `HOST=0.0.0.0 python run.py` and browse to `http://<server-ip>:5000`.
 
+## Using it on a phone
+
+Every page works in a mobile web browser (iPhone Safari, Android Chrome):
+
+- **Menu:** on a narrow screen the navigation folds into a **☰ Menu** button.
+- **Tables become cards:** each row of the logs, ETA Log, Log Book, Movement Plans and the other lists shows as its own card, with the column name beside each value. Check boxes such as BA/UA, Verified and the Secondary Log results work the same.
+- **Forms:** fields stack one per line and use a 16px font, so iPhones don't zoom in when you tap one.
+- **Kiosk:** the clock and scan card shrink to fit and the *Onsite now* list moves underneath. On a touch screen the tag field no longer grabs focus every second, so the on-screen keyboard only appears when you tap the field. A Bluetooth or USB keyboard-wedge reader still works once the field has been tapped.
+- **Add to Home Screen:** in Safari use *Share → Add to Home Screen*; in Chrome use *⋮ → Add to Home screen* (or *Install app*). It opens full screen with its own icon, starting at the Staff Log sign-in.
+
+**Reaching the server from a phone:**
+
+1. Start the server so other devices can reach it: `HOST=0.0.0.0 python run.py`, or the `waitress-serve` command under *Running for real*.
+2. Connect the phone to the same Wi-Fi network as the computer running the app.
+3. Find that computer's local IP address (Windows: `ipconfig`; Mac: *System Settings → Wi-Fi → Details*; Linux: `hostname -I`) and open `http://<that-ip>:5000` on the phone. Allow port 5000 through the computer's firewall if the page doesn't load.
+
+To use it from phones **outside** the building's network, put it behind a reverse proxy with HTTPS (for example Caddy or nginx with a certificate) or a secure tunnel, rather than opening port 5000 to the internet. Set a strong `ADMIN_PASSWORD` and a fixed `SECRET_KEY` first.
+
 ## Giving staff access to the Staff Log
 
 1. In the admin area, open **Employees**, then **Edit** on the person. They must be in Administrative, Case Managers or Security Monitors.

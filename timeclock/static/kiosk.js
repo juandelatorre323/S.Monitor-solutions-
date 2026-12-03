@@ -164,8 +164,10 @@
     scan(uid);
   });
 
-  // Keep focus on the input so reader keystrokes are never lost.
-  function refocus() { if (document.activeElement !== input) input.focus(); }
+  // Keep focus on the input so reader keystrokes are never lost. On a phone or tablet that would
+  // keep popping up the on-screen keyboard, so there the field only takes focus when tapped.
+  const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  function refocus() { if (!touch && document.activeElement !== input) input.focus(); }
   document.addEventListener("click", (e) => { if (!e.target.closest("a")) refocus(); });
   setInterval(refocus, 1000);
 
