@@ -31,7 +31,7 @@
     return h ? `${h}h ${pad(mm)}m late` : `${mm} min late`;
   }
 
-  // Overdue list on the scan card, shown when a Security Monitor scans their badge.
+  // Overdue list on the scan card, shown when a Security Monitor or Case Manager scans their badge.
   function showOverdue(list) {
     alertBox.hidden = !list;
     alertBox.innerHTML = "";
@@ -104,7 +104,7 @@
   // Keep the card up longer when it's showing overdue residents to a monitor.
   function hold(r) { return r.overdue && r.overdue.length ? 15000 : 5000; }
 
-  // Live overdue banner (only when a Security Monitor or the admin is signed in here).
+  // Live overdue banner (only when a Security Monitor, Case Manager or the admin is signed in here).
   let lastOverdueIds = null;
   function alarm() {
     try {

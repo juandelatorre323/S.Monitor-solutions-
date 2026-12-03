@@ -36,7 +36,7 @@
   <div class="admin-link">
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
     {% if overdue_alert %}<span class="monitor-on">Overdue alerts on</span> ·
-    {% else %}<a href="{{ url_for('staff_login', next='/') }}" title="Sign in as a Security Monitor to keep overdue alerts on this screen">Monitor sign-in</a> ·{% endif %}
+    {% else %}<a href="{{ url_for('staff_login', next='/') }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff alert sign-in</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
   </div>
 </aside>

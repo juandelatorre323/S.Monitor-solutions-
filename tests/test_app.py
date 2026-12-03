@@ -733,10 +733,17 @@ def test_kiosk_overdue_alert(client, app):
     assert "overdue-banner" not in anon.get("/").get_data(as_text=True)
     assert anon.get("/api/overdue").status_code == 403
     assert "overdue" not in anon.post("/api/scan", json={"uid": "H1"}).json
-    # case managers don't get the kiosk alert (it's for security monitors)
+    # case managers get the alert too, on their badge scan and when signed in
+    r = anon.post("/api/scan", json={"uid": "C1"}).json
+    assert r["status"] == "in" and [o["name"] for o in r["overdue"]] == ["Ivy"]
     cm, _ = staff_login(app, "cal", "longpass1")
-    assert cm.get("/api/overdue").status_code == 403
-    assert "overdue" not in anon.post("/api/scan", json={"uid": "C1"}).json
+    assert "overdue-banner" in cm.get("/").get_data(as_text=True)
+    assert [o["name"] for o in cm.get("/api/overdue").json["overdue"]] == ["Ivy"]
+    # administrative staff don't
+    ada_token = csrf_from(client, "/admin/employees")
+    client.post("/admin/employees", data={"name": "Ada", "tag_uid": "A1", "category": "administrative",
+                                          "csrf": ada_token})
+    assert "overdue" not in anon.post("/api/scan", json={"uid": "A1"}).json
 
     # a security monitor's badge scan lists who is overdue
     r = anon.post("/api/scan", json={"uid": "S1"}).json

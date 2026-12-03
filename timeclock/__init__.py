@@ -83,7 +83,7 @@ def create_app(test_config=None):
             return jsonify({"status": "error", "message": "Bad scan key"}), 401
         data = request.get_json(silent=True) or request.form
         result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"])
-        # A Security Monitor scanning their own badge sees who is overdue.
+        # A Security Monitor or Case Manager scanning their own badge sees who is overdue.
         if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
             result["overdue"] = eta.overdue_list()
         return jsonify(result), (400 if result["status"] == "invalid" else 200)

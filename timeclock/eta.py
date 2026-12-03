@@ -12,7 +12,7 @@ from functools import wraps
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 # Who sees the overdue alert on the kiosk (plus the admin).
-ALERT_CATEGORIES = ("security_monitor",)
+ALERT_CATEGORIES = ("security_monitor", "case_manager")
 
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 
@@ -120,9 +120,9 @@ def register(app, current_staff):
 
     @app.get("/api/overdue")
     def api_overdue():
-        """Overdue residents for the kiosk banner. Security Monitors and the admin only."""
+        """Overdue residents for the kiosk banner. Security Monitors, Case Managers and the admin only."""
         if not can_see_alert(current_staff()):
-            return jsonify({"error": "Sign in as a Security Monitor to see overdue alerts."}), 403
+            return jsonify({"error": "Sign in as a Security Monitor or Case Manager to see overdue alerts."}), 403
         return jsonify({"overdue": overdue_list(), "eta_url": url_for("eta_log")})
 
     @app.get("/eta")
