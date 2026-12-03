@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Controlled substance counts{% endblock %}
+{% block content %}
+{% include "mar/_tabs.html" %}
+<h1>Controlled substance counts</h1>
+<p class="muted">Count each controlled medication held by staff with a second person, for example at every shift change.
+  Expected = last count − doses recorded as taken since + amount received. The first count sets the starting amount.
+  Counts can't be changed. If a count doesn't match, add a note and report it.</p>
+
+{% for c in meds %}{% set m = c.med %}
+<section class="card">
+  <div class="row space-between">
+    <h2>{{ m.name }} {{ m.strength }} · {{ m.resident }}</h2>
+    <span class="muted">{{ m.dose }} · {{ m.frequency }}</span>
+  </div>
+  <p>
+    {% if c.last %}Last count <strong>{{ c.last.counted|num }}</strong> on {{ c.last.counted_at|dt('hm') }}
+      by {{ c.last.by_name }}, witnessed by {{ c.last.witness }}.
+      {{ c.doses }} dose{{ '' if c.doses == 1 else 's' }} taken since{% if c.used is not none %} ({{ c.used|num }} used){% endif %}.
+      {% if c.expected is not none %}<strong>Expected now: {{ c.expected|num }}</strong>
+      {% else %}<span class="bad">Expected amount can't be worked out from the dose text. Check by hand.</span>{% endif %}
+    {% else %}<span class="tag pending">No count yet</span> This first count sets the starting amount.{% endif %}
+  </p>
+  <form method="post" action="{{ url_for('med_count_save', med_id=m.id) }}" class="row no-print" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Received since last count <input name="received" value="0" inputmode="decimal" size="6"></label>
+    <label>Counted now <input name="counted" required inputmode="decimal" size="6"></label>
+    <label>Counted by <input value="{{ me }}" disabled size="14"></label>
+    <label>Witness <input name="witness" required maxlength="120" placeholder="Second person's name"></label>
+    <label class="grow">Note <input name="note" maxlength="500" placeholder="Required if the count doesn't match"></label>
+    <button class="primary">Save count</button>
+  </form>
+</section>
+{% else %}
+<section class="card"><p class="muted">No controlled medications are held by staff. Mark a medication as a controlled
+  substance, held by staff, on the resident's medication list.</p></section>
+{% endfor %}
+
+<section class="card">
+  <h2>Count history</h2>
+  <table>
+    <tr><th>When</th><th>Resident</th><th>Medication</th><th>Received</th><th>Expected</th><th>Counted</th><th>By / witness</th><th>Note</th></tr>
+    {% for h in history %}
+    {% set off = h.expected is not none and (h.counted - h.expected)|abs > 0.000001 %}
+    <tr class="{{ 'overdue' if off }}">
+      <td>{{ h.counted_at|dt('hm') }}</td><td>{{ h.resident }}</td><td>{{ h.med_name }} {{ h.strength }}</td>
+      <td>{{ h.received|num }}</td>
+      <td>{{ (h.expected|num) if h.expected is not none else '—' }}</td>
+      <td><strong class="{{ 'bad' if off }}">{{ h.counted|num }}</strong>{% if off %} <span class="tag off">Discrepancy</span>{% endif %}</td>
+      <td>{{ h.by_name }} / {{ h.witness }}</td><td>{{ h.note }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="muted">No counts yet.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

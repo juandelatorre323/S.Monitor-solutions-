@@ -61,6 +61,8 @@ ACTIONS = {
     "med_added": "Medication added", "med_changed": "Medication changed",
     "med_discontinued": "Medication discontinued", "med_profile_changed": "Allergies / medication notes changed",
     "med_viewed": "Medication record viewed",
+    "mar_recorded": "Medication dose recorded", "mar_voided": "Medication dose voided",
+    "med_count_recorded": "Controlled substance count",
 }
 
 

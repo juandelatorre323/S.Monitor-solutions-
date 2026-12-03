@@ -4,7 +4,10 @@
 <p class="no-print"><a href="{{ url_for('medications') }}">← Medications</a></p>
 <div class="row space-between">
   <h1>{{ emp.name }} · Medications</h1>
-  <button type="button" class="no-print" onclick="window.print()">Print</button>
+  <div class="row no-print">
+    <a class="btn" href="{{ url_for('mar_resident', emp_id=emp.id) }}">Administration record</a>
+    <button type="button" onclick="window.print()">Print</button>
+  </div>
 </div>
 <p><span class="cat cat-{{ emp.category }}">{{ emp.category|category }}</span>
   {% if sites_list|length > 1 %}· {{ site_names[emp.location_id] }}{% endif %}

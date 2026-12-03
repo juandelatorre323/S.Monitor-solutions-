@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Medication log · {{ day }}{% endblock %}
+{% block content %}
+{% include "mar/_tabs.html" %}
+<div class="row space-between">
+  <h1>Medication administration log</h1>
+  <form method="get" class="row no-print">
+    <a class="btn" href="{{ url_for('mar', date=prev) }}">←</a>
+    <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()" aria-label="Date">
+    {% if next <= today %}<a class="btn" href="{{ url_for('mar', date=next) }}">→</a>{% endif %}
+    <button type="button" onclick="window.print()">Print</button>
+  </form>
+</div>
+<p class="muted">{{ day.strftime('%A %B %d, %Y') }}. Record every scheduled dose: Taken, Refused, Held or Not available.
+  A dose can be recorded from {{ window }} minutes before its time and is overdue {{ window }} minutes after. Entries can't
+  be edited: void a wrong entry with a reason and record it again.</p>
+
+<div class="stats">
+  <div class="stat"><span>{{ tally.recorded }}</span>recorded</div>
+  <div class="stat {{ 'alert' if tally.due }}"><span>{{ tally.due }}</span>due now</div>
+  <div class="stat {{ 'alert danger-stat' if tally.late }}"><span>{{ tally.late }}</span>{{ 'overdue' if day == today else 'not recorded' }}</div>
+  <div class="stat"><span>{{ tally.upcoming }}</span>upcoming</div>
+</div>
+
+{% for r in residents %}
+<section class="card">
+  <div class="row space-between">
+    <h2>{{ r.name }}{% if sites_list|length > 1 and not current_site %} <small class="muted">· {{ site_names[r.location_id] }}</small>{% endif %}</h2>
+    {% if r.allergies %}<span class="bad"><strong>Allergies:</strong> {{ r.allergies }}</span>{% endif %}
+  </div>
+  <table class="mar">
+    <tr><th>Medication</th><th>Doses</th><th></th></tr>
+    {% for item in r.meds %}{% set m = item.med %}
+    <tr class="{{ 'inactive' if m.status != 'ACTIVE' }}">
+      <td><strong>{{ m.name }}</strong> {{ m.strength }}{% if m.controlled %} <span class="tag pending">Controlled</span>{% endif %}
+        <br><small>{{ m.dose }} · {{ m.route }} · {{ m.frequency }}</small>
+        {% if m.instructions %}<br><small class="muted">{{ m.instructions }}</small>{% endif %}
+        {% if m.status != 'ACTIVE' %}<br><small class="bad">Discontinued {{ m.discontinued_at|dt('hm') }}</small>{% endif %}</td>
+      <td>
+        <div class="dose-slots">
+        {% for s in item.slots %}
+          {% if s.record %}
+          <span class="dose dose-{{ s.record.status|lower }}" title="{{ s.record.note }}">
+            <strong>{{ s.time }}</strong> {{ mar_statuses[s.record.status] }}
+            <small>{{ s.record.given_at[11:16] }} · {{ s.record.by_name }}</small></span>
+          {% elif s.status == 'untracked' %}
+          <span class="dose dose-untracked"><strong>{{ s.time }}</strong> <small>not tracked</small></span>
+          {% elif m.status == 'ACTIVE' %}
+          <a class="dose dose-{{ s.status }}" href="{{ url_for('mar_record', med_id=m.id, slot=s.key) }}">
+            <strong>{{ s.time }}</strong> {{ {'due': 'Due now', 'late': 'Overdue' if day == today else 'Not recorded', 'upcoming': 'Record'}[s.status] }}</a>
+          {% endif %}
+        {% else %}<span class="muted">No scheduled times</span>{% endfor %}
+        </div>
+      </td>
+      <td class="actions no-print">{% if m.status == 'ACTIVE' %}<a class="btn small" href="{{ url_for('mar_record', med_id=m.id) }}">{{ 'Record PRN dose' if item.prn else 'Unscheduled dose' }}</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% else %}
+<section class="card"><p class="muted">No residents with medications.</p></section>
+{% endfor %}
+
+<section class="card">
+  <h2>All entries for the day ({{ log|length }})</h2>
+  <table>
+    <tr><th>Time</th><th>Resident</th><th>Medication</th><th>Scheduled</th><th>Result</th><th>Dose</th><th>Note</th><th>By</th><th></th></tr>
+    {% for a in log %}
+    <tr class="{{ 'mar-voided' if a.voided_at }}">
+      <td>{{ a.given_at[11:16] }}</td><td>{{ a.resident }}</td><td>{{ a.med_name }} {{ a.strength }}</td>
+      <td>{{ a.scheduled_for[11:16] if a.scheduled_for else 'PRN / unscheduled' }}</td>
+      <td><span class="tag dose-tag-{{ a.status|lower }}">{{ mar_statuses[a.status] }}</span></td>
+      <td>{{ a.dose }}</td><td>{{ a.note }}</td>
+      <td>{{ a.by_name }}{% if (a.recorded_at|ts) - (a.given_at|ts) > 3600 %}<br><small class="muted">late entry {{ a.recorded_at|dt('hm') }}</small>{% endif %}</td>
+      <td class="no-print">
+        {% if a.voided_at %}<div class="void-note">VOID · {{ a.voided_by }}: {{ a.void_reason }}</div>
+        {% else %}
+        <details class="extend">
+          <summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('mar_void', rec_id=a.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="{{ request.full_path }}">
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Recorded for the wrong resident"></label>
+            <button class="danger small">Void entry</button>
+          </form>
+        </details>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">Nothing recorded.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

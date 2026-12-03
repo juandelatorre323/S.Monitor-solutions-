@@ -165,6 +165,7 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 |---|---|---|
 | `COUNT_TIMES` | `00:00,04:00,08:00,12:00,16:00,20:00` | Headcount times (24h) for sites that don't set their own |
 | `COUNT_WINDOW_MINUTES` | `30` | How long after a scheduled time a count can still be done before it's missed |
+| `MED_WINDOW_MINUTES` | `60` | Minutes before and after a scheduled medication time that the dose is due; after that it's overdue |
 | `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
 | `SESSION_MAX_HOURS` | `12` | Sign out this many hours after signing in, whatever the activity |
 | `LOCKOUT_ATTEMPTS` | `5` | Failed sign-ins in a row before the account is locked |
@@ -240,6 +241,23 @@ Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `stat
 - **Changes, views and exports are in the audit log.** Every change is recorded. So is each time someone opens a resident's medication record, because it is health information, and every CSV export. The audit log is hash-chained (see below).
 
 **Export.** **Export CSV** on the Medications page (editors only) lists every medication, current and discontinued, with allergies and its latest version.
+
+### Medication administration log
+
+**Med Log** in the top bar shows the day's doses for every resident with medications, with their allergies.
+
+- **Scheduled doses.** Each medication's times (e.g. `08:00, 20:00`) are its scheduled doses. A dose shows as **Due now** from `MED_WINDOW_MINUTES` (default 60) before its time. It becomes **Overdue** that many minutes after. Overdue doses from the last 24 hours show in the alert bar until they're recorded.
+- **Recording a dose.** Staff record each dose as **Taken**, **Refused**, **Held** or **Not available**, with the time given, the dose and a note. The note is required for anything but Taken. The recording screen shows the resident's allergies and the medication's instructions. Each dose can be recorded once.
+- **As-needed (PRN) and unscheduled doses** can be recorded at any time and need a reason.
+- **Corrections.** Entries can't be edited or deleted, which database triggers enforce. A wrong entry is voided with a reason. It stays in the log, struck through, and the dose can be recorded again. An entry recorded more than an hour after the dose is marked as a late entry.
+- **Resident administration record.** **Administration record** on a resident's medication page is a printable record for a date range. Per medication it shows scheduled doses, taken, refused, held, not available, not recorded and PRN doses, followed by every entry including voided ones.
+- **Controlled substance counts.** **Med Log → Controlled counts** lists each controlled medication held by staff. Staff count it with a witness, who must be a different person, for example at each shift change.
+  - The app works out the expected amount: the last count, plus any amount received, minus the doses recorded as Taken since. This uses the number at the start of the dose, so "2 films" counts as 2.
+  - A count that doesn't match needs a note and is flagged as a discrepancy.
+  - Counts are append-only.
+- **Audit log.** Every dose, void and count is recorded.
+
+All staff can record doses and counts and void entries. All of it goes in the audit log under their name.
 
 ## Security and audit
 

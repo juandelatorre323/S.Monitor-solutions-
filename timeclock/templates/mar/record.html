@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Record dose · {{ med.resident }}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('mar', date=v.date) }}">← Administration log</a></p>
+<h1>Record dose</h1>
+{% if med.allergies %}<div class="flash error"><strong>Allergies:</strong> {{ med.allergies }}</div>{% endif %}
+<section class="card report">
+  <dl>
+    <dt>Resident</dt><dd><strong>{{ med.resident }}</strong></dd>
+    <dt>Medication</dt><dd><strong>{{ med.name }} {{ med.strength }}</strong>{% if med.controlled %} <span class="tag pending">Controlled</span>{% endif %}</dd>
+    <dt>Dose</dt><dd>{{ med.dose }} · {{ med.route }} · {{ med.frequency }}</dd>
+    {% if med.instructions %}<dt>Instructions</dt><dd class="prose">{{ med.instructions }}</dd>{% endif %}
+    <dt>Scheduled</dt><dd>{% if slot %}<strong>{{ slot.slot.strftime('%a %b %d, %H:%M') }}</strong>{% else %}<span class="tag pending">{{ 'As needed (PRN)' if prn else 'Unscheduled' }}</span>{% endif %}</dd>
+  </dl>
+</section>
+
+<form method="post" class="card stack" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if slot %}<input type="hidden" name="slot" value="{{ slot.key }}">{% endif %}
+  <fieldset class="marks">
+    <legend>What happened</legend>
+    {% for key, label in mar_statuses.items() %}
+    <label class="tick mark-{{ 'present' if key == 'TAKEN' else 'unaccounted' }}"><input type="radio" name="status" value="{{ key }}" required
+           {% if v.status == key %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <div class="row">
+    <label>Date <input type="date" name="date" value="{{ v.date }}" required></label>
+    <label>Time given (24h) <input name="time" value="{{ v.time }}" required size="6" inputmode="numeric"
+           pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time"></label>
+    <label class="grow">Dose given <input name="dose" value="{{ v.dose }}" required maxlength="80"></label>
+  </div>
+  <label>Note {% if not slot %}(reason for the dose, required){% else %}(required unless Taken){% endif %}
+    <input name="note" value="{{ v.note }}" maxlength="500"
+           placeholder="{{ 'e.g. Headache, resident asked' if not slot else 'e.g. Resident refused, said it upsets their stomach' }}"></label>
+  <div><button class="primary">Record</button></div>
+</form>
+{% endblock %}

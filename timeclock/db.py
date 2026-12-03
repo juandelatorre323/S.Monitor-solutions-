@@ -360,6 +360,59 @@ CREATE TRIGGER IF NOT EXISTS medication_history_no_update BEFORE UPDATE ON medic
 CREATE TRIGGER IF NOT EXISTS medication_history_no_delete BEFORE DELETE ON medication_history
     BEGIN SELECT RAISE(ABORT, 'Medication history is append-only.'); END;
 
+-- Medication administration record (MAR): one row per dose given, refused, held or not
+-- available. Never edited or deleted: a wrong entry is voided with a reason (only the void
+-- columns can be set, once) and recorded again.
+CREATE TABLE IF NOT EXISTS med_admin (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    medication_id  INTEGER NOT NULL REFERENCES medications(id),
+    employee_id    INTEGER NOT NULL REFERENCES employees(id),
+    location_id    INTEGER REFERENCES locations(id),
+    scheduled_for  TEXT,                -- the scheduled dose time, NULL for an as-needed (PRN) dose
+    given_at       TEXT NOT NULL,       -- when it was given / refused
+    status         TEXT NOT NULL,       -- TAKEN / REFUSED / HELD / UNAVAILABLE
+    dose           TEXT NOT NULL,
+    note           TEXT NOT NULL DEFAULT '',
+    by_name        TEXT NOT NULL,
+    recorded_at    TEXT NOT NULL,
+    voided_at      TEXT,
+    voided_by      TEXT,
+    void_reason    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_med_admin_med ON med_admin(medication_id, given_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_med_admin_slot ON med_admin(medication_id, scheduled_for)
+    WHERE voided_at IS NULL AND scheduled_for IS NOT NULL;
+CREATE TRIGGER IF NOT EXISTS med_admin_no_delete BEFORE DELETE ON med_admin
+    BEGIN SELECT RAISE(ABORT, 'Administration records are voided, never deleted.'); END;
+CREATE TRIGGER IF NOT EXISTS med_admin_only_void BEFORE UPDATE ON med_admin
+    WHEN OLD.voided_at IS NOT NULL OR NEW.voided_at IS NULL
+      OR NEW.medication_id IS NOT OLD.medication_id OR NEW.employee_id IS NOT OLD.employee_id
+      OR NEW.location_id IS NOT OLD.location_id OR NEW.scheduled_for IS NOT OLD.scheduled_for
+      OR NEW.given_at IS NOT OLD.given_at OR NEW.status IS NOT OLD.status OR NEW.dose IS NOT OLD.dose
+      OR NEW.note IS NOT OLD.note OR NEW.by_name IS NOT OLD.by_name OR NEW.recorded_at IS NOT OLD.recorded_at
+    BEGIN SELECT RAISE(ABORT, 'Administration records can only be voided, once.'); END;
+
+-- Controlled substance counts: quantity on hand, counted by two people. Append-only.
+CREATE TABLE IF NOT EXISTS med_counts (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    medication_id  INTEGER NOT NULL REFERENCES medications(id),
+    employee_id    INTEGER NOT NULL REFERENCES employees(id),
+    location_id    INTEGER REFERENCES locations(id),
+    counted_at     TEXT NOT NULL,
+    received       REAL NOT NULL DEFAULT 0,   -- added since the last count (new fill)
+    expected       REAL,                      -- NULL when it can't be worked out
+    counted        REAL NOT NULL,
+    note           TEXT NOT NULL DEFAULT '',
+    by_name        TEXT NOT NULL,
+    witness        TEXT NOT NULL,
+    recorded_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_med_counts_med ON med_counts(medication_id, counted_at);
+CREATE TRIGGER IF NOT EXISTS med_counts_no_update BEFORE UPDATE ON med_counts
+    BEGIN SELECT RAISE(ABORT, 'Controlled substance counts are append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS med_counts_no_delete BEFORE DELETE ON med_counts
+    BEGIN SELECT RAISE(ABORT, 'Controlled substance counts are append-only.'); END;
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,

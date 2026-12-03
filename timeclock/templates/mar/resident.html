@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Administration record · {{ emp.name }}{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s medications</a></p>
+<div class="report-head">
+  <div>
+    <h1>Medication administration record</h1>
+    <p><strong>{{ emp.name }}</strong> · {{ emp.category|category }} · {{ site_names[emp.location_id] }}<br>
+      {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
+    {% if profile and profile.allergies %}<p class="bad"><strong>Allergies:</strong> {{ profile.allergies }}</p>{% endif %}
+  </div>
+  <form method="get" class="row no-print">
+    <label>From <input type="date" name="start" value="{{ start }}"></label>
+    <label>To <input type="date" name="end" value="{{ end }}"></label>
+    <button class="primary">Update</button>
+    <button type="button" onclick="window.print()">Print</button>
+  </form>
+</div>
+<p class="muted small-print">Generated {{ generated|dt }} by {{ by }}.</p>
+
+<section class="card">
+  <h2>Summary</h2>
+  <table>
+    <tr><th>Medication</th><th>Scheduled doses</th><th>Taken</th><th>Refused</th><th>Held</th><th>Not available</th>
+      <th>Not recorded</th><th>PRN / unscheduled</th></tr>
+    {% for s in summary %}
+    <tr>
+      <td><strong>{{ s.med.name }}</strong> {{ s.med.strength }}<br><small class="muted">{{ s.med.dose }} · {{ s.med.frequency }}{% if s.med.times %} · {{ s.med.times }}{% endif %}{% if s.med.status != 'ACTIVE' %} · discontinued{% endif %}</small></td>
+      <td>{{ s.scheduled }}</td><td>{{ s.TAKEN }}</td>
+      <td class="{{ 'bad' if s.REFUSED }}">{{ s.REFUSED }}</td><td>{{ s.HELD }}</td><td class="{{ 'bad' if s.UNAVAILABLE }}">{{ s.UNAVAILABLE }}</td>
+      <td class="{{ 'bad' if s.not_recorded }}"><strong>{{ s.not_recorded }}</strong></td><td>{{ s.prn }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="muted">No medications.</td></tr>{% endfor %}
+  </table>
+</section>
+
+<section class="card">
+  <h2>Every entry ({{ log|length }})</h2>
+  <table>
+    <tr><th>Given</th><th>Medication</th><th>Scheduled</th><th>Result</th><th>Dose</th><th>Note</th><th>By</th></tr>
+    {% for a in log %}
+    <tr class="{{ 'mar-voided' if a.voided_at }}">
+      <td>{{ a.given_at|dt('hm') }}</td><td>{{ a.med_name }} {{ a.strength }}</td>
+      <td>{{ a.scheduled_for[11:16] if a.scheduled_for else 'PRN' }}</td>
+      <td><span class="tag dose-tag-{{ a.status|lower }}">{{ mar_statuses[a.status] }}</span></td>
+      <td>{{ a.dose }}</td><td>{{ a.note }}{% if a.voided_at %}<div class="void-note">VOID {{ a.voided_at|dt('hm') }} · {{ a.voided_by }}: {{ a.void_reason }}</div>{% endif %}</td>
+      <td>{{ a.by_name }}</td>
+    </tr>
+    {% else %}<tr><td colspan="7" class="muted">Nothing recorded in this period.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

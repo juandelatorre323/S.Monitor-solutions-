@@ -345,3 +345,18 @@ details.version { border-bottom: 1px solid var(--line); padding: .5rem 0; }
 details.version summary { cursor: pointer; }
 table.snapshot th { text-align: left; width: 11rem; font-weight: 500; color: var(--muted); }
 .grid-fields label.check input { width: auto; }
+/* Medication administration log */
+.dose-slots { display: flex; flex-wrap: wrap; gap: .4rem; }
+.dose { display: inline-flex; flex-direction: column; min-width: 6.5rem; padding: .3rem .6rem; border-radius: 8px;
+  border: 1px solid var(--line); font-size: .85rem; text-decoration: none; color: var(--text); }
+.dose small { color: var(--muted); }
+.dose-taken { border-color: var(--in); background: var(--in-bg); color: var(--in); }
+.dose-refused, .dose-held, .dose-unavailable { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+.dose-due { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+.dose-late { border-color: var(--err); background: var(--err-bg); color: var(--err); font-weight: 600; }
+.dose-upcoming { color: var(--accent); }
+.dose-untracked { color: var(--muted); }
+.tag.dose-tag-taken { color: var(--in); background: var(--in-bg); }
+.tag.dose-tag-refused, .tag.dose-tag-held, .tag.dose-tag-unavailable { color: var(--warn); background: var(--warn-bg); }
+tr.mar-voided td { color: var(--muted); }
+tr.mar-voided td:not(:last-child) { text-decoration: line-through; }

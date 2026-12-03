@@ -1413,3 +1413,133 @@ def test_medications_are_versioned_and_audited(client, app):
     assert dee.get("/medications/resident/1").status_code == 404
     assert dee.get("/medications/1").status_code == 404
     assert "Ivy" not in dee.get("/medications").get_data(as_text=True)
+
+
+# ---------------------------------------------------------------- medication administration log
+
+def test_medication_administration_log(client, app):
+    from timeclock.db import fmt, now
+    token = _acct_setup(client, app, "")                                # Ivy=1, Rex=2, Sue=4 (monitor)
+    current = now()
+    hm = current.strftime("%H:%M")
+    early = (current - timedelta(hours=3)).replace(second=0)
+    client.post("/medications/resident/1", data={**med_form(times=f"{hm}, {early:%H:%M}"), "csrf": token})
+    client.post("/medications/resident/1", data={**med_form(name="Ibuprofen", times="", frequency="As needed (PRN)"),
+                                                 "csrf": token})
+    with app.app_context():                                              # the list was set up yesterday
+        get_db().execute("UPDATE medications SET created_at = ?", (fmt(current - timedelta(days=1)),))
+        get_db().commit()
+
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/mar")
+    html = sue.get("/mar").get_data(as_text=True)
+    assert "Medication doses overdue: 1" in html                        # the dose 3 hours ago
+    slot = f"{current:%Y-%m-%d}T{hm}:00"
+    assert f"slot={slot}" in html.replace("%3A", ":") and "Due now" in html
+
+    # record the due dose: validation, then taken
+    url = f"/mar/record/1?slot={slot}"
+    page = sue.get(url).get_data(as_text=True)
+    assert "Sertraline" in page and "Ivy" in page
+    html = sue.post(url, data={"status": "REFUSED", "date": current.strftime("%Y-%m-%d"), "time": hm,
+                               "dose": "1 tablet", "note": "", "csrf": st}).get_data(as_text=True)
+    assert "Add a note saying why" in html
+    r = sue.post(url, data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm, "dose": "1 tablet",
+                            "csrf": st})
+    assert r.status_code == 302
+    # can't record the same dose twice
+    assert "already been recorded" in sue.get(url, follow_redirects=True).get_data(as_text=True)
+    # the overdue dose: refused, with a reason; the alert clears
+    url2 = f"/mar/record/1?slot={early:%Y-%m-%dT%H:%M}:00"
+    sue.post(url2, data={"status": "REFUSED", "date": f"{early:%Y-%m-%d}", "time": f"{early:%H:%M}", "dose": "1 tablet",
+                         "note": "Said it upsets his stomach", "csrf": st})
+    assert "Medication doses overdue" not in sue.get("/mar").get_data(as_text=True)
+    # PRN needs a reason; future times are refused
+    assert "Add the reason" in sue.post("/mar/record/2", data={
+        "status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm, "dose": "1 tablet", "csrf": st},
+        follow_redirects=True).get_data(as_text=True)
+    later = current + timedelta(hours=2)
+    if later.date() == current.date():
+        assert "in the future" in sue.post("/mar/record/2", data={
+            "status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": later.strftime("%H:%M"),
+            "dose": "1 tablet", "note": "Headache", "csrf": st}).get_data(as_text=True)
+    sue.post("/mar/record/2", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm,
+                                    "dose": "2 tablets", "note": "Headache", "csrf": st})
+
+    # void with a reason; the slot opens again; records can't be edited or deleted
+    assert "Give the reason" in sue.post("/mar/1/void", data={"reason": "", "csrf": st},
+                                         follow_redirects=True).get_data(as_text=True)
+    sue.post("/mar/1/void", data={"reason": "Wrong resident", "csrf": st})
+    assert sue.get(url).status_code == 200
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT * FROM med_admin ORDER BY id").fetchall()
+        assert [(r["status"], bool(r["voided_at"])) for r in rows] == [("TAKEN", True), ("REFUSED", False),
+                                                                        ("TAKEN", False)]
+        assert rows[0]["by_name"] == "Sue" and rows[0]["void_reason"] == "Wrong resident"
+        assert rows[2]["scheduled_for"] is None
+        for sql in ("DELETE FROM med_admin", "UPDATE med_admin SET status = 'TAKEN' WHERE id = 2",
+                    "UPDATE med_admin SET void_reason = 'x' WHERE id = 1",
+                    "UPDATE med_admin SET voided_at = 'x', note = 'changed' WHERE id = 2"):
+            with pytest.raises(Exception):
+                db.execute(sql)
+        db.rollback()
+        actions = [r[0] for r in db.execute("SELECT action FROM audit_log")]
+        assert actions.count("mar_recorded") == 3 and "mar_voided" in actions
+
+    # resident record: summary and every entry, including the voided one
+    html = client.get("/mar/resident/1").get_data(as_text=True)
+    assert "Medication administration record" in html and "Wrong resident" in html
+    assert "Said it upsets his stomach" in html and "Headache" in html
+
+    # another site can't see or record
+    client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    client.post("/admin/employees", data={"name": "Dee", "tag_uid": "D1", "category": "security_monitor",
+                                          "location_id": 2, "csrf": token})
+    client.post("/admin/employees/6", data={"action": "set_login", "username": "dee", "password": STAFF_PW,
+                                           "csrf": token})
+    dee, _ = staff_login(app, "dee", STAFF_PW)
+    assert dee.get(url).status_code == 404 and dee.get("/mar/resident/1").status_code == 404
+    assert "Ivy" not in dee.get("/mar").get_data(as_text=True)
+
+
+def test_controlled_substance_counts(client, app):
+    token = _acct_setup(client, app, "")
+    client.post("/medications/resident/1", data={**med_form(name="Buprenorphine", dose="2 films", times="",
+                                                            frequency="As needed (PRN)", controlled="on"),
+                                                 "csrf": token})
+    client.post("/medications/resident/1", data={**med_form(name="Plain", times=""), "csrf": token})  # not controlled
+    html = client.get("/mar/counts").get_data(as_text=True)
+    assert "Buprenorphine" in html and "No count yet" in html and "Plain 50 mg" not in html
+    # a witness is required, and must be someone else
+    assert "must witness" in client.post("/mar/counts/1", data={"counted": "30", "witness": "", "csrf": token},
+                                         follow_redirects=True).get_data(as_text=True)
+    assert "someone other than you" in client.post("/mar/counts/1", data={
+        "counted": "30", "witness": "pat boss", "csrf": token}, follow_redirects=True).get_data(as_text=True)
+    from timeclock.db import fmt, now
+    current = now()
+    with app.app_context():                                             # starting count an hour ago
+        get_db().execute("""INSERT INTO med_counts (medication_id, employee_id, location_id, counted_at, counted,
+                            by_name, witness, recorded_at) VALUES (1, 1, 1, ?, 30, 'Cal', 'Sue', ?)""",
+                         (fmt(current - timedelta(hours=1)), fmt(current - timedelta(hours=1))))
+        get_db().commit()
+    client.post("/mar/record/1", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"),
+                                       "time": current.strftime("%H:%M"), "dose": "2 films", "note": "Cravings",
+                                       "csrf": token})
+    assert "Expected now: 28" in client.get("/mar/counts").get_data(as_text=True)
+    # a mismatch needs a note and is flagged
+    assert "doesn&#39;t match the expected 38" in client.post("/mar/counts/1", data={
+        "counted": "37", "received": "10", "witness": "Sue", "csrf": token}, follow_redirects=True).get_data(as_text=True)
+    client.post("/mar/counts/1", data={"counted": "37", "received": "10", "witness": "Sue",
+                                       "note": "One film missing, reported to director", "csrf": token})
+    html = client.get("/mar/counts").get_data(as_text=True)
+    assert "Discrepancy" in html and "One film missing" in html
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM med_counts ORDER BY id DESC").fetchone()
+        assert (c["expected"], c["counted"], c["witness"]) == (38, 37, "Sue")
+        for sql in ("DELETE FROM med_counts", "UPDATE med_counts SET counted = 38"):
+            with pytest.raises(Exception):
+                db.execute(sql)
+        db.rollback()
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'med_count_recorded'").fetchone()[0] == 1
