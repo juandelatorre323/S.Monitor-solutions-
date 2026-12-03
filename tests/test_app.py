@@ -360,3 +360,24 @@ def test_secondary_pat_down_and_bag_check(client, app):
     assert "Bag Check" in html and 'class="tests-cell positive"' in html
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
     assert "Pat Down,2026-12-01T18:20:00,Clear" in csv_text and "Bag Check,2026-12-01T18:20:00,Contraband found" in csv_text
+
+
+def test_staff_log_positive_filter(client, app):
+    token = login(client)
+    for name, uid in [("Ivy", "I1"), ("Hal", "H1"), ("Rex", "R1")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": "in_house_resident",
+                                              "csrf": token})
+        client.post("/api/scan", json={"uid": uid})                       # punches 1, 2, 3
+    client.post("/punches/1/tests", data={"ba": "POS", "ua": "NEG", "csrf": token})
+    client.post("/punches/2/tests", data={"ua": "POS", "csrf": token})
+    client.post("/punches/3/tests", data={"ba": "NEG", "ua": "NEG", "csrf": token})
+
+    def names(q):
+        html = client.get("/staff" + q).get_data(as_text=True)
+        return {n for n in ("Ivy", "Hal", "Rex") if f"<td>{n}</td>" in html}
+
+    assert names("") == {"Ivy", "Hal", "Rex"}
+    assert names("?results=positive") == {"Ivy", "Hal"}
+    assert names("?results=ba_positive") == {"Ivy"}
+    assert names("?results=ua_positive") == {"Hal"}
+    assert names("?results=bogus") == {"Ivy", "Hal", "Rex"}

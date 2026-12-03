@@ -20,6 +20,12 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
+  <label>Results
+    <select name="results">
+      <option value="">All scans</option>
+      {% for key, (label, _) in result_filters.items() %}<option value="{{ key }}" {% if f.results == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>
@@ -41,7 +47,7 @@
       {{ test_cells(p) }}
     </tr>
     {% else %}
-    <tr><td colspan="8" class="muted">No scans in this range.</td></tr>
+    <tr><td colspan="8" class="muted">{% if f.results %}No {{ result_filters[f.results][0]|lower }} results in this range.{% else %}No scans in this range.{% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>

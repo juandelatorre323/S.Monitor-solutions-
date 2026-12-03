@@ -78,8 +78,17 @@ def currently_in():
     ).fetchall()
 
 
-def query_punches(employee_id=None, start=None, end=None, limit=None, category=None):
-    """Punches filtered by employee, category and date range (start/end are 'YYYY-MM-DD', inclusive)."""
+# Staff Log "Results" filter: key -> (label, SQL condition on the punches row).
+RESULT_FILTERS = {
+    "positive": ("Any positive", "(p.ba_result = 'POS' OR p.ua_result = 'POS')"),
+    "ba_positive": ("BA positive", "p.ba_result = 'POS'"),
+    "ua_positive": ("UA positive", "p.ua_result = 'POS'"),
+}
+
+
+def query_punches(employee_id=None, start=None, end=None, limit=None, category=None, results=None):
+    """Punches filtered by employee, category, date range (start/end are 'YYYY-MM-DD', inclusive)
+    and optionally BA/UA results (a key of RESULT_FILTERS)."""
     sql = ["""SELECT p.*, e.name, e.tag_uid, e.category FROM punches p
               JOIN employees e ON e.id = p.employee_id WHERE 1=1"""]
     args = []
@@ -95,6 +104,8 @@ def query_punches(employee_id=None, start=None, end=None, limit=None, category=N
     if end:
         sql.append("AND p.ts <= ?")
         args.append(end + "T23:59:59")
+    if results in RESULT_FILTERS:
+        sql.append("AND " + RESULT_FILTERS[results][1])
     sql.append("ORDER BY p.ts DESC, p.id DESC")
     if limit:
         sql.append("LIMIT ?")

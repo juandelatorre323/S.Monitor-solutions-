@@ -148,12 +148,16 @@ def create_app(test_config=None):
         if not (emp_id or start or end or cat):
             end = now().strftime("%Y-%m-%d")
             start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        results = request.args.get("results")
+        results = results if results in clock.RESULT_FILTERS else ""
         return render_template(
             "staff/log.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat),
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results),
             employees=get_db().execute(
                 "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
-            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
+            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
+               "results": results},
+            result_filters=clock.RESULT_FILTERS,
         )
 
     @app.post("/punches/<int:punch_id>/tests")
