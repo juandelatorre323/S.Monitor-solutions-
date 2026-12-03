@@ -29,7 +29,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.
-  - Logs & Hours: filter by employee and date. Each employee in the range is listed with their category, and missing offsite scans are flagged as issues.
+  - Logs & Hours: filter by employee, category, date and BA/UA results (any positive, BA positive or UA positive). The results filter applies to the scans list and the scans CSV, not to hours. Each employee in the range is listed with their category, and missing offsite scans are flagged as issues.
   - Manual punches to fix a forgotten offsite scan, and deletion of bad punches.
   - CSV export of raw scans or of hours per shift, for payroll.
 - All data is kept in one SQLite file. No database server is needed.

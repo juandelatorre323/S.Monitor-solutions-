@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_tests.html" import test_cells with context %}
+{% from "_tests.html" import test_cells, results_select with context %}
 {% block title %}Staff Log{% endblock %}
 {% block content %}
 <h1>Staff Log</h1>
@@ -20,12 +20,7 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label>Results
-    <select name="results">
-      <option value="">All scans</option>
-      {% for key, (label, _) in result_filters.items() %}<option value="{{ key }}" {% if f.results == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </label>
+  {{ results_select(f, result_filters) }}
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>

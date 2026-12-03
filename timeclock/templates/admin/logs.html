@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_tests.html" import test_cells with context %}
+{% from "_tests.html" import test_cells, results_select with context %}
 {% block title %}Logs &amp; Hours{% endblock %}
 {% block content %}
 <h1>Logs &amp; Hours</h1>
@@ -17,6 +17,7 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
+  {{ results_select(f, result_filters) }}
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>
@@ -64,6 +65,7 @@
 
 <section class="card">
   <h2>Scans ({{ punches|length }})</h2>
+  {% if f.results %}<p class="muted">Showing <strong>{{ result_filters[f.results][0]|lower }}</strong> results only. The Hours table above isn't filtered by results.</p>{% endif %}
   <table>
     <tr><th>Time</th><th>Employee</th><th>Category</th><th>Tag</th><th>Status</th><th>Source</th>
         <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests recorded by</th><th></th></tr>
@@ -85,7 +87,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="10" class="muted">No scans in this range.</td></tr>
+    <tr><td colspan="10" class="muted">{% if f.results %}No {{ result_filters[f.results][0]|lower }} results in this range.{% else %}No scans in this range.{% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>

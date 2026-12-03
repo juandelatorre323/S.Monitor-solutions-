@@ -381,3 +381,31 @@ def test_staff_log_positive_filter(client, app):
     assert names("?results=ba_positive") == {"Ivy"}
     assert names("?results=ua_positive") == {"Hal"}
     assert names("?results=bogus") == {"Ivy", "Hal", "Rex"}
+
+
+def test_admin_logs_positive_filter(client, app):
+    token = login(client)
+    for name, uid in [("Ivy", "I1"), ("Hal", "H1"), ("Rex", "R1")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": "home_detention_resident",
+                                              "csrf": token})
+        client.post("/api/scan", json={"uid": uid})                       # punches 1, 2, 3
+    client.post("/punches/1/tests", data={"ba": "POS", "csrf": token})
+    client.post("/punches/2/tests", data={"ua": "POS", "ba": "NEG", "csrf": token})
+
+    def names(q):
+        html = client.get("/admin/logs" + q).get_data(as_text=True)
+        scans = html.split("<h2>Scans")[1]          # ignore the Hours table
+        return {n for n in ("Ivy", "Hal", "Rex") if f"<td>{n}</td>" in scans}
+
+    assert names("") == {"Ivy", "Hal", "Rex"}
+    assert names("?results=positive") == {"Ivy", "Hal"}
+    assert names("?results=ba_positive") == {"Ivy"}
+    assert names("?results=ua_positive") == {"Hal"}
+    assert "filtered by results" in client.get("/admin/logs?results=positive").get_data(as_text=True)
+
+    r = client.get("/admin/export.csv?kind=punches&results=ba_positive")
+    body = r.get_data(as_text=True)
+    assert "Ivy" in body and "Hal" not in body and "Rex" not in body
+    assert "ba-positive" in r.headers["Content-Disposition"]
+    # the hours export ignores the results filter
+    assert "Rex" in client.get("/admin/export.csv?kind=hours&results=ba_positive").get_data(as_text=True)

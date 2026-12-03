@@ -141,6 +141,11 @@ def create_app(test_config=None):
         session.pop("staff_id", None)
         return redirect(url_for("staff_login"))
 
+    def _results_filter():
+        """BA/UA "Results" filter key from the query string, or "" for all scans."""
+        results = request.args.get("results", "")
+        return results if results in clock.RESULT_FILTERS else ""
+
     @app.get("/staff")
     @staff_required
     def staff_log():
@@ -148,8 +153,7 @@ def create_app(test_config=None):
         if not (emp_id or start or end or cat):
             end = now().strftime("%Y-%m-%d")
             start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
-        results = request.args.get("results")
-        results = results if results in clock.RESULT_FILTERS else ""
+        results = _results_filter()
         return render_template(
             "staff/log.html",
             punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results),
@@ -429,15 +433,18 @@ def create_app(test_config=None):
     @admin_required
     def logs():
         emp_id, start, end, cat = _filters()
+        results = _results_filter()
         if not (emp_id or start or end or cat):
             start = end = now().strftime("%Y-%m-%d")
         return render_template(
             "admin/logs.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat),
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results),
             report=clock.hours_report(emp_id, start, end, category=cat),
             employees=get_db().execute(
                 "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
-            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or ""},
+            f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
+               "results": results},
+            result_filters=clock.RESULT_FILTERS,
             today=now().strftime("%Y-%m-%d"),
             now_hm=now().strftime("%H:%M"),
         )
@@ -490,12 +497,15 @@ def create_app(test_config=None):
         else:
             w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source",
                         "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at"])
-            for p in reversed(clock.query_punches(emp_id, start, end, category=cat)):
+            for p in reversed(clock.query_punches(emp_id, start, end, category=cat,
+                                                  results=_results_filter())):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
                             p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"],
                             TEST_RESULTS.get(p["ba_result"], ""), TEST_RESULTS.get(p["ua_result"], ""),
                             p["tests_by"] or "", p["tests_at"] or ""])
-        name = f"timeclock-{kind}-{cat + '-' if cat else ''}{start or 'all'}-to-{end or 'all'}.csv"
+        res = _results_filter() if kind != "hours" else ""
+        name = (f"timeclock-{kind}-{cat + '-' if cat else ''}{res.replace('_', '-') + '-' if res else ''}"
+                f"{start or 'all'}-to-{end or 'all'}.csv")
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
