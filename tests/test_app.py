@@ -409,3 +409,76 @@ def test_admin_logs_positive_filter(client, app):
     assert "ba-positive" in r.headers["Content-Disposition"]
     # the hours export ignores the results filter
     assert "Rex" in client.get("/admin/export.csv?kind=hours&results=ba_positive").get_data(as_text=True)
+
+
+def plan_form(**kw):
+    data = {"employee_id": 1, "plan_date": "2026-12-10", "depart_time": "07:30", "return_time": "16:00",
+            "destination": "ABC Warehouse", "address": "1 Main St", "purpose": "Employment",
+            "transport": "Bus", "contact_phone": "555-0100", "notes": "", "status": "APPROVED"}
+    data.update(kw)
+    return data
+
+
+def test_movement_plans(client, app):
+    token = login(client)
+    people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+              ("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(3, "cal"), (4, "sue")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+    cm, _ = staff_login(app, "cal", "longpass1")
+    sm, _ = staff_login(app, "sue", "longpass1")
+    ct, stok = csrf_from(cm, "/movement"), csrf_from(sm, "/movement")
+
+    # every resident is listed with an "Add plan" link for the case manager
+    html = cm.get("/movement").get_data(as_text=True)
+    assert "<td>Ivy</td>" in html and "<td>Hal</td>" in html and "<td>Cal</td>" not in html
+    assert "/movement/new?resident=1" in html and "/movement/new?resident=2" in html
+
+    # case manager adds plans for both residents
+    assert cm.post("/movement/new", data=plan_form(csrf=ct)).status_code == 302
+    cm.post("/movement/new", data=plan_form(employee_id=2, purpose="Court / legal", destination="Courthouse",
+                                            status="PENDING", csrf=ct))
+    with app.app_context():
+        rows = [dict(r) for r in get_db().execute("SELECT * FROM movement_plans ORDER BY id")]
+    assert len(rows) == 2 and rows[0]["created_by"] == "Cal" and rows[1]["status"] == "PENDING"
+
+    # validation: staff member as subject, bad time, return before leave, missing destination
+    for bad in [dict(employee_id=3), dict(depart_time="7am"), dict(return_time="06:00"), dict(destination="")]:
+        cm.post("/movement/new", data=plan_form(csrf=ct, **bad))
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM movement_plans").fetchone()[0] == 2
+
+    # case manager edits; the change is attributed
+    cm.post("/movement/2", data=plan_form(employee_id=2, purpose="Court / legal", destination="Courthouse",
+                                          return_time="13:00", status="APPROVED", csrf=ct))
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM movement_plans WHERE id=2").fetchone()
+    assert r["status"] == "APPROVED" and r["return_time"] == "13:00" and r["updated_by"] == "Cal"
+
+    # copy pre-fills a new form (status back to Pending)
+    html = cm.get("/movement/new?copy=1").get_data(as_text=True)
+    assert 'value="ABC Warehouse"' in html and "Copy of Ivy" in html
+
+    # security monitor can view but not add, edit or delete
+    assert sm.get("/movement").status_code == 200
+    assert "Courthouse" in sm.get("/movement/2").get_data(as_text=True)
+    assert "<fieldset disabled>" in sm.get("/movement/2").get_data(as_text=True)
+    assert sm.get("/movement/new").status_code == 403
+    assert sm.post("/movement/new", data=plan_form(csrf=stok)).status_code == 403
+    assert sm.post("/movement/2", data=plan_form(destination="X", csrf=stok)).status_code == 403
+    assert cm.post("/movement/2/delete", data={"csrf": ct}).status_code == 403
+    assert app.test_client().get("/movement").status_code == 302
+
+    # filters
+    html = cm.get("/movement?employee=2&start=2026-12-01&end=2026-12-31").get_data(as_text=True)
+    assert "Courthouse" in html and "ABC Warehouse" not in html
+    html = cm.get("/movement?status=PENDING&start=2026-12-01").get_data(as_text=True)
+    assert "No movement plans in this range." in html
+
+    # admin can delete
+    client.post("/movement/1/delete", data={"csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM movement_plans").fetchone()[0] == 1

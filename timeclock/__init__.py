@@ -12,7 +12,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_t
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import clock
+from . import clock, movement
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
@@ -42,6 +42,8 @@ def create_app(test_config=None):
         d = parse(ts)
         if style == "time":
             return d.strftime("%H:%M:%S")
+        if style == "date":
+            return d.strftime("%a %b %d, %Y")
         return d.strftime("%a %b %d, %Y  %H:%M")
 
     app.jinja_env.filters["duration"] = clock.format_duration
@@ -508,6 +510,8 @@ def create_app(test_config=None):
                 f"{start or 'all'}-to-{end or 'all'}.csv")
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
+
+    movement.register(app, staff_required, _current_staff)
 
     return app
 

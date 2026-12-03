@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Movement Plans{% endblock %}
+{% block content %}
+<div class="row space-between">
+  <h1>Movement Plans</h1>
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('movement_new') }}">+ New movement plan</a>{% endif %}
+</div>
+<p class="muted">Where each In House or Home Detention Resident may go, when they leave and when they're due back.
+  {% if editable %}You can add, edit and copy plans.{% else %}Only Case Managers and the admin can add or edit plans.{% endif %}</p>
+
+<section class="card">
+  <h2>Residents</h2>
+  {% if overview %}
+  <table>
+    <tr><th>Resident</th><th>Category</th><th>Upcoming approved</th><th>Pending</th><th>Next time out</th><th></th></tr>
+    {% for r in overview %}
+    <tr>
+      <td>{{ r.name }}</td>
+      <td><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      <td>{{ r.approved or 0 }}</td>
+      <td>{% if r.pending %}<span class="tag pending">{{ r.pending }}</span>{% else %}0{% endif %}</td>
+      <td>{% if r.next_out %}{{ (r.next_out[:10] ~ 'T' ~ r.next_out[11:] ~ ':00')|dt }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="actions">
+        <a class="btn small" href="{{ url_for('movement_list', employee=r.id, start=today) }}">Plans</a>
+        {% if editable %}<a class="btn small" href="{{ url_for('movement_new', resident=r.id) }}">Add plan</a>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">There are no active In House or Home Detention Residents yet.</p>{% endif %}
+</section>
+
+<form method="get" class="card row filters">
+  <label>Resident
+    <select name="employee">
+      <option value="">All residents</option>
+      {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="">Any status</option>
+      {% for key, label in statuses.items() %}<option value="{{ key }}" {% if f.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('movement_list') }}">Reset</a>
+</form>
+
+<section class="card">
+  <h2>Plans ({{ plans|length }})</h2>
+  <table>
+    <tr><th>Date</th><th>Leave</th><th>Return</th><th>Resident</th><th>Destination</th><th>Purpose</th><th>Status</th><th>Last change</th><th></th></tr>
+    {% for p in plans %}
+    <tr class="{{ 'inactive' if p.status in ('DENIED', 'CANCELLED') }}">
+      <td>{{ (p.plan_date ~ 'T00:00:00')|dt('date') }}</td>
+      <td><strong>{{ p.depart_time }}</strong></td>
+      <td><strong>{{ p.return_time }}</strong></td>
+      <td>{{ p.name }}<br><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
+      <td>{{ p.destination }}{% if p.address %}<br><small class="muted">{{ p.address }}</small>{% endif %}</td>
+      <td>{{ p.purpose }}</td>
+      <td><span class="tag status-{{ p.status|lower }}">{{ statuses[p.status] }}</span></td>
+      <td class="tests-meta">{{ p.updated_by or p.created_by }}<br><small class="muted">{{ (p.updated_at or p.created_at)|dt }}</small></td>
+      <td class="actions">
+        <a class="btn small" href="{{ url_for('movement_edit', plan_id=p.id) }}">{{ 'Edit' if editable else 'View' }}</a>
+        {% if editable %}<a class="btn small" href="{{ url_for('movement_new', copy=p.id) }}">Copy</a>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">No movement plans in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

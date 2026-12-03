@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Movement plan' if plan else 'New movement plan' }}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('movement_list') }}">← All movement plans</a></p>
+<h1>{% if plan %}Movement plan · {{ plan.name }}{% elif copy_of %}Copy of {{ copy_of.name }}'s plan{% else %}New movement plan{% endif %}</h1>
+{% if copy_of %}<p class="muted">Copied from the plan for {{ (copy_of.plan_date ~ 'T00:00:00')|dt('date') }}. Change the date and anything else, then save it as a new plan.</p>{% endif %}
+{% if not editable %}<p class="muted">View only. Only Case Managers and the admin can change movement plans.</p>{% endif %}
+
+<form method="post" action="{{ url_for('movement_edit', plan_id=plan.id) if plan else url_for('movement_new') }}"
+      class="card form-grid" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <fieldset {% if not editable %}disabled{% endif %}>
+    <div class="grid-fields">
+      <label class="span2">Resident
+        <select name="employee_id" required>
+          <option value="">Choose a resident…</option>
+          {% for r in residents %}<option value="{{ r.id }}" {% if v.employee_id == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+        </select>
+      </label>
+      <label>Date <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required></label>
+      <label>Status
+        <select name="status" required>
+          {% for key, label in statuses.items() %}<option value="{{ key }}" {% if v.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Leave (24h)
+        <input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
+               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30">
+      </label>
+      <label>Return by (24h)
+        <input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
+               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 17:45">
+      </label>
+      <label class="span2">Destination <input name="destination" value="{{ v.destination or '' }}" required maxlength="200"
+             placeholder="e.g. ABC Warehouse, County Courthouse"></label>
+      <label class="span2">Address <input name="address" value="{{ v.address or '' }}" maxlength="300"></label>
+      <label>Purpose
+        <select name="purpose" required>
+          <option value="">Choose…</option>
+          {% for p in purposes %}<option {% if v.purpose == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Transportation <input name="transport" value="{{ v.transport or '' }}" maxlength="100"
+             placeholder="e.g. Bus, own vehicle, ride from employer"></label>
+      <label class="span2">Contact phone at destination <input name="contact_phone" value="{{ v.contact_phone or '' }}" maxlength="40" inputmode="tel"></label>
+      <label class="span2">Notes / conditions <textarea name="notes" rows="4" maxlength="2000">{{ v.notes or '' }}</textarea></label>
+    </div>
+  </fieldset>
+  {% if editable %}
+  <div class="row">
+    <button class="primary">{{ 'Save changes' if plan else 'Add movement plan' }}</button>
+    {% if plan %}<a class="btn" href="{{ url_for('movement_new', copy=plan.id) }}">Copy to a new plan</a>{% endif %}
+    <a class="btn" href="{{ url_for('movement_list') }}">Cancel</a>
+  </div>
+  {% endif %}
+  {% if plan %}
+  <p class="muted small-print">Created by {{ plan.created_by }} on {{ plan.created_at|dt }}{% if plan.updated_by %} ·
+    Last edited by {{ plan.updated_by }} on {{ plan.updated_at|dt }}{% endif %}</p>
+  {% endif %}
+</form>
+
+{% if plan and is_admin %}
+<form method="post" action="{{ url_for('movement_delete', plan_id=plan.id) }}" class="card danger"
+      onsubmit="return confirm('Delete this movement plan? This cannot be undone.');">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Delete plan</h2>
+  <p class="muted">To keep a record, set the status to Cancelled instead.</p>
+  <button class="danger">Delete permanently</button>
+</form>
+{% endif %}
+{% endblock %}

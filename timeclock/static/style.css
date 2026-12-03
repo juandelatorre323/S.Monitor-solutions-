@@ -148,3 +148,22 @@ body.kiosk { min-height: 100vh; }
 .result-opts[hidden] { display: none; }
 .result-opts .tick + .tick { margin-top: 0; }
 label.grow { flex: 1 1 220px; }
+
+/* Movement plans */
+.page.medium { max-width: 760px; }
+.space-between { justify-content: space-between; align-items: center; }
+.space-between h1 { margin: 0; }
+a.primary-btn { background: var(--accent); border-color: var(--accent); color: #fff; }
+.form-grid fieldset { border: none; padding: 0; margin: 0 0 1rem; }
+.grid-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem 1rem; }
+.grid-fields .span2 { grid-column: 1 / -1; }
+.grid-fields input, .grid-fields select, .grid-fields textarea { width: 100%; }
+textarea { font: inherit; padding: .5rem .7rem; border-radius: 7px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); resize: vertical; }
+fieldset:disabled input, fieldset:disabled select, fieldset:disabled textarea { opacity: .8; cursor: default; }
+.small-print { font-size: .85rem; margin: 1rem 0 0; }
+.tag.pending, .tag.status-pending { color: var(--warn); background: var(--warn-bg); }
+.tag.status-approved { color: var(--in); background: var(--in-bg); }
+.tag.status-denied { color: var(--err); background: var(--err-bg); }
+.tag.status-cancelled { color: var(--muted); background: var(--line); }
+@media (max-width: 560px) { .grid-fields { grid-template-columns: 1fr; } }

@@ -26,6 +26,14 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Audit trail:** the log shows who logged each entry and who last set its result, each with a time stamp.
   - **Who can use it:** the admin and all staff can add entries and set results. Only the admin can delete entries or export the log to CSV.
   - **Customising:** to change the types or their result labels, edit `SECONDARY_TYPES` in `timeclock/db.py`.
+- **Movement Plans** (`/movement`): a form for each In House or Home Detention Resident that says where they may go, when they leave and when they must be back.
+  - **What's on the form:** date, 24-hour leave and return-by times, destination, address, purpose, transportation, contact phone, notes or conditions, and status (Pending, Approved, Denied or Cancelled).
+  - **Residents overview:** lists every resident with their upcoming approved and pending plans, their next time out, and buttons to view or add plans.
+  - **Who can change plans:** **Case Managers** and the admin can add, edit and copy plans for any resident. *Copy* pre-fills a new form for the next day, which is handy for repeating schedules such as work shifts.
+  - **Who can only view:** Administrative staff and Security Monitors see the same pages read-only.
+  - **Deleting:** only the admin can delete a plan. Everyone else sets the status to Cancelled.
+  - **Audit trail:** each plan records who created it and who last edited it, with time stamps.
+  - **Customising:** to change the purpose choices, edit `PURPOSES` in `timeclock/movement.py`.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.

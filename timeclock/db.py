@@ -73,6 +73,26 @@ CREATE TABLE IF NOT EXISTS secondary_log (
 );
 CREATE INDEX IF NOT EXISTS idx_secondary_ts ON secondary_log(ts);
 
+CREATE TABLE IF NOT EXISTS movement_plans (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id   INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    plan_date     TEXT NOT NULL,             -- YYYY-MM-DD
+    depart_time   TEXT NOT NULL,             -- HH:MM, 24-hour
+    return_time   TEXT NOT NULL,             -- HH:MM, 24-hour
+    destination   TEXT NOT NULL,
+    address       TEXT NOT NULL DEFAULT '',
+    purpose       TEXT NOT NULL,
+    transport     TEXT NOT NULL DEFAULT '',
+    contact_phone TEXT NOT NULL DEFAULT '',
+    notes         TEXT NOT NULL DEFAULT '',
+    status        TEXT NOT NULL DEFAULT 'PENDING',
+    created_by    TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    updated_by    TEXT,
+    updated_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_movement_date ON movement_plans(plan_date, depart_time);
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,
