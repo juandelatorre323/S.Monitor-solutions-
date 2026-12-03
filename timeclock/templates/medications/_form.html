@@ -1,0 +1,30 @@
+<div class="grid-fields">
+  <label>Medication <input name="name" value="{{ v.name or '' }}" required maxlength="120" placeholder="e.g. Sertraline"></label>
+  <label>Strength <input name="strength" value="{{ v.strength or '' }}" maxlength="60" placeholder="e.g. 50 mg"></label>
+  <label>Dose <input name="dose" value="{{ v.dose or '' }}" required maxlength="80" placeholder="e.g. 1 tablet"></label>
+  <label>Route
+    <select name="route" required>
+      <option value="">Choose…</option>
+      {% for r in routes %}<option {% if v.route == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>How often <input name="frequency" value="{{ v.frequency or '' }}" required maxlength="80" list="med-frequencies"></label>
+  <datalist id="med-frequencies">{% for f in frequencies %}<option value="{{ f }}">{% endfor %}</datalist>
+  <label>Times (24h) <input name="times" value="{{ v.times or '' }}" maxlength="100" placeholder="e.g. 08:00, 20:00"></label>
+  <label>Reason / condition <input name="reason" value="{{ v.reason or '' }}" maxlength="200"></label>
+  <label>Prescriber <input name="prescriber" value="{{ v.prescriber or '' }}" maxlength="120"></label>
+  <label>Pharmacy <input name="pharmacy" value="{{ v.pharmacy or '' }}" maxlength="120"></label>
+  <label>Rx number <input name="rx_number" value="{{ v.rx_number or '' }}" maxlength="60"></label>
+  <label>Start date <input type="date" name="start_date" value="{{ v.start_date or '' }}" required></label>
+  <label>End date <input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+  <label>Storage
+    <select name="storage" required>
+      {% for key, label in storage.items() %}<option value="{{ key }}" {% if v.storage == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" name="controlled" {% if v.controlled %}checked{% endif %}> Controlled substance</label>
+  <label class="span2">Instructions <textarea name="instructions" rows="2" maxlength="1000"
+         placeholder="e.g. Take with food. Staff observe the dose.">{{ v.instructions or '' }}</textarea></label>
+  <label class="span2">Reason for this {{ change_word }} (required, kept in the history)
+    <input name="change_reason" value="{{ change_reason or '' }}" required maxlength="300" placeholder="{{ change_hint }}"></label>
+</div>

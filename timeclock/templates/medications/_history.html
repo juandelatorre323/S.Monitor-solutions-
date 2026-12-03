@@ -1,0 +1,22 @@
+{# history: list of (row, changes) #}
+<table>
+  <tr><th>When</th><th>Change</th><th>Details</th><th>Reason</th><th>By</th></tr>
+  {% for h, changes in history %}
+  <tr>
+    <td>{{ h.at|dt('hm') }}</td>
+    <td>{% if h.action == 'profile' %}Allergies / notes{% else %}<strong>{{ h.med_name if h.med_name is defined and h.med_name else '' }}</strong>
+      {{ h.action }}{% endif %} <small class="muted">v{{ h.version }}</small></td>
+    <td class="changes">
+      {% for field, pair in changes %}
+      <div><span class="muted">{{ labels.get(field, field) }}:</span>
+        {% if h.action in ('added',) %}{{ shown(field, pair[1]) }}
+        {% else %}<del>{{ shown(field, pair[0]) }}</del> → <strong>{{ shown(field, pair[1]) }}</strong>{% endif %}</div>
+      {% endfor %}
+    </td>
+    <td class="prose">{{ h.reason }}</td>
+    <td>{{ h.by_name }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="5" class="muted">No changes yet.</td></tr>
+  {% endfor %}
+</table>

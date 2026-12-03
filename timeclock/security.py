@@ -58,6 +58,9 @@ ACTIONS = {
     "count_completed": "Headcount completed", "case_opened": "Unaccounted case opened",
     "case_step": "Unaccounted case step recorded", "case_escape": "Escape reported",
     "case_closed": "Unaccounted case closed", "report_viewed": "Report viewed",
+    "med_added": "Medication added", "med_changed": "Medication changed",
+    "med_discontinued": "Medication discontinued", "med_profile_changed": "Allergies / medication notes changed",
+    "med_viewed": "Medication record viewed",
 }
 
 

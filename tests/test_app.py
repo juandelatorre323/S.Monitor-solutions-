@@ -1322,3 +1322,94 @@ def test_reports(client, app):
     with app.app_context():
         actions = [r[0] for r in get_db().execute("SELECT action FROM audit_log")]
         assert "report_viewed" in actions and "export" in actions
+
+
+# ---------------------------------------------------------------- medications
+
+def med_form(**kw):
+    data = {"name": "Sertraline", "strength": "50 mg", "dose": "1 tablet", "route": "Oral",
+            "frequency": "Once daily", "times": "08:00", "start_date": "2026-12-01", "storage": "staff",
+            "prescriber": "Dr. Lee", "change_reason": "Prescription from Dr. Lee"}
+    data.update(kw)
+    return data
+
+
+def test_medications_are_versioned_and_audited(client, app):
+    import json
+    token = _acct_setup(client, app, "")                                # Ivy=1, Rex=2, Hal=3, Sue=4 (monitor), Cal=5 (CM)
+    # add: validation, then a good entry
+    html = client.post("/medications/resident/1", data={**med_form(name="", times="8am", change_reason=""),
+                                                        "csrf": token}).get_data(as_text=True)
+    assert "Enter the medication name" in html and "Times must be 24-hour" in html and "Give the source" in html
+    r = client.post("/medications/resident/1", data={**med_form(controlled="on"), "csrf": token})
+    assert r.status_code == 302
+    assert client.post("/medications/resident/4", data={**med_form(), "csrf": token}).status_code == 404  # staff
+
+    # change: needs a reason, bumps the version, keeps before/after
+    assert "Give a reason" in client.post("/medications/1", data={**med_form(dose="2 tablets", change_reason=""),
+                                                                  "csrf": token}).get_data(as_text=True)
+    client.post("/medications/1", data={**med_form(dose="2 tablets", controlled="on",
+                                                   change_reason="Dose increased per Dr. Lee"), "csrf": token})
+    client.post("/medications/1/discontinue", data={"reason": "Stopped by Dr. Lee", "csrf": token})
+    # a discontinued medication can't be changed
+    client.post("/medications/1", data={**med_form(dose="3 tablets"), "csrf": token})
+    client.post("/medications/resident/1/profile", data={"allergies": "Penicillin (rash)", "notes": "",
+                                                         "change_reason": "Reported at intake", "csrf": token})
+    with app.app_context():
+        db = get_db()
+        med = db.execute("SELECT * FROM medications WHERE id = 1").fetchone()
+        assert (med["status"], med["version"], med["dose"]) == ("DISCONTINUED", 3, "2 tablets")
+        hist = db.execute("SELECT * FROM medication_history WHERE medication_id = 1 ORDER BY version").fetchall()
+        assert [h["action"] for h in hist] == ["added", "changed", "discontinued"]
+        assert json.loads(hist[1]["changes"]) == {"dose": ["1 tablet", "2 tablets"]}
+        assert json.loads(hist[0]["snapshot"])["dose"] == "1 tablet"         # earlier version kept exactly
+        assert hist[1]["reason"] == "Dose increased per Dr. Lee" and hist[1]["by_name"] == "Pat Boss"
+        # nothing can be deleted, and the history can't be rewritten
+        for sql in ("DELETE FROM medications WHERE id = 1", "DELETE FROM medication_history",
+                    "UPDATE medication_history SET reason = 'x'", "DELETE FROM medication_profiles"):
+            with pytest.raises(Exception):
+                db.execute(sql)
+        db.rollback()
+        actions = [r[0] for r in db.execute("SELECT action FROM audit_log")]
+        assert {"med_added", "med_changed", "med_discontinued", "med_profile_changed"} <= set(actions)
+
+    html = client.get("/medications/resident/1").get_data(as_text=True)
+    assert "Penicillin (rash)" in html and "Discontinued (1)" in html and "Stopped by Dr. Lee" in html
+    assert "<del>1 tablet</del>" in html
+    html = client.get("/medications/1").get_data(as_text=True)
+    assert "Version 3" in html and "Version 1" in html
+    assert "Penicillin" in client.get("/medications").get_data(as_text=True)
+    csv_text = client.get("/medications.csv").get_data(as_text=True)
+    assert "Sertraline" in csv_text and "Penicillin (rash)" in csv_text and "Stopped by Dr. Lee" in csv_text
+
+    # viewing is logged
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'med_viewed'").fetchone()[0] >= 2
+
+    # Security Monitors can view but not change; Case Managers can change
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/medications")
+    assert "Penicillin" in sue.get("/medications/resident/1").get_data(as_text=True)
+    assert "Add medication" not in sue.get("/medications/resident/1").get_data(as_text=True)
+    assert sue.post("/medications/resident/1", data={**med_form(), "csrf": st}).status_code == 403
+    assert sue.get("/medications.csv").status_code == 403
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    sc = csrf_from(cal, "/medications")
+    assert cal.post("/medications/resident/2", data={**med_form(name="Metformin"), "csrf": sc}).status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT created_by FROM medications WHERE id = 2").fetchone()[0] == "Cal"
+    # a resident with medication records can't be deleted
+    client.post("/admin/employees/2", data={"action": "delete", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM employees WHERE id = 2").fetchone()[0] == 1
+
+    # other sites can't see them
+    client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    client.post("/admin/employees", data={"name": "Dee", "tag_uid": "D1", "category": "security_monitor",
+                                          "location_id": 2, "csrf": token})
+    client.post("/admin/employees/6", data={"action": "set_login", "username": "dee", "password": STAFF_PW,
+                                           "csrf": token})
+    dee, _ = staff_login(app, "dee", STAFF_PW)
+    assert dee.get("/medications/resident/1").status_code == 404
+    assert dee.get("/medications/1").status_code == 404
+    assert "Ivy" not in dee.get("/medications").get_data(as_text=True)

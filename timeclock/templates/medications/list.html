@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Medications{% endblock %}
+{% block content %}
+<div class="row space-between">
+  <h1>Medications</h1>
+  {% if editable %}<a class="btn" href="{{ url_for('medications_csv') }}">Export CSV</a>{% endif %}
+</div>
+<p class="muted">Each resident's current medications and allergies. Medications are never deleted: a medication that
+  stops is discontinued with a reason. Every change keeps the earlier version, and every view and change is recorded
+  in the audit log.{% if not editable %} Only Administrative staff, Case Managers and the admin can make changes.{% endif %}</p>
+
+<form method="get" class="card row">
+  <label class="grow">Search resident or medication <input name="q" value="{{ q }}" placeholder="e.g. Ortiz or sertraline"></label>
+  <button class="primary">Search</button>
+  {% if q %}<a class="btn" href="{{ url_for('medications') }}">Clear</a>{% endif %}
+</form>
+
+<section class="card">
+  <table>
+    <tr><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}<th>Active medications</th>
+      <th>Controlled</th><th>Allergies</th><th>Last change</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('resident_meds', emp_id=r.id) }}"><strong>{{ r.name }}</strong></a>
+        <br><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ r.active_meds }}</td>
+      <td>{% if r.controlled %}<span class="tag pending">{{ r.controlled }}</span>{% else %}0{% endif %}</td>
+      <td>{% if r.allergies %}<strong class="bad">{{ r.allergies }}</strong>{% else %}<span class="muted">None recorded</span>{% endif %}</td>
+      <td>{{ r.last_change|dt('hm') if r.last_change else '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">No residents{% if q %} match “{{ q }}”{% endif %}.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

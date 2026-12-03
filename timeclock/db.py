@@ -296,6 +296,70 @@ CREATE TABLE IF NOT EXISTS unaccounted_steps (
     at          TEXT NOT NULL
 );
 
+-- Resident medication list. Rows are never deleted (a medication is discontinued with a
+-- reason); every add, change and discontinue writes a full snapshot to medication_history,
+-- which is append-only.
+CREATE TABLE IF NOT EXISTS medications (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id        INTEGER NOT NULL REFERENCES employees(id),
+    name               TEXT NOT NULL,
+    strength           TEXT NOT NULL DEFAULT '',
+    dose               TEXT NOT NULL,
+    route              TEXT NOT NULL,
+    frequency          TEXT NOT NULL,
+    times              TEXT NOT NULL DEFAULT '',      -- e.g. "08:00, 20:00"
+    reason             TEXT NOT NULL DEFAULT '',      -- what it's for
+    prescriber         TEXT NOT NULL DEFAULT '',
+    pharmacy           TEXT NOT NULL DEFAULT '',
+    rx_number          TEXT NOT NULL DEFAULT '',
+    start_date         TEXT NOT NULL,
+    end_date           TEXT NOT NULL DEFAULT '',
+    controlled         INTEGER NOT NULL DEFAULT 0,
+    storage            TEXT NOT NULL DEFAULT 'staff', -- 'staff' (held by staff) or 'self' (resident keeps it)
+    instructions       TEXT NOT NULL DEFAULT '',
+    status             TEXT NOT NULL DEFAULT 'ACTIVE', -- ACTIVE / DISCONTINUED
+    discontinued_at    TEXT,
+    discontinued_by    TEXT,
+    discontinue_reason TEXT NOT NULL DEFAULT '',
+    version            INTEGER NOT NULL DEFAULT 1,
+    created_by         TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    updated_by         TEXT,
+    updated_at         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_medications_emp ON medications(employee_id, status);
+CREATE TRIGGER IF NOT EXISTS medications_no_delete BEFORE DELETE ON medications
+    BEGIN SELECT RAISE(ABORT, 'Medications are discontinued, never deleted.'); END;
+
+-- Allergies and medication notes per resident (also versioned in medication_history).
+CREATE TABLE IF NOT EXISTS medication_profiles (
+    employee_id  INTEGER PRIMARY KEY REFERENCES employees(id),
+    allergies    TEXT NOT NULL DEFAULT '',
+    notes        TEXT NOT NULL DEFAULT '',
+    updated_by   TEXT NOT NULL,
+    updated_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS medication_profiles_no_delete BEFORE DELETE ON medication_profiles
+    BEGIN SELECT RAISE(ABORT, 'Medication records are never deleted.'); END;
+
+CREATE TABLE IF NOT EXISTS medication_history (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id    INTEGER NOT NULL REFERENCES employees(id),
+    medication_id  INTEGER REFERENCES medications(id),   -- NULL for allergy / notes changes
+    version        INTEGER NOT NULL,
+    action         TEXT NOT NULL,     -- added / changed / discontinued / profile
+    changes        TEXT NOT NULL,     -- JSON {field: [before, after]}
+    snapshot       TEXT NOT NULL,     -- JSON of the whole record after the change
+    reason         TEXT NOT NULL,
+    by_name        TEXT NOT NULL,
+    at             TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_med_history ON medication_history(employee_id, at);
+CREATE TRIGGER IF NOT EXISTS medication_history_no_update BEFORE UPDATE ON medication_history
+    BEGIN SELECT RAISE(ABORT, 'Medication history is append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS medication_history_no_delete BEFORE DELETE ON medication_history
+    BEGIN SELECT RAISE(ABORT, 'Medication history is append-only.'); END;
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,

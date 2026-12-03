@@ -221,6 +221,26 @@ Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `stat
 - **Resident summary** (date range): one row per resident with departures, departures without a plan, late returns and total minutes late, times unaccounted at a count, cases, escapes, BA/UA tests and positives, Secondary Log flags and incidents. Print it, or export it to CSV.
 - **Resident activity report** (one resident, date range): everything above in detail, plus movement plans.
 
+## Medications
+
+**Medications** in the top bar lists each resident with their number of current medications, controlled substances and allergies. Search by resident or medication name. Each resident's page shows:
+
+- allergies and medication notes;
+- current medications: name, strength, dose, route, how often and at what times, the reason or condition, prescriber, pharmacy and Rx number, start and end dates, whether it's a controlled substance, whether staff hold it or the resident keeps it, and instructions;
+- discontinued medications, with when, by whom and why;
+- the full change history. Each page can be printed.
+
+**Who can do what.** All staff and the admin can view, because Security Monitors often observe residents taking medication. Only the admin, Administrative staff and Case Managers can add, change or discontinue (`EDITOR_CATEGORIES` in `timeclock/medications.py`). Staff only see residents of their own site.
+
+**How it's made auditable**
+
+- **Nothing is deleted.** A medication that stops is discontinued with a reason and stays on the record. The database refuses deletes from the medication tables.
+- **Every change has a reason.** Adding, changing or discontinuing a medication, or changing allergies, requires a reason, e.g. "Dose increased per Dr. Lee, new Rx 12/02".
+- **Every version is kept.** Each change saves a numbered version with who, when, the reason, what changed (before and after) and a full copy of the record. Database triggers refuse any edit or delete of that history, so every earlier version can be shown exactly as it was.
+- **Changes, views and exports are in the audit log.** Every change is recorded. So is each time someone opens a resident's medication record, because it is health information, and every CSV export. The audit log is hash-chained (see below).
+
+**Export.** **Export CSV** on the Medications page (editors only) lists every medication, current and discontinued, with allergies and its latest version.
+
 ## Security and audit
 
 These controls follow common practice for systems that hold information about people in federal custody or supervision (the Privacy Act of 1974 and NIST SP 800-53 style controls). They help with a Bureau of Prisons (BOP) review, but no software is "BOP approved" by itself. See [What you still need to do](#what-you-still-need-to-do).

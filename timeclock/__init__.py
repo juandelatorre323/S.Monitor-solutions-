@@ -13,7 +13,7 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect
                    request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import accountability, clock, eta, incidents, logbook, movement, reports, security, sites
+from . import accountability, clock, eta, incidents, logbook, medications, movement, reports, security, sites
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -491,7 +491,8 @@ def create_app(test_config=None):
                             + (SELECT COUNT(*) FROM logbook WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM count_entries WHERE employee_id = :e)
-                            + (SELECT COUNT(*) FROM unaccounted WHERE employee_id = :e)""",
+                            + (SELECT COUNT(*) FROM unaccounted WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM medication_history WHERE employee_id = :e)""",
                     {"e": emp_id}).fetchone()[0]
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
@@ -673,6 +674,7 @@ def create_app(test_config=None):
     incidents.register(app, staff_required, _current_staff)
     accountability.register(app, staff_required, _current_staff)
     reports.register(app, _current_staff)
+    medications.register(app, staff_required, _current_staff)
 
     return app
 

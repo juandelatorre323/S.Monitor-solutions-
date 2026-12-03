@@ -338,3 +338,10 @@ tr.voided .details .text, tr.voided td > .text { text-decoration: line-through; 
 .print-only { display: none; }
 @media print { .print-only { display: block; } .acct-bar { display: none; } }
 .page.wide { max-width: 1400px; }
+/* Medications */
+.changes div { font-size: .9rem; }
+.changes del { color: var(--muted); }
+details.version { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+details.version summary { cursor: pointer; }
+table.snapshot th { text-align: left; width: 11rem; font-weight: 500; color: var(--muted); }
+.grid-fields label.check input { width: auto; }

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ med.name }} · {{ emp.name }}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s medications</a></p>
+<h1>{{ med.name }} {{ med.strength }}</h1>
+<p><strong>{{ emp.name }}</strong> ·
+  {% if med.status == 'ACTIVE' %}<span class="tag in">Active</span>{% else %}<span class="tag sys">Discontinued {{ med.discontinued_at|dt('hm') }}</span>{% endif %}
+  <span class="muted">· version {{ med.version }}</span></p>
+
+{% if editable and med.status == 'ACTIVE' %}
+<form method="post" class="card stack form-grid" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Change</h2>
+  {% with change_word='change', change_hint='e.g. Dose increased per Dr. Lee, new prescription 12/03' %}
+  {% include "medications/_form.html" %}
+  {% endwith %}
+  <div><button class="primary">Save change</button></div>
+</form>
+
+<form method="post" action="{{ url_for('med_discontinue', med_id=med.id) }}" class="card danger stack"
+      onsubmit='return confirm({{ ("Discontinue " ~ med.name ~ "?")|tojson }});'>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Discontinue</h2>
+  <p class="muted small-print">The medication stays on the record and in the history, marked discontinued.</p>
+  <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Stopped by Dr. Lee 12/03, course finished"></label>
+  <div><button class="danger">Discontinue</button></div>
+</form>
+{% elif med.status != 'ACTIVE' %}
+<section class="card"><p>Discontinued by {{ med.discontinued_by }}: {{ med.discontinue_reason }}</p></section>
+{% endif %}
+
+<section class="card">
+  <h2>Versions</h2>
+  {% for h, changes, snap in versions %}
+  <details class="version" {% if loop.first %}open{% endif %}>
+    <summary><strong>Version {{ h.version }}</strong> · {{ h.action }} {{ h.at|dt('hm') }} by {{ h.by_name }}
+      <span class="muted">· {{ h.reason }}</span></summary>
+    <div class="changes">
+      {% if h.action != 'added' %}
+      {% for field, pair in changes %}<div><span class="muted">{{ labels.get(field, field) }}:</span>
+        <del>{{ shown(field, pair[0]) }}</del> → <strong>{{ shown(field, pair[1]) }}</strong></div>{% endfor %}
+      {% endif %}
+      <table class="snapshot">
+        {% for field in fields %}<tr><th>{{ labels[field] }}</th><td>{{ shown(field, snap.get(field)) }}</td></tr>{% endfor %}
+        <tr><th>Status</th><td>{{ snap.get('status', '')|title }}</td></tr>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+</section>
+{% endblock %}
