@@ -18,9 +18,9 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - Positive results are highlighted in red.
   - The admin and all staff (Administrative, Case Managers, Security Monitors) can record results. Apart from these results, the Staff Log stays read-only.
   - The scans CSV includes the BA and UA results, who recorded them and when.
-- **Secondary Log** (`/secondary`): a separate log of **Vehicle Searches** and **Official Calls** for In House and Home Detention Residents.
+- **Secondary Log** (`/secondary`): a separate log of **Vehicle Searches**, **Pat Downs**, **Bag Checks** and **Official Calls** for In House and Home Detention Residents.
   - **Each entry** has its own date and 24-hour time stamp, an optional note (for example the vehicle plate or who was called) and result check boxes.
-  - **Results:** Vehicle Search is *Clear* or *Contraband found*, and Official Call is *Verified* or *Not verified*. Ticking one unticks the other.
+  - **Results:** Vehicle Search, Pat Down and Bag Check are each *Clear* or *Contraband found*, and Official Call is *Verified* or *Not verified*. Ticking one unticks the other.
   - **Saving:** results can be set when the entry is added or ticked later, and each tick saves straight away.
   - **Highlighting:** *Contraband found* and *Not verified* are highlighted in red.
   - **Audit trail:** the log shows who logged each entry and who last set its result, each with a time stamp.

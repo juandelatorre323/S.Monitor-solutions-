@@ -31,6 +31,10 @@ TEST_RESULTS = {"POS": "Positive", "NEG": "Negative"}
 SECONDARY_TYPES = {
     "vehicle_search": {"label": "Vehicle Search",
                        "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
+    "pat_down": {"label": "Pat Down",
+                 "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
+    "bag_check": {"label": "Bag Check",
+                  "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
     "official_call": {"label": "Official Call",
                       "results": {"VERIFIED": "Verified", "UNVERIFIED": "Not verified"}, "flag": "UNVERIFIED"},
 }

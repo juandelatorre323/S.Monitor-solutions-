@@ -344,3 +344,19 @@ def test_secondary_log(client, app):
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 1
 
     assert app.test_client().get("/secondary").status_code == 302
+
+
+def test_secondary_pat_down_and_bag_check(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    for kind, result in [("pat_down", "CLEAR"), ("bag_check", "FOUND")]:
+        client.post("/secondary", data={"employee_id": 1, "kind": kind, "date": "2026-12-01",
+                                        "time": "18:20", "result": result, "csrf": token})
+    with app.app_context():
+        rows = [tuple(r) for r in get_db().execute("SELECT kind, result FROM secondary_log ORDER BY id")]
+    assert rows == [("pat_down", "CLEAR"), ("bag_check", "FOUND")]
+    html = client.get("/secondary?kind=bag_check&start=2026-12-01&end=2026-12-01").get_data(as_text=True)
+    assert "Bag Check" in html and 'class="tests-cell positive"' in html
+    csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
+    assert "Pat Down,2026-12-01T18:20:00,Clear" in csv_text and "Bag Check,2026-12-01T18:20:00,Contraband found" in csv_text
