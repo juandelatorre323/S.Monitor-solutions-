@@ -296,35 +296,6 @@ The app can't do these by itself. They are usually checked in a BOP or contract 
 - **Security assessment.** BOP or your contracting officer may require an assessment or authorization before the system holds inmate data. Use this section to describe the controls. Use the audit export and **Verify integrity** as evidence.
 - **Account reviews.** Review the **Admins** and **Employees** lists regularly and deactivate people who have left.
 
-## User testing over the internet (Cloudflare)
-
-To let testers try the app from anywhere, run it on your computer and share it through a free Cloudflare quick tunnel. No Cloudflare account or router changes are needed.
-
-1. Install Python 3.10+ and `cloudflared`:
-   - **Windows:** `winget install --id Cloudflare.cloudflared`
-   - **macOS:** `brew install cloudflared`
-   - **Linux:** see [Cloudflare's downloads page](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
-2. From the project folder, run:
-   - **Windows:** `powershell -ExecutionPolicy Bypass -File scripts\test-online.ps1`
-   - **macOS / Linux:** `./scripts/test-online.sh`
-3. Share the `https://….trycloudflare.com` address it prints, together with the sample logins.
-
-What the script does:
-
-- It uses its own database, `instance/user-testing.db`, so it never touches real records.
-- The first time, it fills that database with made-up sample data (`scripts/seed_demo.py`): two sites, an admin, staff for each role, residents, scans, a movement plan and medications.
-- The passwords are generated fresh, printed, and saved to `instance/demo-logins.txt`. Neither file is committed to git.
-- It serves the app with waitress behind the tunnel over HTTPS, with secure cookies.
-- **Ctrl+C** stops both the app and the tunnel.
-
-Before you share the address:
-
-- **Use sample data only.** Never load real resident information into a test copy that is open to the internet.
-- **Anyone with the address can open the kiosk pages,** which need no sign-in. Everything else needs a login.
-- **Quick tunnels are for testing.** The address changes every run and has no uptime guarantee.
-- **To start over,** stop the script, delete `instance/user-testing.db` and run it again.
-- **For a fixed address on your own domain** that only invited testers can open, create a named Cloudflare Tunnel and put Cloudflare Access (an email sign-in check) in front of it.
-
 ## Running for real
 
 `python run.py` uses Flask's built-in server, which is fine for a single kiosk on a small network. For something sturdier, use a production server:
