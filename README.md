@@ -34,6 +34,13 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Deleting:** only the admin can delete a plan. Everyone else sets the status to Cancelled.
   - **Audit trail:** each plan records who created it and who last edited it, with time stamps.
   - **Customising:** to change the purpose choices, edit `PURPOSES` in `timeclock/movement.py`.
+- **ETA Log** (`/eta`): every resident who is offsite, and when they're expected back. It's for **Security Monitors**, **Case Managers** and the admin.
+  - **Opening:** an entry opens automatically when an In House or Home Detention Resident scans **Offsite**, whether by badge or by a manual punch. The ETA is the return-by time of their **approved movement plan** for that day. With no approved plan, the entry shows *No approved plan* and has no ETA.
+  - **Offsite now:** lists **Overdue** residents first, highlighted red, then those with no ETA, then everyone else by soonest ETA. A live countdown shows "due in 25 min" or "40 min late", and the page refreshes every minute.
+  - **Verified:** a check box that saves immediately and records who ticked it and when.
+  - **Extend / Set ETA:** sets a new date and 24-hour time, and needs a reason. An extension must be later than the current ETA. Every extension is listed under the resident with who made it, when, and the old and new times.
+  - **Closing:** the entry closes when the resident scans **Onsite** again. The **Returned** list then shows whether they were on time or how many minutes late, with the original ETA if it was extended. It can be filtered by resident and date.
+  - **Dashboard:** the admin dashboard shows a **residents overdue** count that links to the log.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
   - Employees: add, edit, deactivate or delete people. Pick a category for each person. To fill in a badge ID, click the Tag ID box and tap the badge on the reader.

@@ -1,0 +1,182 @@
+"""ETA log: when each resident who is offsite is expected back.
+
+An entry opens for every resident Offsite punch. Its ETA comes from the resident's approved
+movement plan for that day (the return-by time), if one matches. Security Monitors and Case
+Managers (and the admin) can mark an entry Verified and extend the ETA with a reason. The
+entry closes when the resident scans Onsite again.
+"""
+import re
+from datetime import datetime, timedelta
+from functools import wraps
+
+from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
+
+from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
+
+ETA_CATEGORIES = ("security_monitor", "case_manager")
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def find_plan(employee_id, left_at):
+    """The approved movement plan covering a departure: same day, return-by still ahead,
+    leave time closest to when they actually left."""
+    day, hm = left_at[:10], left_at[11:16]
+    plans = get_db().execute(
+        """SELECT * FROM movement_plans WHERE employee_id = ? AND plan_date = ?
+           AND status = 'APPROVED' AND return_time > ?""", (employee_id, day, hm)).fetchall()
+    if not plans:
+        return None
+
+    def gap(p):
+        dep = int(p["depart_time"][:2]) * 60 + int(p["depart_time"][3:])
+        return abs(dep - (int(hm[:2]) * 60 + int(hm[3:])))
+    return min(plans, key=gap)
+
+
+def sync():
+    """Bring the log up to date with punches. Opens entries for residents whose latest
+    punch is Offsite and closes entries once the resident has scanned Onsite again."""
+    db = get_db()
+    marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+    out_now = db.execute(
+        f"""SELECT p.id AS punch_id, p.employee_id, p.ts FROM employees e
+            JOIN punches p ON p.id = (SELECT id FROM punches WHERE employee_id = e.id
+                                      ORDER BY ts DESC, id DESC LIMIT 1)
+            WHERE p.direction = 'OUT' AND e.category IN ({marks})
+              AND NOT EXISTS (SELECT 1 FROM eta_log l WHERE l.out_punch_id = p.id)""",
+        RESIDENT_CATEGORIES).fetchall()
+    for r in out_now:
+        plan = find_plan(r["employee_id"], r["ts"])
+        eta = f"{plan['plan_date']}T{plan['return_time']}:00" if plan else None
+        db.execute("""INSERT INTO eta_log (employee_id, out_punch_id, left_at, plan_id, original_eta, eta)
+                      VALUES (?, ?, ?, ?, ?, ?)""",
+                   (r["employee_id"], r["punch_id"], r["ts"], plan["id"] if plan else None, eta, eta))
+    for r in db.execute("SELECT id, employee_id, left_at FROM eta_log WHERE returned_at IS NULL").fetchall():
+        back = db.execute("""SELECT ts FROM punches WHERE employee_id = ? AND direction = 'IN' AND ts > ?
+                             ORDER BY ts LIMIT 1""", (r["employee_id"], r["left_at"])).fetchone()
+        if back:
+            db.execute("UPDATE eta_log SET returned_at = ? WHERE id = ?", (back["ts"], r["id"]))
+    db.commit()
+
+
+def overdue_count():
+    sync()
+    return get_db().execute(
+        "SELECT COUNT(*) FROM eta_log WHERE returned_at IS NULL AND eta IS NOT NULL AND eta < ?",
+        (fmt(now()),)).fetchone()[0]
+
+
+def register(app, current_staff):
+
+    def allowed():
+        staff = current_staff()
+        return bool(session.get("admin")) or bool(staff and staff["category"] in ETA_CATEGORIES)
+
+    def eta_required(view):
+        @wraps(view)
+        def wrapped(*a, **kw):
+            if not (current_staff() or session.get("admin")):
+                return redirect(url_for("staff_login", next=request.path))
+            if not allowed():
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+
+    def who():
+        staff = current_staff()
+        return staff["name"] if staff else "Admin"
+
+    @app.context_processor
+    def _eta_ctx():
+        return {"eta_categories": ETA_CATEGORIES}
+
+    def rows(where, args, order):
+        return get_db().execute(
+            f"""SELECT l.*, e.name, e.category, m.destination, m.purpose, m.contact_phone,
+                       (SELECT COUNT(*) FROM eta_extensions x WHERE x.eta_id = l.id) AS extensions
+                FROM eta_log l JOIN employees e ON e.id = l.employee_id
+                LEFT JOIN movement_plans m ON m.id = l.plan_id
+                WHERE {where} ORDER BY {order} LIMIT 2000""", args).fetchall()
+
+    @app.get("/eta")
+    @eta_required
+    def eta_log():
+        sync()
+        current = fmt(now())
+        # Overdue first, then no ETA, then everyone else by soonest ETA. `current` is our own
+        # timestamp string, never user input.
+        out = rows("l.returned_at IS NULL", (),
+                   f"CASE WHEN l.eta < '{current}' THEN 0 WHEN l.eta IS NULL THEN 1 ELSE 2 END, l.eta, l.left_at")
+        emp_id = request.args.get("employee", type=int)
+        start = request.args.get("start") or (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        end = request.args.get("end") or now().strftime("%Y-%m-%d")
+        where, args = ["l.returned_at IS NOT NULL", "l.left_at >= ?", "l.left_at <= ?"], \
+            [start + "T00:00:00", end + "T23:59:59"]
+        if emp_id:
+            where.append("l.employee_id = ?")
+            args.append(emp_id)
+        returned = rows(" AND ".join(where), args, "l.returned_at DESC")
+        ids = [r["id"] for r in out] + [r["id"] for r in returned]
+        history = {}
+        if ids:
+            for x in get_db().execute(
+                    f"SELECT * FROM eta_extensions WHERE eta_id IN ({','.join('?' * len(ids))}) ORDER BY at",
+                    ids):
+                history.setdefault(x["eta_id"], []).append(x)
+        marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        residents = get_db().execute(
+            f"SELECT id, name FROM employees WHERE category IN ({marks}) ORDER BY name COLLATE NOCASE",
+            RESIDENT_CATEGORIES).fetchall()
+        return render_template("eta.html", out=out, returned=returned, history=history, now_ts=current,
+                               residents=residents, f={"employee": emp_id, "start": start, "end": end},
+                               today=now().strftime("%Y-%m-%d"))
+
+    def get_entry(entry_id):
+        row = get_db().execute("SELECT * FROM eta_log WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            abort(404)
+        return row
+
+    @app.post("/eta/<int:entry_id>/verify")
+    @eta_required
+    def eta_verify(entry_id):
+        get_entry(entry_id)
+        verified = 1 if request.form.get("verified") == "1" else 0
+        by, at = who(), fmt(now())
+        get_db().execute("UPDATE eta_log SET verified = ?, verified_by = ?, verified_at = ? WHERE id = ?",
+                         (verified, by, at, entry_id))
+        get_db().commit()
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": True, "verified": bool(verified), "by": by, "at": at})
+        return redirect(url_for("eta_log"))
+
+    @app.post("/eta/<int:entry_id>/extend")
+    @eta_required
+    def eta_extend(entry_id):
+        entry = get_entry(entry_id)
+        date = request.form.get("date", "").strip()
+        time = request.form.get("time", "").strip()
+        reason = request.form.get("reason", "").strip()[:300]
+        try:
+            new_eta = fmt(datetime.strptime(f"{date}T{time}", "%Y-%m-%dT%H:%M")) if _HHMM.match(time) else None
+        except ValueError:
+            new_eta = None
+        if entry["returned_at"]:
+            flash("This resident is already back onsite.", "error")
+        elif not new_eta:
+            flash("Enter a date and a 24-hour time (HH:MM) for the new ETA.", "error")
+        elif not reason:
+            flash("Give a reason for the change.", "error")
+        elif new_eta <= entry["left_at"]:
+            flash("The ETA must be after the time they left.", "error")
+        elif entry["eta"] and new_eta <= entry["eta"]:
+            flash("To extend, pick a time later than the current ETA.", "error")
+        else:
+            by, at = who(), fmt(now())
+            db = get_db()
+            db.execute("""INSERT INTO eta_extensions (eta_id, old_eta, new_eta, reason, by_name, at)
+                          VALUES (?, ?, ?, ?, ?, ?)""", (entry_id, entry["eta"], new_eta, reason, by, at))
+            db.execute("UPDATE eta_log SET eta = ? WHERE id = ?", (new_eta, entry_id))
+            db.commit()
+            flash(f"ETA {'extended' if entry['eta'] else 'set'} to {parse(new_eta).strftime('%a %b %d %H:%M')}.", "ok")
+        return redirect(url_for("eta_log"))

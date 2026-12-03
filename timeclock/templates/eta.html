@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}ETA Log{% endblock %}
+{% macro mins(a, b) -%}
+  {# whole minutes from timestamp a to b #}
+  {%- set d = ((b|ts) - (a|ts)) // 60 -%}{{ d }}
+{%- endmacro %}
+{% block content %}
+<h1>ETA Log</h1>
+<p class="muted">Every resident who is offsite, and when they're expected back. The ETA comes from their approved
+  movement plan for the day. Tick <strong>Verified</strong> once you've confirmed where they are. Use
+  <strong>Extend</strong> to give more time, with a reason. Entries close when the resident scans Onsite.</p>
+
+<section class="card">
+  <h2>Offsite now ({{ out|length }})</h2>
+  <table>
+    <tr><th>Resident</th><th>Left</th><th>Plan</th><th>ETA</th><th>Status</th><th>Verified</th><th></th></tr>
+    {% for r in out %}
+    {% set overdue = r.eta and r.eta < now_ts %}
+    <tr class="{{ 'overdue' if overdue }}">
+      <td>{{ r.name }}<br><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      <td>{{ r.left_at|dt }}</td>
+      <td>
+        {% if r.plan_id %}<a href="{{ url_for('movement_edit', plan_id=r.plan_id) }}">{{ r.destination }}</a>
+          <br><small class="muted">{{ r.purpose }}{% if r.contact_phone %} · {{ r.contact_phone }}{% endif %}</small>
+        {% else %}<span class="bad">No approved plan</span>{% endif %}
+      </td>
+      <td>
+        {% if r.eta %}<strong>{{ r.eta|dt }}</strong>
+          {% if r.extensions %}<br><span class="tag pending">Extended ×{{ r.extensions }}</span>{% endif %}
+        {% else %}<span class="muted">Not set</span>{% endif %}
+      </td>
+      <td class="countdown" data-eta="{{ r.eta or '' }}">
+        {% if not r.eta %}<span class="tag pending">No ETA</span>
+        {% elif overdue %}<span class="tag off">Overdue</span>
+        {% else %}<span class="tag in">On time</span>{% endif %}
+      </td>
+      <td class="tests-cell">
+        <form id="eta-{{ r.id }}" method="post" action="{{ url_for('eta_verify', entry_id=r.id) }}"
+              class="tests-form" data-meta="eta-meta-{{ r.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        </form>
+        <label class="tick neg"><input type="checkbox" form="eta-{{ r.id }}" name="verified" value="1"
+               {% if r.verified %}checked{% endif %} aria-label="Verified {{ r.name }}"> Verified</label>
+        <noscript><button class="small" form="eta-{{ r.id }}">Save</button></noscript>
+        <div class="tests-meta muted" id="eta-meta-{{ r.id }}">
+          {%- if r.verified_by %}{{ r.verified_by }}<br><small>{{ r.verified_at|dt }}</small>{% endif -%}
+        </div>
+      </td>
+      <td>
+        <details class="extend">
+          <summary class="btn small">{{ 'Extend' if r.eta else 'Set ETA' }}</summary>
+          <form method="post" action="{{ url_for('eta_extend', entry_id=r.id) }}" class="stack" autocomplete="off">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>New ETA date <input type="date" name="date" value="{{ (r.eta or now_ts)[:10] }}" required></label>
+            <label>Time (24h)
+              <input name="time" required placeholder="HH:MM" inputmode="numeric" size="6"
+                     pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 18:30">
+            </label>
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Shift ran late, employer confirmed"></label>
+            <button class="primary small">Save new ETA</button>
+          </form>
+        </details>
+      </td>
+    </tr>
+    {% if history.get(r.id) %}
+    <tr class="history-row"><td colspan="7">
+      {% for x in history[r.id] %}<div><small class="muted">{{ x.at|dt }} · {{ x.by_name }}:
+        {{ (x.old_eta|dt('hm')) if x.old_eta else 'none' }} → <strong>{{ x.new_eta|dt('hm') }}</strong> · “{{ x.reason }}”</small></div>{% endfor %}
+    </td></tr>
+    {% endif %}
+    {% else %}
+    <tr><td colspan="7" class="muted">All residents are onsite.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<form method="get" class="card row filters">
+  <label>Resident
+    <select name="employee">
+      <option value="">All residents</option>
+      {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('eta_log') }}">Reset</a>
+</form>
+
+<section class="card">
+  <h2>Returned ({{ returned|length }})</h2>
+  <table>
+    <tr><th>Resident</th><th>Left</th><th>ETA</th><th>Returned</th><th>Result</th><th>Verified</th><th>Extensions</th></tr>
+    {% for r in returned %}
+    {% set late = r.eta and r.returned_at > r.eta %}
+    <tr>
+      <td>{{ r.name }}<br><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      <td>{{ r.left_at|dt }}</td>
+      <td>{% if r.eta %}{{ r.eta|dt }}{% if r.original_eta and r.original_eta != r.eta %}<br><small class="muted">originally {{ r.original_eta|dt('hm') }}</small>{% endif %}{% else %}<span class="muted">Not set</span>{% endif %}</td>
+      <td>{{ r.returned_at|dt }}</td>
+      <td>
+        {% if not r.eta %}<span class="tag pending">No ETA</span>
+        {% elif late %}<span class="tag off">Late {{ mins(r.eta, r.returned_at) }} min</span>
+        {% else %}<span class="tag in">On time</span>{% endif %}
+      </td>
+      <td>{% if r.verified %}✓ {{ r.verified_by }}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>
+        {% if history.get(r.id) %}
+        <details><summary>{{ history[r.id]|length }}</summary>
+          {% for x in history[r.id] %}<div><small>{{ x.at|dt }} · {{ x.by_name }}: → {{ x.new_eta|dt('hm') }} · “{{ x.reason }}”</small></div>{% endfor %}
+        </details>
+        {% else %}<span class="muted">0</span>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">No returns in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<script src="{{ url_for('static', filename='tests.js') }}"></script>
+<script>
+  // Live "back in 25 min" / "overdue 10 min" countdowns; reload every minute to pick up scans.
+  (function () {
+    function update() {
+      for (const td of document.querySelectorAll(".countdown[data-eta]")) {
+        if (!td.dataset.eta) continue;
+        const m = Math.round((new Date(td.dataset.eta) - Date.now()) / 60000);
+        const h = Math.floor(Math.abs(m) / 60), mm = Math.abs(m) % 60;
+        const span = h ? `${h}h ${String(mm).padStart(2, "0")}m` : `${mm} min`;
+        const over = m < 0;
+        td.innerHTML = `<span class="tag ${over ? "off" : "in"}">${over ? "Overdue" : "On time"}</span><br>` +
+                       `<small class="${over ? "bad" : "muted"}">${over ? span + " late" : "due in " + span}</small>`;
+        td.closest("tr").classList.toggle("overdue", over);
+      }
+    }
+    update(); setInterval(update, 30000);
+    setTimeout(() => { if (!document.querySelector("details[open]") && !document.activeElement.matches("input"))
+      location.reload(); }, 60000);
+  })();
+</script>
+{% endblock %}

@@ -482,3 +482,104 @@ def test_movement_plans(client, app):
     client.post("/movement/1/delete", data={"csrf": token})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM movement_plans").fetchone()[0] == 1
+
+
+def test_eta_log(client, app):
+    token = login(client)
+    people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+              ("Rex", "R1", "in_house_resident"), ("Sue", "S1", "security_monitor"),
+              ("Cal", "C1", "case_manager"), ("Ada", "A1", "administrative")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(4, "sue"), (5, "cal"), (6, "ada")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+    with app.app_context():
+        db = get_db()
+        # approved plans: Ivy's is in the past (so she'll be overdue), Hal's in the future
+        for emp, day, dep, ret in [(1, "2026-01-05", "07:30", "16:00"), (2, "2099-01-05", "09:00", "18:00")]:
+            db.execute("""INSERT INTO movement_plans (employee_id, plan_date, depart_time, return_time, destination,
+                          purpose, status, created_by, created_at)
+                          VALUES (?, ?, ?, ?, 'Work', 'Employment', 'APPROVED', 'x', '2026-01-01T00:00:00')""",
+                       (emp, day, dep, ret))
+        for emp, ts in [(1, "2026-01-05T08:00:00"), (2, "2099-01-05T10:00:00"), (3, "2026-01-05T09:00:00"),
+                        (4, "2026-01-05T09:00:00")]:   # Sue is staff: no ETA entry
+            db.execute("INSERT INTO punches (employee_id, direction, ts) VALUES (?, 'OUT', ?)", (emp, ts))
+        db.commit()
+
+    sm, _ = staff_login(app, "sue", "longpass1")
+    html = sm.get("/eta").get_data(as_text=True)
+    out = html.split("<h2>Returned")[0]
+    assert "Offsite now (3)" in out and "<td>Sue" not in out
+    assert "Overdue" in out and "No approved plan" in out and "On time" in out
+    assert out.index("Ivy") < out.index("Rex") < out.index("Hal")        # overdue, no ETA, on time
+    assert '<span>1</span>residents overdue' in client.get("/admin").get_data(as_text=True)
+
+    # case managers can use it too; administrative staff can't
+    cm, _ = staff_login(app, "cal", "longpass1")
+    assert cm.get("/eta").status_code == 200
+    ad, _ = staff_login(app, "ada", "longpass1")
+    assert ad.get("/eta").status_code == 403
+    assert "ETA Log" not in ad.get("/staff").get_data(as_text=True)
+    assert app.test_client().get("/eta").status_code == 302
+
+    st = csrf_from(sm, "/eta")
+    with app.app_context():
+        ivy = get_db().execute("SELECT id FROM eta_log WHERE employee_id = 1").fetchone()[0]
+        rex = get_db().execute("SELECT id FROM eta_log WHERE employee_id = 3").fetchone()[0]
+
+    # verify
+    r = sm.post(f"/eta/{ivy}/verify", data={"verified": "1", "csrf": st}, headers={"X-Requested-With": "fetch"})
+    assert r.json["ok"] and r.json["by"] == "Sue"
+
+    # extend: needs a later time and a reason
+    sm.post(f"/eta/{ivy}/extend", data={"date": "2026-01-05", "time": "15:00", "reason": "x", "csrf": st})
+    sm.post(f"/eta/{ivy}/extend", data={"date": "2026-01-05", "time": "17:00", "reason": "", "csrf": st})
+    sm.post(f"/eta/{ivy}/extend", data={"date": "2026-01-05", "time": "17:00", "reason": "Shift ran late",
+                                        "csrf": st})
+    # set an ETA where there was none
+    cm.post(f"/eta/{rex}/extend", data={"date": "2026-01-05", "time": "12:00", "reason": "Called in",
+                                        "csrf": csrf_from(cm, "/eta")})
+    with app.app_context():
+        db = get_db()
+        row = db.execute("SELECT * FROM eta_log WHERE id = ?", (ivy,)).fetchone()
+        assert row["eta"] == "2026-01-05T17:00:00" and row["original_eta"] == "2026-01-05T16:00:00"
+        assert row["verified"] == 1 and row["verified_by"] == "Sue"
+        assert db.execute("SELECT COUNT(*) FROM eta_extensions").fetchone()[0] == 2
+        assert db.execute("SELECT eta FROM eta_log WHERE id = ?", (rex,)).fetchone()[0] == "2026-01-05T12:00:00"
+        # Ivy comes back at 17:30: 30 minutes late
+        db.execute("INSERT INTO punches (employee_id, direction, ts) VALUES (1, 'IN', '2026-01-05T17:30:00')")
+        db.commit()
+    html = sm.get("/eta?start=2026-01-01&end=2026-01-31").get_data(as_text=True)
+    out, back = html.split("<h2>Returned")
+    out = out.split("filters")[0]                     # just the Offsite table, not the filter dropdown
+    assert "Ivy" not in out and "Late 30 min" in back and "originally Jan 05 16:00" in back
+    with app.app_context():
+        assert get_db().execute("SELECT returned_at FROM eta_log WHERE id = ?",
+                                (ivy,)).fetchone()[0] == "2026-01-05T17:30:00"
+    # can't extend once they're back
+    sm.post(f"/eta/{ivy}/extend", data={"date": "2026-01-05", "time": "20:00", "reason": "x", "csrf": st})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM eta_extensions").fetchone()[0] == 2
+
+
+def test_eta_uses_plan_for_rfid_scan(client, app):
+    """A real kiosk scan opens an entry with the plan's return-by time."""
+    from timeclock.db import now as real_now
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    t = real_now()
+    with app.app_context():
+        get_db().execute("""INSERT INTO movement_plans (employee_id, plan_date, depart_time, return_time,
+                            destination, purpose, status, created_by, created_at)
+                            VALUES (1, ?, '00:00', '23:59', 'Work', 'Employment', 'APPROVED', 'x', 'x')""",
+                         (t.strftime("%Y-%m-%d"),))
+        get_db().commit()
+    client.post("/api/scan", json={"uid": "I1"})                  # onsite
+    with app.app_context():                                        # backdate so the next scan isn't debounced
+        get_db().execute("UPDATE punches SET ts = ?", ((t - timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%S"),))
+        get_db().commit()
+    assert client.post("/api/scan", json={"uid": "I1"}).json["status"] == "out"
+    html = client.get("/eta").get_data(as_text=True)
+    assert "Offsite now (1)" in html and "23:59" in html

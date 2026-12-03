@@ -93,6 +93,33 @@ CREATE TABLE IF NOT EXISTS movement_plans (
 );
 CREATE INDEX IF NOT EXISTS idx_movement_date ON movement_plans(plan_date, depart_time);
 
+-- One row per resident departure (their Offsite punch). Opened automatically, closed
+-- when they scan Onsite again. eta is NULL when no approved movement plan matched.
+CREATE TABLE IF NOT EXISTS eta_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id   INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    out_punch_id  INTEGER NOT NULL UNIQUE REFERENCES punches(id) ON DELETE CASCADE,
+    left_at       TEXT NOT NULL,
+    plan_id       INTEGER REFERENCES movement_plans(id) ON DELETE SET NULL,
+    original_eta  TEXT,
+    eta           TEXT,
+    verified      INTEGER NOT NULL DEFAULT 0,
+    verified_by   TEXT,
+    verified_at   TEXT,
+    returned_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_eta_open ON eta_log(returned_at, eta);
+
+CREATE TABLE IF NOT EXISTS eta_extensions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    eta_id      INTEGER NOT NULL REFERENCES eta_log(id) ON DELETE CASCADE,
+    old_eta     TEXT,
+    new_eta     TEXT NOT NULL,
+    reason      TEXT NOT NULL,
+    by_name     TEXT NOT NULL,
+    at          TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,

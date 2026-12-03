@@ -167,3 +167,14 @@ fieldset:disabled input, fieldset:disabled select, fieldset:disabled textarea { 
 .tag.status-denied { color: var(--err); background: var(--err-bg); }
 .tag.status-cancelled { color: var(--muted); background: var(--line); }
 @media (max-width: 560px) { .grid-fields { grid-template-columns: 1fr; } }
+
+/* ETA log */
+tr.overdue > td { background: var(--err-bg); }
+tr.history-row td { border-top: none; padding-top: 0; }
+details.extend > summary { list-style: none; }
+details.extend > summary::-webkit-details-marker { display: none; }
+details.extend[open] > summary { margin-bottom: .5rem; }
+details.extend form { min-width: 14rem; }
+a.stat { text-decoration: none; }
+.stat.danger-stat { border-color: var(--err); }
+.stat.danger-stat span { color: var(--err); }

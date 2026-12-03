@@ -8,6 +8,7 @@
   <div class="stat"><span>{{ today_punches|length }}</span>scans today</div>
   <div class="stat"><span>{{ employee_count }}</span>active employees</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
+  <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>residents overdue</a>
 </div>
 
 {% if unknown %}
