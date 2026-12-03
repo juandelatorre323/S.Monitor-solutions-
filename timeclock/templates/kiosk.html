@@ -5,6 +5,13 @@
 {% block main_class %}kiosk-main{% endblock %}
 {% block content %}
 <section class="kiosk-left">
+  {% if overdue_alert %}
+  <a id="overdue-banner" class="overdue-banner" href="{{ url_for('eta_log') }}" hidden role="alert">
+    <strong id="overdue-title"></strong>
+    <span id="overdue-names"></span>
+    <span class="overdue-cta">Open ETA Log →</span>
+  </a>
+  {% endif %}
   <div class="kiosk-company">{{ company }}</div>
   <div id="clock" class="kiosk-clock">--:--</div>
   <div id="date" class="kiosk-date"></div>
@@ -14,6 +21,7 @@
     <div id="card-cat" class="scan-cat" hidden></div>
     <div id="card-title" class="scan-title">Scan your tag</div>
     <div id="card-sub" class="scan-sub">Hold your RFID badge to the reader to go onsite or offsite</div>
+    <div id="card-alert" class="card-alert" hidden></div>
   </div>
 
   <form id="scan-form" class="manual" autocomplete="off">
@@ -27,6 +35,8 @@
   <ul id="present" class="present"></ul>
   <div class="admin-link">
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
+    {% if overdue_alert %}<span class="monitor-on">Overdue alerts on</span> ·
+    {% else %}<a href="{{ url_for('staff_login', next='/') }}" title="Sign in as a Security Monitor to keep overdue alerts on this screen">Monitor sign-in</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
   </div>
 </aside>
@@ -35,6 +45,7 @@
   window.SCAN_URL = "{{ url_for('api_scan') }}";
   window.PRESENT_URL = "{{ url_for('api_present') }}";
   window.SCAN_KEY = {{ scan_key|tojson }};
+  window.OVERDUE_URL = {{ (url_for('api_overdue') if overdue_alert else '')|tojson }};
 </script>
 <script src="{{ url_for('static', filename='kiosk.js') }}"></script>
 {% endblock %}

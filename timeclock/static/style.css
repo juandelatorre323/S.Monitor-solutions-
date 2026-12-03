@@ -223,3 +223,19 @@ tr.voided .details .text { text-decoration: line-through; }
 .tag.status-review { color: var(--warn); background: var(--warn-bg); }
 .tag.status-closed { color: var(--in); background: var(--in-bg); }
 @media (max-width: 560px) { .report dl { grid-template-columns: 1fr; } .report dt { margin-top: .4rem; } }
+
+/* Kiosk overdue alert */
+.overdue-banner { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center;
+  width: min(760px, 100%); margin-bottom: 1.5rem; padding: .9rem 1.2rem; border-radius: 12px; text-decoration: none;
+  background: var(--err); color: #fff; animation: alert-pulse 1.6s ease-in-out infinite; }
+.overdue-banner[hidden] { display: none; }
+.overdue-banner strong { font-size: 1.3rem; }
+.overdue-banner .overdue-cta { font-weight: 600; text-decoration: underline; }
+@keyframes alert-pulse { 50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--err) 25%, transparent); } }
+.card-alert { margin-top: 1rem; padding: .7rem 1rem; border-radius: 10px; text-align: left; font-size: 1rem; }
+.card-alert[hidden] { display: none; }
+.card-alert.bad { background: var(--err); color: #fff; }
+.card-alert.good { background: var(--in-bg); color: var(--in); }
+.card-alert strong { display: block; margin-bottom: .2rem; }
+.monitor-on { color: var(--in); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .overdue-banner { animation: none; } }

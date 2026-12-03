@@ -11,6 +11,9 @@ from functools import wraps
 
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
+# Who sees the overdue alert on the kiosk (plus the admin).
+ALERT_CATEGORIES = ("security_monitor",)
+
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 
 ETA_CATEGORIES = ("security_monitor", "case_manager")
@@ -59,6 +62,23 @@ def sync():
     db.commit()
 
 
+def overdue_list():
+    """Residents past their ETA, most overdue first, ready to send as JSON."""
+    sync()
+    current = now()
+    rows = get_db().execute(
+        """SELECT l.id, l.eta, l.verified, e.name, e.category FROM eta_log l
+           JOIN employees e ON e.id = l.employee_id
+           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? ORDER BY l.eta""",
+        (fmt(current),)).fetchall()
+    return [{"id": r["id"], "name": r["name"], "eta": r["eta"], "verified": bool(r["verified"]),
+             "minutes_late": int((current - parse(r["eta"])).total_seconds() // 60)} for r in rows]
+
+
+def can_see_alert(staff):
+    return bool(session.get("admin")) or bool(staff and staff["category"] in ALERT_CATEGORIES)
+
+
 def overdue_count():
     sync()
     return get_db().execute(
@@ -97,6 +117,13 @@ def register(app, current_staff):
                 FROM eta_log l JOIN employees e ON e.id = l.employee_id
                 LEFT JOIN movement_plans m ON m.id = l.plan_id
                 WHERE {where} ORDER BY {order} LIMIT 2000""", args).fetchall()
+
+    @app.get("/api/overdue")
+    def api_overdue():
+        """Overdue residents for the kiosk banner. Security Monitors and the admin only."""
+        if not can_see_alert(current_staff()):
+            return jsonify({"error": "Sign in as a Security Monitor to see overdue alerts."}), 403
+        return jsonify({"overdue": overdue_list(), "eta_url": url_for("eta_log")})
 
     @app.get("/eta")
     @eta_required

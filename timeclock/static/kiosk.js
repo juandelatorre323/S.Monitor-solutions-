@@ -7,6 +7,7 @@
   const title = document.getElementById("card-title");
   const sub = document.getElementById("card-sub");
   const cat = document.getElementById("card-cat");
+  const alertBox = document.getElementById("card-alert");
   let resetTimer = null;
   let busy = false;
 
@@ -25,7 +26,29 @@
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function show(state, t, s, r) {
+  function lateText(m) {
+    const h = Math.floor(m / 60), mm = m % 60;
+    return h ? `${h}h ${pad(mm)}m late` : `${mm} min late`;
+  }
+
+  // Overdue list on the scan card, shown when a Security Monitor scans their badge.
+  function showOverdue(list) {
+    alertBox.hidden = !list;
+    alertBox.innerHTML = "";
+    if (!list) return;
+    const head = document.createElement("strong");
+    head.textContent = list.length ? `⚠ ${list.length} resident${list.length === 1 ? "" : "s"} overdue`
+                                   : "✓ No residents overdue";
+    alertBox.className = "card-alert " + (list.length ? "bad" : "good");
+    alertBox.appendChild(head);
+    for (const o of list) {
+      const row = document.createElement("div");
+      row.textContent = `${o.name} · ${lateText(o.minutes_late)}${o.verified ? " · verified" : ""}`;
+      alertBox.appendChild(row);
+    }
+  }
+
+  function show(state, t, s, r, holdMs) {
     card.className = "scan-card " + state;
     title.textContent = t;
     sub.textContent = s;
@@ -33,9 +56,10 @@
     cat.hidden = !(r && r.category_label);
     cat.className = "scan-cat cat" + (r && r.category ? " cat-" + r.category : "");
     cat.textContent = (r && r.category_label) || "";
+    showOverdue(r && r.overdue);
     clearTimeout(resetTimer);
     resetTimer = setTimeout(() => show("idle", "Scan your tag",
-      "Hold your RFID badge to the reader to go onsite or offsite"), 5000);
+      "Hold your RFID badge to the reader to go onsite or offsite"), holdMs || 5000);
   }
 
   function beep(ok) {
@@ -59,11 +83,11 @@
       const r = await res.json();
       switch (r.status) {
         case "in":
-          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r); beep(true); break;
+          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
         case "out":
-          show("out", `Goodbye, ${r.name}`, `Offsite at ${timeOf(r.time)}`, r); beep(true); break;
+          show("out", `Goodbye, ${r.name}`, `Offsite at ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
         case "duplicate":
-          show("warn", `${r.name}, you're already ${r.direction_label.toLowerCase()}`, r.message, r); beep(false); break;
+          show("warn", `${r.name}, you're already ${r.direction_label.toLowerCase()}`, r.message, r, hold(r)); beep(false); break;
         case "unknown":
           show("error", "Tag not recognized", `Tag ${r.uid} · ${r.message}`); beep(false); break;
         default:
@@ -75,6 +99,40 @@
     } finally {
       busy = false;
     }
+  }
+
+  // Keep the card up longer when it's showing overdue residents to a monitor.
+  function hold(r) { return r.overdue && r.overdue.length ? 15000 : 5000; }
+
+  // Live overdue banner (only when a Security Monitor or the admin is signed in here).
+  let lastOverdueIds = null;
+  function alarm() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach((t) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 660; g.gain.value = 0.2;
+        o.connect(g); g.connect(ctx.destination);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.15);
+      });
+    } catch (e) { /* audio not available */ }
+  }
+  async function loadOverdue() {
+    const banner = document.getElementById("overdue-banner");
+    if (!window.OVERDUE_URL || !banner) return;
+    try {
+      const res = await fetch(window.OVERDUE_URL);
+      if (!res.ok) { banner.hidden = true; return; }   // signed out elsewhere
+      const list = (await res.json()).overdue;
+      banner.hidden = !list.length;
+      document.getElementById("overdue-title").textContent =
+        `⚠ ${list.length} resident${list.length === 1 ? "" : "s"} overdue`;
+      document.getElementById("overdue-names").textContent =
+        list.map((o) => `${o.name} (${lateText(o.minutes_late)})`).join(" · ");
+      const ids = list.map((o) => o.id);
+      if (lastOverdueIds && ids.some((id) => !lastOverdueIds.includes(id))) alarm();
+      lastOverdueIds = ids;
+    } catch (e) { /* retry on next poll */ }
   }
 
   async function loadPresent() {
@@ -113,5 +171,6 @@
 
   tick(); setInterval(tick, 1000);
   loadPresent(); setInterval(loadPresent, 15000);
+  loadOverdue(); setInterval(loadOverdue, 30000);
   refocus();
 })();

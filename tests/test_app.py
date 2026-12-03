@@ -709,3 +709,68 @@ def test_incident_reports(client, app):
     assert "Altercation" in sm.get("/logbook/incidents?employee=2").get_data(as_text=True)
     assert "No incident reports match." in sm.get("/logbook/incidents?status=OPEN").get_data(as_text=True)
     assert app.test_client().get("/logbook/incidents").status_code == 302
+
+
+def test_kiosk_overdue_alert(client, app):
+    token = login(client)
+    people = [("Ivy", "I1", "in_house_resident"), ("Sue", "S1", "security_monitor"),
+              ("Cal", "C1", "case_manager"), ("Hal", "H1", "home_detention_resident")]
+    for name, uid, cat in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(2, "sue"), (3, "cal")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO movement_plans (employee_id, plan_date, depart_time, return_time, destination,
+                      purpose, status, created_by, created_at)
+                      VALUES (1, '2026-01-05', '07:30', '16:00', 'Work', 'Employment', 'APPROVED', 'x', 'x')""")
+        db.execute("INSERT INTO punches (employee_id, direction, ts) VALUES (1, 'OUT', '2026-01-05T08:00:00')")
+        db.commit()
+
+    # nobody signed in: no banner, no feed, and residents' scans carry no overdue info
+    anon = app.test_client()
+    assert "overdue-banner" not in anon.get("/").get_data(as_text=True)
+    assert anon.get("/api/overdue").status_code == 403
+    assert "overdue" not in anon.post("/api/scan", json={"uid": "H1"}).json
+    # case managers don't get the kiosk alert (it's for security monitors)
+    cm, _ = staff_login(app, "cal", "longpass1")
+    assert cm.get("/api/overdue").status_code == 403
+    assert "overdue" not in anon.post("/api/scan", json={"uid": "C1"}).json
+
+    # a security monitor's badge scan lists who is overdue
+    r = anon.post("/api/scan", json={"uid": "S1"}).json
+    assert r["status"] == "in" and [o["name"] for o in r["overdue"]] == ["Ivy"]
+    assert r["overdue"][0]["minutes_late"] > 0 and r["overdue"][0]["verified"] is False
+
+    # a signed-in security monitor (or admin) gets the live banner
+    sm, _ = staff_login(app, "sue", "longpass1")
+    html = sm.get("/").get_data(as_text=True)
+    assert "overdue-banner" in html and "Overdue alerts on" in html
+    feed = sm.get("/api/overdue").json
+    assert [o["name"] for o in feed["overdue"]] == ["Ivy"] and feed["eta_url"] == "/eta"
+    assert client.get("/api/overdue").status_code == 200
+
+    # once Ivy is back, the list is empty
+    with app.app_context():
+        get_db().execute("INSERT INTO punches (employee_id, direction, ts) VALUES (1, 'IN', '2026-01-05T17:00:00')")
+        get_db().commit()
+    assert sm.get("/api/overdue").json["overdue"] == []
+
+
+def test_staff_login_next(app):
+    from timeclock.db import get_db as gdb
+    c = app.test_client()
+    admin_token = csrf_from(c, "/admin/login")
+    c.post("/admin/login", data={"password": "pw", "csrf": admin_token})
+    t = csrf_from(c, "/admin/employees")
+    c.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor", "csrf": t})
+    c.post("/admin/employees/1", data={"action": "set_login", "username": "sue", "password": "longpass1", "csrf": t})
+    s = app.test_client()
+    tok = csrf_from(s, "/staff/login?next=/")
+    r = s.post("/staff/login?next=/", data={"username": "sue", "password": "longpass1", "csrf": tok})
+    assert r.headers["Location"] == "/"
+    s2 = app.test_client()
+    tok = csrf_from(s2, "/staff/login")
+    r = s2.post("/staff/login?next=//evil.example", data={"username": "sue", "password": "longpass1", "csrf": tok})
+    assert r.headers["Location"] == "/staff"

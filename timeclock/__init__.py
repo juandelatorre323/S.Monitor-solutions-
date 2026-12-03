@@ -73,7 +73,8 @@ def create_app(test_config=None):
 
     @app.get("/")
     def kiosk():
-        return render_template("kiosk.html", scan_key=app.config["SCAN_API_KEY"])
+        return render_template("kiosk.html", scan_key=app.config["SCAN_API_KEY"],
+                               overdue_alert=eta.can_see_alert(_current_staff()))
 
     @app.post("/api/scan")
     def api_scan():
@@ -82,6 +83,9 @@ def create_app(test_config=None):
             return jsonify({"status": "error", "message": "Bad scan key"}), 401
         data = request.get_json(silent=True) or request.form
         result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"])
+        # A Security Monitor scanning their own badge sees who is overdue.
+        if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
+            result["overdue"] = eta.overdue_list()
         return jsonify(result), (400 if result["status"] == "invalid" else 200)
 
     @app.get("/api/present")
@@ -137,6 +141,10 @@ def create_app(test_config=None):
             if emp and emp["password_hash"] and check_password_hash(emp["password_hash"], password) \
                     and _staff_allowed(emp):
                 session["staff_id"] = emp["id"]
+                nxt = request.args.get("next", "")
+                # Only follow local paths ("/eta"), never another site ("//evil.example").
+                if nxt.startswith("/") and not nxt.startswith("//"):
+                    return redirect(nxt)
                 return redirect(url_for("staff_log"))
             flash("Wrong username or password, or this account doesn't have Staff Log access.", "error")
         return render_template("staff/login.html")
