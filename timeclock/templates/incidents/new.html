@@ -15,6 +15,14 @@
       <input name="time" value="{{ v.time or now_hm }}" required placeholder="HH:MM" inputmode="numeric"
              pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 21:15">
     </label>
+    {% if not current_site and sites_list|length > 1 %}
+    <label>Site
+      <select name="site_id" required>
+        <option value="">Choose…</option>
+        {% for s in sites_list if s.active %}<option value="{{ s.id }}" {% if (v is defined and v.site_id|string == s.id|string) %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
     <label class="span2">Location <input name="location" value="{{ v.location or '' }}" required maxlength="200"
            placeholder="e.g. Dorm B hallway, parking lot, front desk"></label>
     <label>Incident type

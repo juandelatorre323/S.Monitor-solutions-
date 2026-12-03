@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Choose a site{% endblock %}
+{% block nav %}{% endblock %}
+{% block main_class %}page narrow{% endblock %}
+{% block content %}
+<div class="kiosk-company" style="text-align:center">{{ company }}</div>
+<h1 style="text-align:center">Which site is this kiosk at?</h1>
+<p class="muted" style="text-align:center">Each site has its own kiosk link. Open it on that site's kiosk and bookmark it
+  (or add it to the home screen) so scans are recorded at the right site.</p>
+<div class="site-picker">
+  {% for s in sites %}
+  <a class="site-pick" href="{{ url_for('site_kiosk', code=s.code) }}">
+    <strong>{{ s.name }}</strong>
+    {% if s.address %}<span class="muted">{{ s.address }}</span>{% endif %}
+    <code>/kiosk/{{ s.code }}</code>
+  </a>
+  {% else %}
+  <p class="muted">No active sites. An admin can add one under Sites.</p>
+  {% endfor %}
+</div>
+<p style="text-align:center"><a href="{{ url_for('staff_log') }}">Staff Log</a> · <a href="{{ url_for('dashboard') }}">Admin</a></p>
+{% endblock %}

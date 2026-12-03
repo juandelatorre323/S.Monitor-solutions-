@@ -25,8 +25,8 @@
       <a href="{{ url_for('logbook') }}">Log Book</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       {% if staff_user.category in eta_categories %}<a href="{{ url_for('eta_log') }}">ETA Log</a>{% endif %}
-      <a href="{{ url_for('kiosk') }}">Kiosk</a>
-      <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}</span>
+      <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
+      <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>
       <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="link">Log out</button>
@@ -46,8 +46,21 @@
       <a href="{{ url_for('logbook') }}">Log Book</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       <a href="{{ url_for('eta_log') }}">ETA Log</a>
-      <a href="{{ url_for('kiosk') }}">Kiosk</a>
+      <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}
+      <a href="{{ url_for('locations') }}">Sites</a>
+      {% if sites_list|length > 1 %}
+      <form method="post" action="{{ url_for('switch_site') }}" class="inline site-switch">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '' }}">
+        <label class="sr-only" for="site-switch">Viewing site</label>
+        <select id="site-switch" name="site_id" onchange="this.form.submit()">
+          <option value="">All sites</option>
+          {% for s in sites_list %}<option value="{{ s.id }}" {% if current_site and current_site.id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select>
+        <noscript><button class="small">Go</button></noscript>
+      </form>
+      {% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="link">Log out</button>

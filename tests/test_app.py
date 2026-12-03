@@ -337,8 +337,8 @@ def test_secondary_log(client, app):
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 2
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
-    assert "Ivy,In House Residents,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
-    assert "Hal,Home Detention Residents,Official Call,2026-11-21T09:05:00,Not verified" in csv_text
+    assert "Ivy,In House Residents,Main Site,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
+    assert "Hal,Home Detention Residents,Main Site,Official Call,2026-11-21T09:05:00,Not verified" in csv_text
     client.post("/secondary/1/delete", data={"csrf": token})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 1
@@ -796,3 +796,127 @@ def test_mobile_support(client):
     for icon in data["icons"]:
         assert client.get(icon["src"]).status_code == 200
     assert client.get("/static/icon-180.png").status_code == 200
+
+
+def test_multi_site(client, app):
+    token = login(client)
+    # a second site next to the default "Main Site"
+    client.post("/admin/locations", data={"name": "Downtown", "code": "Downtown", "csrf": token})
+    with app.app_context():
+        assert [r["code"] for r in get_db().execute("SELECT code FROM locations ORDER BY id")] == ["main", "downtown"]
+    assert "already used" in client.post("/admin/locations", data={"name": "X", "code": "downtown", "csrf": token},
+                                         follow_redirects=True).get_data(as_text=True)
+    people = [("Sue", "S1", "security_monitor", 1), ("Dee", "D1", "security_monitor", 2),
+              ("Ivy", "I1", "in_house_resident", 1), ("Rex", "R1", "in_house_resident", 2)]
+    for name, uid, cat, site in people:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat,
+                                              "location_id": site, "csrf": token})
+    for emp_id, user in [(1, "sue"), (2, "dee")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": "longpass1", "csrf": token})
+
+    # kiosk: a chooser at "/", one link per site; scans record the kiosk's site
+    anon = app.test_client()
+    html = anon.get("/").get_data(as_text=True)
+    assert "/kiosk/main" in html and "/kiosk/downtown" in html
+    assert "Downtown" in anon.get("/kiosk/downtown").get_data(as_text=True)
+    assert anon.get("/kiosk/nowhere").status_code == 404
+    assert anon.post("/api/scan", json={"uid": "R1", "site": "downtown"}).json["site"] == "Downtown"
+    anon.post("/api/scan", json={"uid": "I1", "site": "main"})
+    anon.post("/api/scan", json={"uid": "S1", "site": "downtown"})      # Sue visits Downtown
+    with app.app_context():
+        assert [r[0] for r in get_db().execute("SELECT location_id FROM punches ORDER BY id")] == [2, 1, 2]
+    assert sorted(p["name"] for p in anon.get("/api/present?site=downtown").json) == ["Rex", "Sue"]
+    assert [p["name"] for p in anon.get("/api/present?site=main").json] == ["Ivy"]
+
+    sue, _ = staff_login(app, "sue", "longpass1")
+    dee, _ = staff_login(app, "dee", "longpass1")
+    st_sue, st_dee = csrf_from(sue, "/staff"), csrf_from(dee, "/staff")
+
+    # Staff Log: each sees only their own site's people (Sue's own scan still shows at her site)
+    html = sue.get("/staff").get_data(as_text=True)
+    assert "<td>Ivy</td>" in html and "<td>Rex</td>" not in html and "<td>Sue</td>" in html
+    html = dee.get("/staff").get_data(as_text=True)
+    assert "<td>Rex</td>" in html and "<td>Ivy</td>" not in html
+    assert dee.post("/punches/2/tests", data={"ba": "POS", "csrf": st_dee}).status_code == 404   # Ivy's scan
+
+    # Secondary Log: can't log against another site's resident
+    dee.post("/secondary", data={"employee_id": 3, "kind": "pat_down", "date": "2026-11-20", "time": "10:00",
+                                 "csrf": st_dee})
+    dee.post("/secondary", data={"employee_id": 4, "kind": "pat_down", "date": "2026-11-20", "time": "10:00",
+                                 "result": "CLEAR", "csrf": st_dee})
+    with app.app_context():
+        assert [r[0] for r in get_db().execute("SELECT employee_id FROM secondary_log")] == [4]
+    assert sue.post("/secondary/1/result", data={"result": "FOUND", "csrf": st_sue}).status_code == 404
+
+    # Log Book and incident reports carry the writer's site
+    today = datetime.now().strftime("%Y-%m-%d")
+    sue.post("/logbook", data={"kind": "onsite", "onsite_type": "Visitor", "date": today, "time": "00:01",
+                               "details": "Main site visitor", "csrf": st_sue})
+    with app.app_context():
+        assert get_db().execute("SELECT location_id FROM logbook").fetchone()[0] == 1
+    assert "Main site visitor" in sue.get("/logbook").get_data(as_text=True)
+    assert "Main site visitor" not in dee.get("/logbook").get_data(as_text=True)
+    assert dee.post("/logbook/1/result", data={"result": "VERIFIED", "csrf": st_dee}).status_code == 404
+    sue.post("/logbook/incidents/new", data={"date": today, "time": "00:02", "location": "Lobby",
+                                             "type": "Other", "severity": "LOW", "description": "Spill",
+                                             "people": "3", "csrf": st_sue})
+    assert sue.get("/logbook/incidents/1").status_code == 200
+    assert dee.get("/logbook/incidents/1").status_code == 404
+    assert "Lobby" not in dee.get("/logbook/incidents").get_data(as_text=True)
+    # Dee can't name another site's resident in a report
+    r = dee.post("/logbook/incidents/new", data={"date": today, "time": "00:03", "location": "Gate",
+                                                 "type": "Other", "severity": "LOW", "description": "x",
+                                                 "people": "3", "csrf": st_dee})
+    assert "Only In House and Home Detention Residents" in r.get_data(as_text=True)
+
+    # Movement plans and the ETA Log follow the resident's site
+    client.post("/movement/new", data=plan_form(employee_id=4, plan_date="2026-01-05", csrf=token))
+    assert sue.get("/movement/1").status_code == 404 and dee.get("/movement/1").status_code == 200
+    with app.app_context():
+        get_db().execute("DELETE FROM punches WHERE employee_id = 4")          # forget today's scan
+        get_db().execute("INSERT INTO punches (employee_id, direction, ts) VALUES (4, 'OUT', '2026-01-05T08:00:00')")
+        get_db().commit()
+    assert [o["name"] for o in dee.get("/api/overdue").json["overdue"]] == ["Rex"]
+    assert sue.get("/api/overdue").json["overdue"] == []
+    assert "Rex" not in sue.get("/eta").get_data(as_text=True)
+    with app.app_context():
+        eta_id = get_db().execute("SELECT id FROM eta_log").fetchone()[0]
+    assert sue.post(f"/eta/{eta_id}/verify", data={"verified": "1", "csrf": st_sue}).status_code == 404
+    # a monitor's badge scan lists overdue residents at the kiosk's site
+    assert [o["name"] for o in anon.post("/api/scan", json={"uid": "D1", "site": "downtown"}).json["overdue"]] == ["Rex"]
+
+    # admin: all sites by default, or one site with the switcher
+    html = client.get("/admin").get_data(as_text=True)
+    assert "/kiosk/downtown" in html and "View site" in html
+    client.post("/admin/site", data={"site_id": 2, "next": "/admin/employees", "csrf": token})
+    html = client.get("/admin/employees").get_data(as_text=True)
+    assert "<td>Rex</td>" in html and "<td>Ivy</td>" not in html and "Employees · Downtown" in html
+    client.post("/admin/site", data={"site_id": "", "csrf": token})
+    html = client.get("/admin/employees").get_data(as_text=True)
+    assert "<td>Rex</td>" in html and "<td>Ivy</td>" in html
+    csv_text = client.get("/admin/export.csv?start=2000-01-01&end=2100-01-01").get_data(as_text=True)
+    assert "home_site,scanned_at_site" in csv_text and "Sue,Security Monitors,S1,Onsite" in csv_text
+    assert ",Main Site,Downtown" in csv_text                            # Sue scanned in at Downtown
+
+    # a site with people can't be deleted; moving them frees it up
+    r = client.post("/admin/locations/2", data={"action": "delete", "csrf": token}, follow_redirects=True)
+    assert "Move everyone" in r.get_data(as_text=True)
+    # deactivating a site takes its kiosk offline
+    client.post("/admin/locations/2", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    assert anon.get("/kiosk/downtown").status_code == 404
+    assert "Scan your tag" in anon.get("/").get_data(as_text=True)     # one active site left: "/" is its kiosk
+
+
+def test_existing_data_moves_to_default_site(app):
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT name, code FROM locations").fetchall()[0][:] == ("Main Site", "main")
+    add_emp(app, "Ana", "A1")                            # inserted without a site
+    scan(app, "A1", T0)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT location_id FROM employees").fetchone()[0] == 1
+        assert db.execute("SELECT location_id FROM punches").fetchone()[0] == 1
+    # with one site, "/" is that site's kiosk
+    assert "Scan your tag" in app.test_client().get("/").get_data(as_text=True)

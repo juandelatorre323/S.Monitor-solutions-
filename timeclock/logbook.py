@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
-from . import eta
+from . import eta, sites
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
 
@@ -24,12 +24,12 @@ KINDS = {"onsite": "Onsite activity", "offsite": "Offsite verification"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
-def system_events(start, end, employee_id=None):
-    """Events recorded elsewhere in the app, as timeline rows."""
+def system_events(start, end, employee_id=None, site_id=None):
+    """Events recorded elsewhere in the app, as timeline rows (for one site's people, or all)."""
     db = get_db()
     lo, hi = start + "T00:00:00", end + "T23:59:59"
-    emp_sql = " AND e.id = ?" if employee_id else ""
-    emp_arg = (employee_id,) if employee_id else ()
+    emp_sql = (" AND e.id = ?" if employee_id else "") + (" AND e.location_id = ?" if site_id else "")
+    emp_arg = tuple(x for x in (employee_id, site_id) if x)
     events = []
 
     for p in db.execute(f"""SELECT p.*, e.name, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
@@ -74,9 +74,10 @@ def register(app, staff_required, current_staff):
 
     def residents():
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        where, args = sites.scope("location_id")
         return get_db().execute(
-            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) ORDER BY active DESC, "
-            "name COLLATE NOCASE", RESIDENT_CATEGORIES).fetchall()
+            f"SELECT id, name, category FROM employees WHERE category IN ({marks}){where} ORDER BY active DESC, "
+            "name COLLATE NOCASE", (*RESIDENT_CATEGORIES, *args)).fetchall()
 
     @app.get("/logbook")
     @staff_required
@@ -91,9 +92,10 @@ def register(app, staff_required, current_staff):
         # "system" is a checkbox: present in the query string only when ticked. Default on.
         show_system = "system" in request.args or not request.args
 
+        site_where, site_args = sites.scope("b.location_id")
         sql = ["""SELECT b.*, e.name, e.category AS emp_category FROM logbook b
-                  LEFT JOIN employees e ON e.id = b.employee_id WHERE b.ts BETWEEN ? AND ?"""]
-        args = [start + "T00:00:00", end + "T23:59:59"]
+                  LEFT JOIN employees e ON e.id = b.employee_id WHERE b.ts BETWEEN ? AND ?""" + site_where]
+        args = [start + "T00:00:00", end + "T23:59:59", *site_args]
         if kind in KINDS:
             sql.append("AND b.kind = ?")
             args.append(kind)
@@ -103,14 +105,16 @@ def register(app, staff_required, current_staff):
         entries = [dict(r, source="entry") for r in get_db().execute(" ".join(sql), args)]
         if show_system and kind in ("", "system"):
             eta.sync()
-            entries += [dict(ev, source="system") for ev in system_events(start, end, emp_id)]
+            entries += [dict(ev, source="system")
+                        for ev in system_events(start, end, emp_id, sites.current_site_id())]
         if kind == "system":
             entries = [e for e in entries if e["source"] == "system"]
         entries.sort(key=lambda e: e["ts"], reverse=True)
 
         return render_template(
             "logbook.html", entries=entries[:3000], residents=residents(),
-            open_incidents=get_db().execute("SELECT COUNT(*) FROM incidents WHERE status != 'CLOSED'").fetchone()[0],
+            open_incidents=get_db().execute("SELECT COUNT(*) FROM incidents i WHERE status != 'CLOSED'"
+                                            + site_where.replace("b.", "i."), site_args).fetchone()[0],
             onsite_types=ONSITE_TYPES, verify_methods=VERIFY_METHODS, results=RESULTS, kinds=KINDS,
             f={"start": start, "end": end, "kind": kind, "employee": emp_id, "system": show_system},
             today=today, now_hm=now().strftime("%H:%M"),
@@ -142,6 +146,8 @@ def register(app, staff_required, current_staff):
         if not details:
             errors.append("Describe what happened.")
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
+        if emp is not None and not sites.in_scope(emp["location_id"]):
+            emp = None
         if kind == "onsite":
             if category not in ONSITE_TYPES:
                 errors.append("Pick an activity type.")
@@ -162,11 +168,12 @@ def register(app, staff_required, current_staff):
 
         by, at = who(), fmt(now())
         db = get_db()
+        site_id = sites.site_for_new_record(f.get("site_id", type=int), emp)
         db.execute("""INSERT INTO logbook (ts, kind, category, employee_id, contact, details, result,
-                                         result_by, result_at, created_by, created_at)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                         result_by, result_at, created_by, created_at, location_id)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                    (ts, kind, category, emp_id, contact, details, result,
-                    by if result else None, at if result else None, by, at))
+                    by if result else None, at if result else None, by, at, site_id))
         msg = f"{KINDS[kind]} added to the Log Book."
         if result == "VERIFIED":
             msg += _mark_eta_verified(emp_id, by, at)
@@ -189,7 +196,10 @@ def register(app, staff_required, current_staff):
     @staff_required
     def logbook_result(entry_id):
         row = get_db().execute("SELECT * FROM logbook WHERE id = ?", (entry_id,)).fetchone()
-        if row is None or row["kind"] != "offsite" or row["voided_at"]:
+        if row is None:
+            abort(404)
+        sites.require(row["location_id"])
+        if row["kind"] != "offsite" or row["voided_at"]:
             abort(400)
         result = request.form.get("result", "") or None
         if result and result not in RESULTS:
@@ -208,6 +218,10 @@ def register(app, staff_required, current_staff):
     def logbook_void(entry_id):
         if not session.get("admin"):
             abort(403)
+        row = get_db().execute("SELECT location_id FROM logbook WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(row["location_id"])
         reason = request.form.get("reason", "").strip()[:300]
         if not reason:
             flash("Give a reason for voiding the entry.", "error")

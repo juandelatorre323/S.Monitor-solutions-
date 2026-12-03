@@ -8,11 +8,12 @@ import sqlite3
 from datetime import timedelta
 from functools import wraps
 
-from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template,
+from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import clock, eta, incidents, logbook, movement
+from . import clock, eta, incidents, logbook, movement, sites
+from .sites import current_staff as _current_staff, staff_allowed as _staff_allowed
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
@@ -84,10 +85,35 @@ def create_app(test_config=None):
 
     # ---------------------------------------------------------------- kiosk
 
+    def _kiosk_site(code):
+        """Site named in a kiosk link or scan (?site=<code>); None when not given."""
+        if not code:
+            return None
+        site = sites.site_by_code(code)
+        if site is None:
+            abort(404, "No site with that kiosk code.")
+        return site
+
     @app.get("/")
     def kiosk():
-        return render_template("kiosk.html", scan_key=app.config["SCAN_API_KEY"],
-                               overdue_alert=eta.can_see_alert(_current_staff()))
+        # One site: this is its kiosk. Several: pick a site (each has its own kiosk link).
+        active = sites.all_sites(active_only=True)
+        if len(active) == 1:
+            return _render_kiosk(active[0])
+        return render_template("kiosk_sites.html", sites=active)
+
+    @app.get("/kiosk/<code>")
+    def site_kiosk(code):
+        site = _kiosk_site(code)
+        if not site["active"]:
+            abort(404, "This site is not active.")
+        return _render_kiosk(site)
+
+    def _render_kiosk(site):
+        staff = _current_staff()
+        # Overdue banner: the admin, or a Security Monitor / Case Manager from this site.
+        alert = eta.can_see_alert(staff) and (session.get("admin") or staff["location_id"] == site["id"])
+        return render_template("kiosk.html", site=site, scan_key=app.config["SCAN_API_KEY"], overdue_alert=alert)
 
     @app.post("/api/scan")
     def api_scan():
@@ -95,17 +121,24 @@ def create_app(test_config=None):
         if key and not hmac.compare_digest(key, request.headers.get("X-Scan-Key", "")):
             return jsonify({"status": "error", "message": "Bad scan key"}), 401
         data = request.get_json(silent=True) or request.form
-        result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"])
-        # A Security Monitor or Case Manager scanning their own badge sees who is overdue.
+        site = _kiosk_site(data.get("site") or request.args.get("site"))
+        result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"],
+                                   site_id=site["id"] if site else None)
+        # A Security Monitor or Case Manager scanning their own badge sees who is overdue at the
+        # site they scanned at.
         if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
-            result["overdue"] = eta.overdue_list()
+            result["overdue"] = eta.overdue_list(site["id"] if site else result["location_id"])
+        result.pop("location_id", None)
+        if site:
+            result["site"] = site["name"]
         return jsonify(result), (400 if result["status"] == "invalid" else 200)
 
     @app.get("/api/present")
     def api_present():
+        site = _kiosk_site(request.args.get("site"))
         return jsonify([{"name": r["name"], "since": r["since"], "category": r["category"],
                          "category_label": CATEGORY_LABELS.get(r["category"], r["category"])}
-                        for r in clock.currently_in()])
+                        for r in clock.currently_in(site["id"] if site else None)])
 
     # ---------------------------------------------------------------- auth
 
@@ -182,24 +215,31 @@ def create_app(test_config=None):
         results = _results_filter()
         return render_template(
             "staff/log.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results),
-            employees=get_db().execute(
-                "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results,
+                                        site_id=sites.current_site_id()),
+            employees=_people(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
                "results": results},
             result_filters=clock.RESULT_FILTERS,
         )
+
+    def _people():
+        """Everyone at the current site, for filter dropdowns."""
+        where, args = sites.scope("location_id")
+        return get_db().execute(f"SELECT id, name, category FROM employees WHERE 1=1{where} "
+                                "ORDER BY name COLLATE NOCASE", args).fetchall()
 
     @app.post("/punches/<int:punch_id>/tests")
     @staff_required
     def set_tests(punch_id):
         """Record BA/UA results on a resident's scan. Each field is POS, NEG or empty (not tested)."""
         db = get_db()
-        row = db.execute("""SELECT p.*, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
-                            WHERE p.id = ?""", (punch_id,)).fetchone()
+        row = db.execute("""SELECT p.*, e.category, e.location_id AS home_site FROM punches p
+                            JOIN employees e ON e.id = p.employee_id WHERE p.id = ?""", (punch_id,)).fetchone()
         wants_json = request.headers.get("X-Requested-With") == "fetch"
         if row is None:
             abort(404)
+        sites.require(row["home_site"])
         if row["category"] not in RESIDENT_CATEGORIES:
             msg = "BA/UA results can only be recorded for In House and Home Detention Residents."
             if wants_json:
@@ -235,9 +275,9 @@ def create_app(test_config=None):
         return emp_id, start, end, (kind if kind in SECONDARY_TYPES else None)
 
     def _query_secondary(emp_id=None, start=None, end=None, kind=None, limit=None):
-        sql = ["""SELECT s.*, e.name, e.category FROM secondary_log s
-                  JOIN employees e ON e.id = s.employee_id WHERE 1=1"""]
-        args = []
+        where, args = sites.scope("e.location_id")
+        sql = ["""SELECT s.*, e.name, e.category, e.location_id FROM secondary_log s
+                  JOIN employees e ON e.id = s.employee_id WHERE 1=1""" + where]
         for cond, val in (("s.employee_id = ?", emp_id), ("s.kind = ?", kind),
                           ("s.ts >= ?", start and start + "T00:00:00"),
                           ("s.ts <= ?", end and end + "T23:59:59")):
@@ -251,9 +291,10 @@ def create_app(test_config=None):
 
     def _residents():
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        where, args = sites.scope("location_id")
         return get_db().execute(
-            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1 "
-            "ORDER BY name COLLATE NOCASE", RESIDENT_CATEGORIES).fetchall()
+            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1{where} "
+            "ORDER BY name COLLATE NOCASE", (*RESIDENT_CATEGORIES, *args)).fetchall()
 
     @app.get("/secondary")
     @staff_required
@@ -284,7 +325,7 @@ def create_app(test_config=None):
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
         if kind not in SECONDARY_TYPES or not ts:
             flash("Pick a type, a date and a 24-hour time (HH:MM).", "error")
-        elif emp is None or emp["category"] not in RESIDENT_CATEGORIES:
+        elif emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
             flash("Pick an In House or Home Detention Resident.", "error")
         elif result and result not in SECONDARY_TYPES[kind]["results"]:
             flash("Invalid result.", "error")
@@ -302,9 +343,11 @@ def create_app(test_config=None):
     @staff_required
     def set_secondary_result(entry_id):
         db = get_db()
-        row = db.execute("SELECT * FROM secondary_log WHERE id = ?", (entry_id,)).fetchone()
+        row = db.execute("""SELECT s.*, e.location_id FROM secondary_log s JOIN employees e ON e.id = s.employee_id
+                            WHERE s.id = ?""", (entry_id,)).fetchone()
         if row is None:
             abort(404)
+        sites.require(row["location_id"])
         result = request.form.get("result", "") or None
         if result and result not in SECONDARY_TYPES.get(row["kind"], {}).get("results", {}):
             abort(400, "Invalid result.")
@@ -320,6 +363,10 @@ def create_app(test_config=None):
     @app.post("/secondary/<int:entry_id>/delete")
     @admin_required
     def delete_secondary(entry_id):
+        row = get_db().execute("SELECT employee_id FROM secondary_log WHERE id = ?", (entry_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(sites.employee_site(row["employee_id"]))
         get_db().execute("DELETE FROM secondary_log WHERE id = ?", (entry_id,))
         get_db().commit()
         flash("Entry deleted.", "ok")
@@ -331,11 +378,13 @@ def create_app(test_config=None):
         emp_id, start, end, kind = _secondary_filters()
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["id", "resident", "category", "type", "timestamp", "result", "note",
+        w.writerow(["id", "resident", "category", "site", "type", "timestamp", "result", "note",
                     "logged_by", "logged_at", "result_set_by", "result_set_at"])
+        site_names = sites.names()
         for r in reversed(_query_secondary(emp_id, start, end, kind)):
             t = SECONDARY_TYPES.get(r["kind"], {"label": r["kind"], "results": {}})
-            w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]), t["label"],
+            w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
+                        site_names.get(r["location_id"], ""), t["label"],
                         r["ts"], t["results"].get(r["result"], ""), r["note"], r["created_by"], r["created_at"],
                         r["updated_by"] or "", r["updated_at"] or ""])
         name = f"secondary-log-{start or 'all'}-to-{end or 'all'}.csv"
@@ -349,26 +398,46 @@ def create_app(test_config=None):
     def dashboard():
         today = now().strftime("%Y-%m-%d")
         db = get_db()
-        present = clock.currently_in()
+        sid = sites.current_site_id()
+        present = clock.currently_in(sid)
+        where, args = sites.scope("location_id")
+        # Unregistered tags: those seen at this site's kiosk (or anywhere, when viewing all sites).
+        unknown_where = " WHERE location_id = ? OR location_id IS NULL" if sid else ""
         return render_template(
             "admin/dashboard.html",
             present=present,
             present_by_cat={k: sum(1 for p in present if p["category"] == k) for k, _ in CATEGORIES},
-            today_punches=clock.query_punches(start=today, end=today),
-            unknown=db.execute("SELECT * FROM unknown_scans ORDER BY last_seen DESC").fetchall(),
-            employee_count=db.execute("SELECT COUNT(*) FROM employees WHERE active = 1").fetchone()[0],
-            overdue=eta.overdue_count(),
+            today_punches=clock.query_punches(start=today, end=today, site_id=sid),
+            unknown=db.execute(f"SELECT * FROM unknown_scans{unknown_where} ORDER BY last_seen DESC",
+                               args).fetchall(),
+            employee_count=db.execute(f"SELECT COUNT(*) FROM employees WHERE active = 1{where}",
+                                      args).fetchone()[0],
+            overdue=eta.overdue_count(sid),
+            site_summary=None if sid else _site_summary(),
         )
+
+    def _site_summary():
+        """Per-site numbers for the all-sites dashboard."""
+        rows = []
+        present = clock.currently_in()
+        for site in sites.all_sites():
+            rows.append({"site": site,
+                         "onsite": sum(1 for p in present if p["at_site"] == site["id"]),
+                         "people": get_db().execute("SELECT COUNT(*) FROM employees WHERE active = 1 AND "
+                                                    "location_id = ?", (site["id"],)).fetchone()[0],
+                         "overdue": eta.overdue_count(site["id"])})
+        return rows
 
     @app.get("/admin/employees")
     @admin_required
     def employees():
+        where, args = sites.scope("e.location_id")
         rows = get_db().execute(
-            """SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id
+            f"""SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_dir,
                            (SELECT ts FROM punches WHERE employee_id = e.id
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_ts
-               FROM employees e ORDER BY e.active DESC, e.name COLLATE NOCASE"""
+               FROM employees e WHERE 1=1{where} ORDER BY e.active DESC, e.name COLLATE NOCASE""", args
         ).fetchall()
         cat = request.args.get("category") or ""
         counts = {k: sum(1 for r in rows if r["category"] == k) for k, _ in CATEGORIES}
@@ -383,16 +452,20 @@ def create_app(test_config=None):
         name = request.form.get("name", "").strip()
         uid = normalize_uid(request.form.get("tag_uid"))
         category = request.form.get("category", DEFAULT_CATEGORY)
+        site_id = request.form.get("location_id", type=int) or sites.current_site_id() or sites.default_site_id()
         if not name or not uid:
             flash("Name and tag are both required.", "error")
             return redirect(url_for("employees", uid=uid))
         if category not in CATEGORY_LABELS:
             flash("Pick a valid category.", "error")
             return redirect(url_for("employees", uid=uid))
+        if sites.get_site(site_id) is None:
+            flash("Pick a site.", "error")
+            return redirect(url_for("employees", uid=uid))
         db = get_db()
         try:
-            db.execute("INSERT INTO employees (name, tag_uid, category, created_at) VALUES (?, ?, ?, ?)",
-                       (name, uid, category, fmt(now())))
+            db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id) "
+                       "VALUES (?, ?, ?, ?, ?)", (name, uid, category, fmt(now()), site_id))
             db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
             db.commit()
             flash(f"Added {name} ({CATEGORY_LABELS[category]}) with tag {uid}.", "ok")
@@ -426,14 +499,17 @@ def create_app(test_config=None):
             uid = normalize_uid(request.form.get("tag_uid"))
             active = 1 if request.form.get("active") else 0
             category = request.form.get("category", "")
+            site_id = request.form.get("location_id", type=int) or emp["location_id"]
             if not name or not uid:
                 flash("Name and tag are both required.", "error")
             elif category not in CATEGORY_LABELS:
                 flash("Pick a valid category.", "error")
+            elif sites.get_site(site_id) is None:
+                flash("Pick a site.", "error")
             else:
                 try:
-                    db.execute("UPDATE employees SET name = ?, tag_uid = ?, category = ?, active = ? "
-                               "WHERE id = ?", (name, uid, category, active, emp_id))
+                    db.execute("UPDATE employees SET name = ?, tag_uid = ?, category = ?, active = ?, "
+                               "location_id = ? WHERE id = ?", (name, uid, category, active, site_id, emp_id))
                     db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
                     db.commit()
                     flash("Saved.", "ok")
@@ -465,10 +541,10 @@ def create_app(test_config=None):
             start = end = now().strftime("%Y-%m-%d")
         return render_template(
             "admin/logs.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results),
-            report=clock.hours_report(emp_id, start, end, category=cat),
-            employees=get_db().execute(
-                "SELECT id, name, category FROM employees ORDER BY name COLLATE NOCASE").fetchall(),
+            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results,
+                                        site_id=sites.current_site_id()),
+            report=clock.hours_report(emp_id, start, end, category=cat, site_id=sites.current_site_id()),
+            employees=_people(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
                "results": results},
             result_filters=clock.RESULT_FILTERS,
@@ -490,6 +566,8 @@ def create_app(test_config=None):
             ts = None
         if not emp_id or direction not in ("IN", "OUT") or not ts:
             flash("Pick an employee, Onsite/Offsite and a time.", "error")
+        elif not sites.in_scope(sites.employee_site(emp_id)) or sites.employee_site(emp_id) is None:
+            flash("That person isn't at the site you're viewing.", "error")
         else:
             get_db().execute(
                 "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'manual')",
@@ -501,6 +579,10 @@ def create_app(test_config=None):
     @app.post("/admin/punches/<int:punch_id>/delete")
     @admin_required
     def delete_punch(punch_id):
+        row = get_db().execute("SELECT employee_id FROM punches WHERE id = ?", (punch_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(sites.employee_site(row["employee_id"]))
         get_db().execute("DELETE FROM punches WHERE id = ?", (punch_id,))
         get_db().commit()
         flash("Punch deleted.", "ok")
@@ -510,12 +592,14 @@ def create_app(test_config=None):
     @admin_required
     def export_csv():
         emp_id, start, end, cat = _filters()
+        sid = sites.current_site_id()
+        site_names = sites.names()
         kind = request.args.get("kind", "punches")
         buf = io.StringIO()
         w = csv.writer(buf)
         if kind == "hours":
             w.writerow(["employee", "category", "onsite", "offsite", "hours", "note"])
-            for r in clock.hours_report(emp_id, start, end, category=cat):
+            for r in clock.hours_report(emp_id, start, end, category=cat, site_id=sid):
                 label = CATEGORY_LABELS.get(r["category"], r["category"])
                 for s in r["shifts"]:
                     note = "missing offsite" if s["missing_out"] else ("still onsite" if s.get("open") else "")
@@ -523,44 +607,28 @@ def create_app(test_config=None):
                 w.writerow([r["name"], label, "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
         else:
             w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source",
-                        "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at"])
+                        "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at",
+                        "home_site", "scanned_at_site"])
             for p in reversed(clock.query_punches(emp_id, start, end, category=cat,
-                                                  results=_results_filter())):
+                                                  results=_results_filter(), site_id=sid)):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
                             p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"],
                             TEST_RESULTS.get(p["ba_result"], ""), TEST_RESULTS.get(p["ua_result"], ""),
-                            p["tests_by"] or "", p["tests_at"] or ""])
+                            p["tests_by"] or "", p["tests_at"] or "",
+                            site_names.get(p["home_site"], ""), site_names.get(p["location_id"], "")])
         res = _results_filter() if kind != "hours" else ""
         name = (f"timeclock-{kind}-{cat + '-' if cat else ''}{res.replace('_', '-') + '-' if res else ''}"
                 f"{start or 'all'}-to-{end or 'all'}.csv")
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
+    sites.register(app, admin_required)
     movement.register(app, staff_required, _current_staff)
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
     incidents.register(app, staff_required, _current_staff)
 
     return app
-
-
-def _staff_allowed(emp):
-    return bool(emp["active"]) and emp["category"] in STAFF_CATEGORIES
-
-
-def _current_staff():
-    """The signed-in staff member, or None. Rechecked on every request, so deactivating
-    someone or moving them out of a staff category ends their access straight away."""
-    if "staff_user" not in g:
-        g.staff_user = None
-        sid = session.get("staff_id")
-        if sid:
-            emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (sid,)).fetchone()
-            if emp and emp["password_hash"] and _staff_allowed(emp):
-                g.staff_user = emp
-            else:
-                session.pop("staff_id", None)
-    return g.staff_user
 
 
 def _set_staff_login(emp):

@@ -13,6 +13,7 @@
   </a>
   {% endif %}
   <div class="kiosk-company">{{ company }}</div>
+  {% if sites_list|length > 1 %}<div class="kiosk-site">{{ site.name }}</div>{% endif %}
   <div id="clock" class="kiosk-clock">--:--</div>
   <div id="date" class="kiosk-date"></div>
 
@@ -36,16 +37,17 @@
   <div class="admin-link">
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
     {% if overdue_alert %}<span class="monitor-on">Overdue alerts on</span> ·
-    {% else %}<a href="{{ url_for('staff_login', next='/') }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff alert sign-in</a> ·{% endif %}
+    {% else %}<a href="{{ url_for('staff_login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff alert sign-in</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
   </div>
 </aside>
 
 <script>
+  window.SITE = {{ site.code|tojson }};
   window.SCAN_URL = "{{ url_for('api_scan') }}";
-  window.PRESENT_URL = "{{ url_for('api_present') }}";
+  window.PRESENT_URL = {{ url_for('api_present', site=site.code)|tojson }};
   window.SCAN_KEY = {{ scan_key|tojson }};
-  window.OVERDUE_URL = {{ (url_for('api_overdue') if overdue_alert else '')|tojson }};
+  window.OVERDUE_URL = {{ (url_for('api_overdue', site=site.code) if overdue_alert else '')|tojson }};
 </script>
 <script src="{{ url_for('static', filename='kiosk.js') }}"></script>
 {% endblock %}

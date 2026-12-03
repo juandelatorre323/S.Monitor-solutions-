@@ -40,6 +40,17 @@ SECONDARY_TYPES = {
 }
 
 SCHEMA = """
+-- Sites (locations) using the app. Every person belongs to one site.
+CREATE TABLE IF NOT EXISTS locations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    code        TEXT NOT NULL UNIQUE,         -- used in the kiosk link: /kiosk/<code>
+    address     TEXT NOT NULL DEFAULT '',
+    phone       TEXT NOT NULL DEFAULT '',
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS employees (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL,
@@ -244,8 +255,47 @@ def init_db(app):
             db.execute("ALTER TABLE logbook ADD COLUMN incident_id INTEGER REFERENCES incidents(id)")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_username "
                    "ON employees(username COLLATE NOCASE)")
+        _migrate_sites(db)
         db.commit()
     app.teardown_appcontext(close_db)
+
+
+DEFAULT_SITE = ("Main Site", "main")
+
+
+def _migrate_sites(db):
+    """Multi-site support. Existing data moves to a default site so nothing is lost."""
+    if db.execute("SELECT COUNT(*) FROM locations").fetchone()[0] == 0:
+        db.execute("INSERT INTO locations (name, code, created_at) VALUES (?, ?, ?)",
+                   (*DEFAULT_SITE, fmt(now())))
+    for table, col in (("employees", "location_id"), ("punches", "location_id"), ("logbook", "location_id"),
+                       ("incidents", "location_id"), ("unknown_scans", "location_id")):
+        cols = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        if col not in cols:
+            db.execute(f"ALTER TABLE {table} ADD COLUMN {col} INTEGER REFERENCES locations(id)")
+    first = "(SELECT MIN(id) FROM locations)"
+    db.execute(f"UPDATE employees SET location_id = {first} WHERE location_id IS NULL")
+    # A scan's site is where it was made; older scans were made at the person's own site.
+    db.execute("""UPDATE punches SET location_id = (SELECT location_id FROM employees e
+                  WHERE e.id = punches.employee_id) WHERE location_id IS NULL""")
+    for table, who in (("logbook", "employee_id"), ("incidents", None)):
+        if who:
+            db.execute(f"""UPDATE {table} SET location_id = (SELECT location_id FROM employees e
+                           WHERE e.id = {table}.{who}) WHERE location_id IS NULL""")
+        db.execute(f"UPDATE {table} SET location_id = {first} WHERE location_id IS NULL")
+    db.execute(f"UPDATE unknown_scans SET location_id = {first} WHERE location_id IS NULL")
+    db.executescript(f"""
+        CREATE INDEX IF NOT EXISTS idx_employees_site ON employees(location_id);
+        CREATE INDEX IF NOT EXISTS idx_punches_site ON punches(location_id, ts);
+        -- Anything added without a site gets a sensible one.
+        CREATE TRIGGER IF NOT EXISTS employees_default_site AFTER INSERT ON employees
+            WHEN NEW.location_id IS NULL
+            BEGIN UPDATE employees SET location_id = {first} WHERE id = NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS punches_default_site AFTER INSERT ON punches
+            WHEN NEW.location_id IS NULL
+            BEGIN UPDATE punches SET location_id = (SELECT location_id FROM employees
+                  WHERE id = NEW.employee_id) WHERE id = NEW.id; END;
+    """)
 
 
 def normalize_uid(raw):

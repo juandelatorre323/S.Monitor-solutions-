@@ -4,7 +4,7 @@
 {% block content %}
 <p class="no-print"><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All incident reports</a></p>
 <div class="row space-between">
-  <h1>Incident report #{{ inc.id }}</h1>
+  <h1>Incident report #{{ inc.id }}{% if sites_list|length > 1 %} <small class="muted">· {{ site_names[inc.location_id] }}</small>{% endif %}</h1>
   <button type="button" class="no-print" onclick="window.print()">Print</button>
 </div>
 <p>

@@ -79,7 +79,7 @@
     try {
       const headers = { "Content-Type": "application/json" };
       if (window.SCAN_KEY) headers["X-Scan-Key"] = window.SCAN_KEY;
-      const res = await fetch(window.SCAN_URL, { method: "POST", headers, body: JSON.stringify({ uid }) });
+      const res = await fetch(window.SCAN_URL, { method: "POST", headers, body: JSON.stringify({ uid, site: window.SITE }) });
       const r = await res.json();
       switch (r.status) {
         case "in":

@@ -1,7 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<h1>Dashboard{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
+
+{% if site_summary and site_summary|length > 1 %}
+<section class="card">
+  <h2>Sites</h2>
+  <table>
+    <tr><th>Site</th><th>Onsite now</th><th>Active people</th><th>Residents overdue</th><th>Kiosk</th><th></th></tr>
+    {% for r in site_summary %}
+    <tr class="{{ '' if r.site.active else 'inactive' }}">
+      <td><strong>{{ r.site.name }}</strong>{% if not r.site.active %} <span class="muted">(inactive)</span>{% endif %}</td>
+      <td>{{ r.onsite }}</td>
+      <td>{{ r.people }}</td>
+      <td>{% if r.overdue %}<span class="bad"><strong>{{ r.overdue }}</strong></span>{% else %}0{% endif %}</td>
+      <td><a href="{{ url_for('site_kiosk', code=r.site.code) }}"><code>/kiosk/{{ r.site.code }}</code></a></td>
+      <td class="actions">
+        <form method="post" action="{{ url_for('switch_site') }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="site_id" value="{{ r.site.id }}">
+          <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
+          <button class="small">View site</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
 
 <div class="stats">
   <div class="stat"><span>{{ present|length }}</span>onsite now</div>

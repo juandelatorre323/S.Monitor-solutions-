@@ -8,6 +8,9 @@ work directly with the kiosk page in a browser.
 
     # anything that prints one tag ID per line, e.g. a Raspberry Pi RC522 script
     my_rc522_script.py | python reader_bridge.py
+
+    # with several sites, say which site this reader is at (its kiosk code)
+    python reader_bridge.py --serial /dev/ttyUSB0 --site downtown
 """
 import argparse
 import json
@@ -17,10 +20,10 @@ import urllib.error
 import urllib.request
 
 
-def send(server, uid, key):
+def send(server, uid, key, site=""):
     req = urllib.request.Request(
         server.rstrip("/") + "/api/scan",
-        data=json.dumps({"uid": uid}).encode(),
+        data=json.dumps({"uid": uid, **({"site": site} if site else {})}).encode(),
         headers={"Content-Type": "application/json", **({"X-Scan-Key": key} if key else {})},
         method="POST",
     )
@@ -45,6 +48,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--server", default=os.environ.get("TIMECLOCK_URL", "http://127.0.0.1:5000"))
     p.add_argument("--key", default=os.environ.get("SCAN_API_KEY", ""), help="matches SCAN_API_KEY on the server")
+    p.add_argument("--site", default=os.environ.get("TIMECLOCK_SITE", ""),
+                   help="kiosk code of the site this reader is at (Admin → Sites)")
     p.add_argument("--serial", help="serial port, e.g. /dev/ttyUSB0 or COM3")
     p.add_argument("--baud", type=int, default=9600)
     a = p.parse_args()
@@ -56,7 +61,7 @@ def main():
         if not uid:
             continue
         try:
-            r = send(a.server, uid, a.key)
+            r = send(a.server, uid, a.key, a.site)
         except OSError as e:
             print(f"{uid}: server unreachable ({e})", file=sys.stderr)
             continue

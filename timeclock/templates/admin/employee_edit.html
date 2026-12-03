@@ -15,6 +15,13 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
+  {% if sites_list|length > 1 %}
+  <label>Site
+    <select name="location_id" required>
+    {% for s in sites_list %}<option value="{{ s.id }}" {% if emp.location_id == s.id %}selected{% endif %}>{{ s.name }}{% if not s.active %} (inactive){% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
   <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can scan onsite/offsite)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>

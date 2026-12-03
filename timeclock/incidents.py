@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
+from . import sites
 from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
 
 TYPES = ["Altercation / fight", "Contraband", "Substance use", "Medical emergency", "Injury",
@@ -47,9 +48,10 @@ def register(app, staff_required, current_staff):
 
     def residents():
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        where, args = sites.scope("location_id")
         return get_db().execute(
-            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1 "
-            "ORDER BY name COLLATE NOCASE", RESIDENT_CATEGORIES).fetchall()
+            f"SELECT id, name, category, location_id FROM employees WHERE category IN ({marks}) AND active = 1"
+            f"{where} ORDER BY name COLLATE NOCASE", (*RESIDENT_CATEGORIES, *args)).fetchall()
 
     @app.context_processor
     def _incident_ctx():
@@ -62,7 +64,8 @@ def register(app, staff_required, current_staff):
         emp_id = request.args.get("employee", type=int)
         start = request.args.get("start", "")
         end = request.args.get("end", "")
-        sql, args = ["SELECT i.* FROM incidents i WHERE 1=1"], []
+        site_where, args = sites.scope("i.location_id")
+        sql = ["SELECT i.* FROM incidents i WHERE 1=1" + site_where]
         if status in STATUSES:
             sql.append("AND i.status = ?")
             args.append(status)
@@ -89,12 +92,13 @@ def register(app, staff_required, current_staff):
             return render_template("incidents/new.html", v={}, picked=[], residents=residents(), types=TYPES,
                                    severities=SEVERITIES, notify=NOTIFY, today=now().strftime("%Y-%m-%d"),
                                    now_hm=now().strftime("%H:%M"))
-        v = {k: f.get(k, "").strip() for k in ("date", "time", "location", "type", "severity", "description",
+        v = {k: f.get(k, "").strip() for k in ("date", "time", "site_id", "location", "type", "severity", "description",
                                                 "actions_taken", "witnesses", "injury_details", "follow_up_details")}
         flags = {k: 1 if f.get(k) else 0 for k in ("injuries", "police", "medical", "follow_up")}
         notified = [n for n in f.getlist("notified") if n in NOTIFY]
         picked = [int(x) for x in f.getlist("people") if x.isdigit()]
-        valid_ids = {r["id"] for r in residents()}
+        people_rows = residents()
+        valid_ids = {r["id"] for r in people_rows}
 
         errors = []
         try:
@@ -132,16 +136,18 @@ def register(app, staff_required, current_staff):
         for k, n in limits.items():
             v[k] = v[k][:n]
         by, at = who(), fmt(now())
+        first = next((r for r in people_rows if picked and r["id"] == picked[0]), None)
+        site_id = sites.site_for_new_record(f.get("site_id", type=int), first)
         db = get_db()
         cur = db.execute(
             """INSERT INTO incidents (occurred_at, location, type, severity, description, actions_taken, witnesses,
                                       injuries, injury_details, police, medical, notified, follow_up,
-                                      follow_up_details, reported_by, reported_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                      follow_up_details, reported_by, reported_at, location_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (occurred, v["location"], v["type"], v["severity"], v["description"], v["actions_taken"],
              v["witnesses"], flags["injuries"], v["injury_details"] if flags["injuries"] else "",
              flags["police"], flags["medical"], "|".join(notified), flags["follow_up"],
-             v["follow_up_details"] if flags["follow_up"] else "", by, at))
+             v["follow_up_details"] if flags["follow_up"] else "", by, at, site_id))
         inc_id = cur.lastrowid
         for p in sorted(set(picked)):
             db.execute("INSERT INTO incident_people (incident_id, employee_id) VALUES (?, ?)", (inc_id, p))
@@ -150,9 +156,10 @@ def register(app, staff_required, current_staff):
         summary = f"Incident report #{inc_id}: {v['type']} ({SEVERITIES[v['severity']]}) at {v['location']}."
         if names:
             summary += " Involved: " + ", ".join(names) + "."
-        db.execute("""INSERT INTO logbook (ts, kind, category, employee_id, details, created_by, created_at, incident_id)
-                      VALUES (?, 'onsite', 'Incident', ?, ?, ?, ?, ?)""",
-                   (occurred, picked[0] if len(picked) == 1 else None, summary, by, at, inc_id))
+        db.execute("""INSERT INTO logbook (ts, kind, category, employee_id, details, created_by, created_at,
+                                         incident_id, location_id)
+                      VALUES (?, 'onsite', 'Incident', ?, ?, ?, ?, ?, ?)""",
+                   (occurred, picked[0] if len(picked) == 1 else None, summary, by, at, inc_id, site_id))
         db.commit()
         flash(f"Incident report #{inc_id} filed and added to the Log Book.", "ok")
         return redirect(url_for("incident_view", incident_id=inc_id))
@@ -161,6 +168,7 @@ def register(app, staff_required, current_staff):
         row = get_db().execute("SELECT * FROM incidents WHERE id = ?", (incident_id,)).fetchone()
         if row is None:
             abort(404)
+        sites.require(row["location_id"])
         return row
 
     @app.get("/logbook/incidents/<int:incident_id>")

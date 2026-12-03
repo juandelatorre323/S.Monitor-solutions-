@@ -2,7 +2,7 @@
 {% block title %}Log Book{% endblock %}
 {% block content %}
 <div class="row space-between">
-  <h1>Log Book</h1>
+  <h1>Log Book{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
   <div class="row no-print">
     <a class="btn" href="{{ url_for('incident_list') }}">Incident reports{% if open_incidents %} <span class="tag status-open">{{ open_incidents }} open</span>{% endif %}</a>
     <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ Incident report</a>
@@ -28,6 +28,14 @@
         <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
                pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
       </label>
+      {% if not current_site and sites_list|length > 1 %}
+      <label>Site
+        <select name="site_id" required>
+          <option value="">Choose…</option>
+          {% for s in sites_list if s.active %}<option value="{{ s.id }}" {% if (v is defined and v.site_id|string == s.id|string) %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+        </select>
+      </label>
+      {% endif %}
       <label data-for="onsite">Activity
         <select name="onsite_type">
           {% for t in onsite_types %}<option>{{ t }}</option>{% endfor %}
@@ -104,7 +112,7 @@
     </tr>
     {% else %}
     <tr class="{{ 'voided' if e.voided_at }} {{ 'flag-row' if (e.result == 'UNVERIFIED' or e.incident_id) and not e.voided_at }}">
-      <td><strong>{{ e.ts|dt('hm') }}</strong></td>
+      <td><strong>{{ e.ts|dt('hm') }}</strong>{% if not current_site and sites_list|length > 1 %}<br><small class="muted">{{ site_names[e.location_id] }}</small>{% endif %}</td>
       <td>
         <span class="tag {{ 'out' if e.kind == 'offsite' else 'in' }}">{{ 'Offsite verification' if e.kind == 'offsite' else 'Onsite' }}</span>
         <br><small>{{ e.category }}</small>

@@ -12,8 +12,10 @@ def last_punch(employee_id):
     ).fetchone()
 
 
-def record_scan(raw_uid, debounce_seconds=10, at=None):
+def record_scan(raw_uid, debounce_seconds=10, at=None, site_id=None):
     """Handle one tag scan. Toggles the employee between IN and OUT.
+
+    ``site_id`` is the site whose kiosk took the scan (None: the person's own site).
 
     Returns a dict with a ``status`` of: in, out, duplicate, unknown, inactive, invalid.
     """
@@ -28,17 +30,17 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
     emp = db.execute("SELECT * FROM employees WHERE tag_uid = ?", (uid,)).fetchone()
     if emp is None:
         db.execute(
-            """INSERT INTO unknown_scans (tag_uid, first_seen, last_seen, count)
-               VALUES (?, ?, ?, 1)
-               ON CONFLICT(tag_uid) DO UPDATE SET last_seen = excluded.last_seen,
-                                                  count = count + 1""",
-            (uid, ts, ts),
+            """INSERT INTO unknown_scans (tag_uid, first_seen, last_seen, count, location_id)
+               VALUES (?, ?, ?, 1, ?)
+               ON CONFLICT(tag_uid) DO UPDATE SET last_seen = excluded.last_seen, count = count + 1,
+                                                  location_id = COALESCE(excluded.location_id, location_id)""",
+            (uid, ts, ts, site_id),
         )
         db.commit()
         return {"status": "unknown", "uid": uid, "time": ts,
                 "message": "Unknown tag. Ask an admin to register it."}
 
-    who = {"uid": uid, "name": emp["name"], "category": emp["category"],
+    who = {"uid": uid, "name": emp["name"], "category": emp["category"], "location_id": emp["location_id"],
            "category_label": CATEGORY_LABELS.get(emp["category"], emp["category"])}
     if not emp["active"]:
         return {"status": "inactive", **who, "time": ts, "message": "This tag is deactivated."}
@@ -53,8 +55,8 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
 
     direction = "OUT" if prev is not None and prev["direction"] == "IN" else "IN"
     db.execute(
-        "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'rfid')",
-        (emp["id"], direction, ts),
+        "INSERT INTO punches (employee_id, direction, ts, source, location_id) VALUES (?, ?, ?, 'rfid', ?)",
+        (emp["id"], direction, ts, site_id or emp["location_id"]),
     )
     db.commit()
 
@@ -66,15 +68,15 @@ def record_scan(raw_uid, debounce_seconds=10, at=None):
     return result
 
 
-def currently_in():
-    """Employees whose most recent punch is IN."""
+def currently_in(site_id=None):
+    """Employees whose most recent punch is IN; with ``site_id``, only those who scanned in there."""
     return get_db().execute(
-        """SELECT e.id, e.name, e.tag_uid, e.category, p.ts AS since
+        f"""SELECT e.id, e.name, e.tag_uid, e.category, e.location_id, p.location_id AS at_site, p.ts AS since
            FROM employees e
            JOIN punches p ON p.id = (
                SELECT id FROM punches WHERE employee_id = e.id ORDER BY ts DESC, id DESC LIMIT 1)
-           WHERE p.direction = 'IN'
-           ORDER BY p.ts"""
+           WHERE p.direction = 'IN' {"AND p.location_id = ?" if site_id else ""}
+           ORDER BY p.ts""", (site_id,) if site_id else ()
     ).fetchall()
 
 
@@ -86,12 +88,16 @@ RESULT_FILTERS = {
 }
 
 
-def query_punches(employee_id=None, start=None, end=None, limit=None, category=None, results=None):
-    """Punches filtered by employee, category, date range (start/end are 'YYYY-MM-DD', inclusive)
-    and optionally BA/UA results (a key of RESULT_FILTERS)."""
-    sql = ["""SELECT p.*, e.name, e.tag_uid, e.category FROM punches p
+def query_punches(employee_id=None, start=None, end=None, limit=None, category=None, results=None,
+                  site_id=None):
+    """Punches filtered by employee, category, date range (start/end are 'YYYY-MM-DD', inclusive),
+    optionally BA/UA results (a key of RESULT_FILTERS) and the person's site."""
+    sql = ["""SELECT p.*, e.name, e.tag_uid, e.category, e.location_id AS home_site FROM punches p
               JOIN employees e ON e.id = p.employee_id WHERE 1=1"""]
     args = []
+    if site_id:
+        sql.append("AND e.location_id = ?")
+        args.append(site_id)
     if employee_id:
         sql.append("AND p.employee_id = ?")
         args.append(employee_id)
@@ -113,14 +119,14 @@ def query_punches(employee_id=None, start=None, end=None, limit=None, category=N
     return get_db().execute(" ".join(sql), args).fetchall()
 
 
-def hours_report(employee_id=None, start=None, end=None, until=None, category=None):
+def hours_report(employee_id=None, start=None, end=None, until=None, category=None, site_id=None):
     """Pair IN/OUT punches into shifts and total them per employee.
 
     An IN with no matching OUT counts as an open shift (measured up to ``until``,
     default now) and is flagged so it can be corrected.
     """
     until = until or now()
-    rows = sorted(query_punches(employee_id, start, end, category=category), key=lambda r: (r["ts"], r["id"]))
+    rows = sorted(query_punches(employee_id, start, end, category=category, site_id=site_id), key=lambda r: (r["ts"], r["id"]))
     per_emp = defaultdict(list)
     for r in rows:
         per_emp[r["employee_id"]].append(r)

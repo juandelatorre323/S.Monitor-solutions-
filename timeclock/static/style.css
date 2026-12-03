@@ -288,3 +288,13 @@ tr.voided .details .text { text-decoration: line-through; }
   .manual { opacity: 1; width: 100%; }
   .manual input { flex: 1; min-width: 0; }
 }
+
+/* ---------------------------------------------------------------- sites */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.site-switch select { padding: .3rem .5rem; font-size: .9rem; max-width: 14rem; }
+.kiosk-site { font-size: 1.3rem; font-weight: 700; color: var(--accent); margin-top: .2rem; }
+.site-picker { display: grid; gap: .75rem; margin: 1.5rem 0; }
+.site-pick { display: flex; flex-direction: column; gap: .2rem; padding: 1rem 1.2rem; border-radius: 12px; text-decoration: none;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line); font-size: 1.1rem; }
+.site-pick:hover { border-color: var(--accent); }
+.site-pick code { color: var(--muted); font-size: .85rem; }

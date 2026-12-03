@@ -10,6 +10,14 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 - **Onsite and offsite:** each scan flips the person between Onsite and Offsite, so they don't need to pick a button.
 - **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).
 - **Unknown tags** are logged, appear on the dashboard and can be registered in one click.
+- **Multiple sites** (`/admin/locations`, **Sites** in the admin menu): several facilities can share one installation.
+  - **Sites list:** each site has a name, an address, a phone number and a short **kiosk code**. Existing data is moved to a default *Main Site* the first time the app starts with this version. Rename it on the Sites page.
+  - **Everyone belongs to one site:** pick the site when adding someone, and change it under Employees → Edit. Their scans, BA/UA results, Secondary Log entries, movement plans and ETA Log entries go with them.
+  - **Log Book entries and incident reports** are recorded at the site of the person who wrote them.
+  - **Staff see only their own site:** Administrative staff, Case Managers and Security Monitors see only their site's people and records on every page. Opening another site's record by its link shows "not found".
+  - **The admin sees every site.** A site switcher in the top bar narrows every page (dashboard, employees, logs, exports and so on) to one site. With *All sites* selected, the dashboard shows a per-site summary (onsite now, active people, residents overdue, kiosk link), and new Log Book entries and incident reports ask which site they're for.
+  - **One kiosk link per site:** for example `/kiosk/downtown`. Open it on that site's kiosk and bookmark it. Each scan records the site it was made at, so a staff member visiting another site shows in that site's *Onsite now* list, and in exports as *scanned_at_site*. The overdue alert on a kiosk lists that site's residents only. With one active site, `/` is its kiosk. With several, `/` asks which site the kiosk is at.
+  - **Deactivating or deleting a site:** unticking *Active* takes its kiosk offline. A site can only be deleted while nobody belongs to it and it has no records.
 - **Five employee categories:** Administrative, Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are onsite.
 - **Staff Log** (`/staff`): a read-only history of past Onsite/Offsite scans for **Administrative, Case Managers and Security Monitors**. Each staff member signs in with their own username and password. Residents can't have a login. Staff can filter by person, category, date and BA/UA results (any positive, BA positive or UA positive). It shows the last 7 days by default. They can't edit or delete anything or open the admin pages.
 - **Breathalyzer (BA) and Urinalysis (UA) results:** every scan by an **In House Resident** or **Home Detention Resident** has BA and UA columns, each with a Positive and a Negative check box. They appear in both the admin Logs and the Staff Log.
@@ -128,6 +136,9 @@ python reader_bridge.py --serial /dev/ttyUSB0 --baud 9600 --server http://localh
 
 # or pipe any program that prints one tag ID per line:
 my_rc522_reader.py | python reader_bridge.py
+
+# with several sites, add the kiosk code of the site the reader is at
+python reader_bridge.py --serial /dev/ttyUSB0 --site downtown
 ```
 
 ### Tag ID formatting
@@ -152,7 +163,7 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 
 ## API
 
-`POST /api/scan` with `{"uid": "04A32F9C"}` (JSON or form). It returns:
+`POST /api/scan` with `{"uid": "04A32F9C", "site": "downtown"}` (JSON or form). `site` is the kiosk code of the site where the scan happened. Without it, the scan is recorded at the person's own site. It returns:
 
 ```json
 {"status": "in", "name": "Maria Lopez", "direction": "IN", "time": "2026-11-27T08:01:05", "uid": "04A32F9C"}
@@ -160,7 +171,7 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 
 Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `status` is one of `in`, `out` (includes `shift_seconds`), `duplicate`, `unknown`, `inactive` or `invalid`.
 
-`GET /api/present` lists the employees who are currently clocked in.
+`GET /api/present?site=downtown` lists the people currently onsite at that site (all sites if `site` is left out).
 
 ## Running for real
 

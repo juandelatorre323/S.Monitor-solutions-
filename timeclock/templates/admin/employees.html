@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Employees{% endblock %}
 {% block content %}
-<h1>Employees</h1>
+<h1>Employees{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
 
 <section class="card">
   <h2>Add employee</h2>
@@ -17,6 +17,13 @@
         {% for key, label in categories %}<option value="{{ key }}" {% if cat_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
+    {% if sites_list|length > 1 %}
+    <label>Site
+      <select name="location_id" required>
+        {% for s in sites_list %}<option value="{{ s.id }}" {% if (current_site.id if current_site else None) == s.id %}selected{% endif %}>{{ s.name }}{% if not s.active %} (inactive){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
     <button class="primary">Add</button>
   </form>
   <p class="muted">Tip: click the Tag ID box and tap the badge on a USB reader to fill it in.</p>
@@ -31,11 +38,13 @@
 
 <section class="card">
   <table>
-    <tr><th>Name</th><th>Category</th><th>Tag ID</th><th>Status</th><th>Last scan</th><th></th></tr>
+    {% set show_site = sites_list|length > 1 and not current_site %}
+    <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}<th>Tag ID</th><th>Status</th><th>Last scan</th><th></th></tr>
     {% for e in employees %}
     <tr class="{{ '' if e.active else 'inactive' }}">
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
+      {% if show_site %}<td>{{ site_names[e.location_id] }}</td>{% endif %}
       <td><code>{{ e.tag_uid }}</code></td>
       <td>
         {% if not e.active %}<span class="tag off">Deactivated</span>

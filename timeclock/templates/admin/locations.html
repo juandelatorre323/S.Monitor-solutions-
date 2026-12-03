@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Sites{% endblock %}
+{% block content %}
+<h1>Sites</h1>
+<p class="muted">Every person belongs to one site. Staff only see their own site's people and records. You see every
+  site, or pick one with the site switcher at the top. Each site has its own kiosk link: open it on that site's
+  kiosk tablet or computer and bookmark it.</p>
+
+<section class="card">
+  <h2>Add a site</h2>
+  <form method="post" class="row" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow">Name <input name="name" value="{{ v.name or '' }}" required placeholder="e.g. Downtown Center"></label>
+    <label>Kiosk code
+      <input name="code" value="{{ v.code or '' }}" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40"
+             placeholder="e.g. downtown" title="Lower-case letters, numbers and dashes">
+    </label>
+    <label class="grow">Address <input name="address" value="{{ v.address or '' }}"></label>
+    <label>Phone <input name="phone" value="{{ v.phone or '' }}" inputmode="tel"></label>
+    <button class="primary">Add site</button>
+  </form>
+</section>
+
+<section class="card">
+  <table>
+    <tr><th>Site</th><th>Kiosk link</th><th>Address</th><th>Phone</th><th>Active people</th><th>Residents</th><th>Status</th><th></th></tr>
+    {% for s in sites %}
+    {% set c = counts.get(s.id) %}
+    <tr class="{{ '' if s.active else 'inactive' }}">
+      <td><strong>{{ s.name }}</strong></td>
+      <td><a href="{{ url_for('site_kiosk', code=s.code) }}"><code>/kiosk/{{ s.code }}</code></a></td>
+      <td>{{ s.address or '—' }}</td>
+      <td>{{ s.phone or '—' }}</td>
+      <td>{{ c.people if c else 0 }}</td>
+      <td>{{ c.residents if c else 0 }}</td>
+      <td>{% if s.active %}<span class="tag in">Active</span>{% else %}<span class="tag off">Inactive</span>{% endif %}</td>
+      <td class="actions"><a class="btn small" href="{{ url_for('location_edit', site_id=s.id) }}">Edit</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

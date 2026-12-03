@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ site.name }}{% endblock %}
+{% block main_class %}page narrow{% endblock %}
+{% block content %}
+<h1>Edit site</h1>
+<form method="post" class="card stack" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Name <input name="name" value="{{ v.name }}" required></label>
+  <label>Kiosk code
+    <input name="code" value="{{ v.code }}" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40">
+  </label>
+  <p class="muted small-print">Kiosk link: <code>/kiosk/{{ v.code }}</code>. Changing the code changes the link, so
+    update the bookmark on that site's kiosk.</p>
+  <label>Address <input name="address" value="{{ v.address or '' }}"></label>
+  <label>Phone <input name="phone" value="{{ v.phone or '' }}" inputmode="tel"></label>
+  <label class="check"><input type="checkbox" name="active" {% if v.active %}checked{% endif %}> Active (its kiosk works and it's offered on the kiosk site list)</label>
+  <div class="row">
+    <button class="primary" name="action" value="save">Save</button>
+    <a class="btn" href="{{ url_for('locations') }}">Cancel</a>
+  </div>
+</form>
+
+<form method="post" class="card danger"
+      onsubmit='return confirm({{ ("Delete the site " ~ site.name ~ "?")|tojson }});'>
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Delete site</h2>
+  <p class="muted">{% if people %}{{ people }} {{ 'person belongs' if people == 1 else 'people belong' }} to this site.
+    Move them to another site (Employees → Edit) first.{% else %}Only a site with no people and no records can be deleted.
+    Otherwise untick Active.{% endif %}</p>
+  <button class="danger" name="action" value="delete" {% if people %}disabled{% endif %}>Delete site</button>
+</form>
+{% endblock %}

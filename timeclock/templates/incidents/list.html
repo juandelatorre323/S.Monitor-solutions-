@@ -38,7 +38,7 @@
         {% if i.police %}<br><small class="bad">Police called</small>{% endif %}</td>
       <td><span class="tag sev-{{ i.severity|lower }}">{{ incident_severities[i.severity] }}</span></td>
       <td>{% for p in people.get(i.id, []) %}{{ p.name }}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">—</span>{% endfor %}</td>
-      <td>{{ i.location }}</td>
+      <td>{{ i.location }}{% if not current_site and sites_list|length > 1 %}<br><small class="muted">{{ site_names[i.location_id] }}</small>{% endif %}</td>
       <td><span class="tag status-{{ i.status|lower }}">{{ statuses[i.status] }}</span></td>
       <td>{{ i.reported_by }}</td>
     </tr>

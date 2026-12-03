@@ -14,6 +14,7 @@ from flask import abort, flash, jsonify, redirect, render_template, request, ses
 # Who sees the overdue alert on the kiosk (plus the admin).
 ALERT_CATEGORIES = ("security_monitor", "case_manager")
 
+from . import sites
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 
 ETA_CATEGORIES = ("security_monitor", "case_manager")
@@ -62,15 +63,16 @@ def sync():
     db.commit()
 
 
-def overdue_list():
-    """Residents past their ETA, most overdue first, ready to send as JSON."""
+def overdue_list(site_id=None):
+    """Residents past their ETA (at one site, or all), most overdue first, ready to send as JSON."""
     sync()
     current = now()
     rows = get_db().execute(
-        """SELECT l.id, l.eta, l.verified, e.name, e.category FROM eta_log l
+        f"""SELECT l.id, l.eta, l.verified, e.name, e.category FROM eta_log l
            JOIN employees e ON e.id = l.employee_id
-           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? ORDER BY l.eta""",
-        (fmt(current),)).fetchall()
+           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ?
+           {"AND e.location_id = ?" if site_id else ""} ORDER BY l.eta""",
+        (fmt(current), site_id) if site_id else (fmt(current),)).fetchall()
     return [{"id": r["id"], "name": r["name"], "eta": r["eta"], "verified": bool(r["verified"]),
              "minutes_late": int((current - parse(r["eta"])).total_seconds() // 60)} for r in rows]
 
@@ -79,11 +81,13 @@ def can_see_alert(staff):
     return bool(session.get("admin")) or bool(staff and staff["category"] in ALERT_CATEGORIES)
 
 
-def overdue_count():
+def overdue_count(site_id=None):
     sync()
     return get_db().execute(
-        "SELECT COUNT(*) FROM eta_log WHERE returned_at IS NULL AND eta IS NOT NULL AND eta < ?",
-        (fmt(now()),)).fetchone()[0]
+        f"""SELECT COUNT(*) FROM eta_log l JOIN employees e ON e.id = l.employee_id
+            WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ?
+            {"AND e.location_id = ?" if site_id else ""}""",
+        (fmt(now()), site_id) if site_id else (fmt(now()),)).fetchone()[0]
 
 
 def register(app, current_staff):
@@ -111,19 +115,27 @@ def register(app, current_staff):
         return {"eta_categories": ETA_CATEGORIES}
 
     def rows(where, args, order):
+        site_where, site_args = sites.scope("e.location_id")
         return get_db().execute(
-            f"""SELECT l.*, e.name, e.category, m.destination, m.purpose, m.contact_phone,
+            f"""SELECT l.*, e.name, e.category, e.location_id, m.destination, m.purpose, m.contact_phone,
                        (SELECT COUNT(*) FROM eta_extensions x WHERE x.eta_id = l.id) AS extensions
                 FROM eta_log l JOIN employees e ON e.id = l.employee_id
                 LEFT JOIN movement_plans m ON m.id = l.plan_id
-                WHERE {where} ORDER BY {order} LIMIT 2000""", args).fetchall()
+                WHERE {where}{site_where} ORDER BY {order} LIMIT 2000""", (*args, *site_args)).fetchall()
 
     @app.get("/api/overdue")
     def api_overdue():
         """Overdue residents for the kiosk banner. Security Monitors, Case Managers and the admin only."""
-        if not can_see_alert(current_staff()):
+        staff = current_staff()
+        if not can_see_alert(staff):
             return jsonify({"error": "Sign in as a Security Monitor or Case Manager to see overdue alerts."}), 403
-        return jsonify({"overdue": overdue_list(), "eta_url": url_for("eta_log")})
+        if session.get("admin"):
+            # The admin's kiosk shows that kiosk's site (?site=<code>), else the site they're viewing.
+            site = sites.site_by_code(request.args.get("site")) if request.args.get("site") else None
+            site_id = site["id"] if site else sites.current_site_id()
+        else:
+            site_id = staff["location_id"]                      # staff only ever see their own site
+        return jsonify({"overdue": overdue_list(site_id), "eta_url": url_for("eta_log")})
 
     @app.get("/eta")
     @eta_required
@@ -151,17 +163,20 @@ def register(app, current_staff):
                     ids):
                 history.setdefault(x["eta_id"], []).append(x)
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        site_where, site_args = sites.scope("location_id")
         residents = get_db().execute(
-            f"SELECT id, name FROM employees WHERE category IN ({marks}) ORDER BY name COLLATE NOCASE",
-            RESIDENT_CATEGORIES).fetchall()
+            f"SELECT id, name FROM employees WHERE category IN ({marks}){site_where} ORDER BY name COLLATE NOCASE",
+            (*RESIDENT_CATEGORIES, *site_args)).fetchall()
         return render_template("eta.html", out=out, returned=returned, history=history, now_ts=current,
                                residents=residents, f={"employee": emp_id, "start": start, "end": end},
                                today=now().strftime("%Y-%m-%d"))
 
     def get_entry(entry_id):
-        row = get_db().execute("SELECT * FROM eta_log WHERE id = ?", (entry_id,)).fetchone()
+        row = get_db().execute("""SELECT l.*, e.location_id FROM eta_log l JOIN employees e ON e.id = l.employee_id
+                                  WHERE l.id = ?""", (entry_id,)).fetchone()
         if row is None:
             abort(404)
+        sites.require(row["location_id"])
         return row
 
     @app.post("/eta/<int:entry_id>/verify")
