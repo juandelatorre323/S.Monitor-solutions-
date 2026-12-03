@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from . import sites
+from .security import actor_name, audit
 from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
 
 TYPES = ["Altercation / fight", "Contraband", "Substance use", "Medical emergency", "Injury",
@@ -38,9 +39,7 @@ def people_for(ids):
 
 def register(app, staff_required, current_staff):
 
-    def who():
-        staff = current_staff()
-        return staff["name"] if staff else "Admin"
+    who = actor_name
 
     def can_review():
         staff = current_staff()
@@ -161,6 +160,8 @@ def register(app, staff_required, current_staff):
                       VALUES (?, 'onsite', 'Incident', ?, ?, ?, ?, ?, ?)""",
                    (occurred, picked[0] if len(picked) == 1 else None, summary, by, at, inc_id, site_id))
         db.commit()
+        audit("incident_filed", "incidents", inc_id, {"type": v["type"], "severity": v["severity"],
+                                                      "people": sorted(set(picked))}, site_id=site_id)
         flash(f"Incident report #{inc_id} filed and added to the Log Book.", "ok")
         return redirect(url_for("incident_view", incident_id=inc_id))
 
@@ -184,7 +185,7 @@ def register(app, staff_required, current_staff):
     @app.post("/logbook/incidents/<int:incident_id>/addendum")
     @staff_required
     def incident_addendum(incident_id):
-        get_incident(incident_id)
+        inc = get_incident(incident_id)
         text = request.form.get("text", "").strip()[:4000]
         if not text:
             flash("Write the addendum first.", "error")
@@ -192,6 +193,7 @@ def register(app, staff_required, current_staff):
             get_db().execute("INSERT INTO incident_addenda (incident_id, text, by_name, at) VALUES (?, ?, ?, ?)",
                              (incident_id, text, who(), fmt(now())))
             get_db().commit()
+            audit("incident_addendum", "incidents", incident_id, site_id=inc["location_id"])
             flash("Addendum added.", "ok")
         return redirect(url_for("incident_view", incident_id=incident_id))
 
@@ -216,5 +218,7 @@ def register(app, staff_required, current_staff):
                              (incident_id, f"[Review] Status: {STATUSES[status]}." + (f" {notes}" if notes else ""),
                               by, at))
             get_db().commit()
+            audit("incident_reviewed", "incidents", incident_id, {"status": status, "before": inc["status"]},
+                  site_id=inc["location_id"])
             flash(f"Report marked {STATUSES[status]}.", "ok")
         return redirect(url_for("incident_view", incident_id=incident_id))

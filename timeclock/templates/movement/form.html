@@ -60,13 +60,4 @@
   {% endif %}
 </form>
 
-{% if plan and is_admin %}
-<form method="post" action="{{ url_for('movement_delete', plan_id=plan.id) }}" class="card danger"
-      onsubmit="return confirm('Delete this movement plan? This cannot be undone.');">
-  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <h2>Delete plan</h2>
-  <p class="muted">To keep a record, set the status to Cancelled instead.</p>
-  <button class="danger">Delete permanently</button>
-</form>
-{% endif %}
 {% endblock %}

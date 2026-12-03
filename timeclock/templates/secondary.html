@@ -70,8 +70,8 @@
         <th>Logged by</th><th>Result set by</th>{% if is_admin %}<th></th>{% endif %}</tr>
     {% for e in entries %}
     {% set t = secondary_types.get(e.kind) %}
-    <tr>
-      <td>{{ e.ts|dt }}</td>
+    <tr class="{{ 'voided' if e.voided_at }}">
+      <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       <td><strong>{{ t.label if t else e.kind }}</strong></td>
@@ -80,7 +80,8 @@
               class="tests-form" data-meta="sec-meta-{{ e.id }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         </form>
-        {% if t %}{% for rkey, rlabel in t.results.items() %}
+        {% if t and e.voided_at %}{{ t.results.get(e.result, '—') }}
+        {% elif t %}{% for rkey, rlabel in t.results.items() %}
         <label class="tick {{ 'pos' if rkey == t.flag else 'neg' }}"><input type="checkbox" form="sec-{{ e.id }}" name="result"
                value="{{ rkey }}" {% if rkey == t.flag %}data-flag{% endif %} {% if e.result == rkey %}checked{% endif %}
                aria-label="{{ rlabel }} for {{ e.name }}"> {{ rlabel }}</label>
@@ -94,11 +95,16 @@
       </td>
       {% if is_admin %}
       <td>
-        <form method="post" action="{{ url_for('delete_secondary', entry_id=e.id) }}" class="inline"
-              onsubmit="return confirm('Delete this entry?');">
-          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-          <button class="small">Delete</button>
-        </form>
+        {% if not e.voided_at %}
+        <details class="extend no-print">
+          <summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('void_secondary', entry_id=e.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Logged for the wrong resident"></label>
+            <button class="danger small">Void</button>
+          </form>
+        </details>
+        {% endif %}
       </td>
       {% endif %}
     </tr>

@@ -120,6 +120,11 @@ def employee_site(emp_id):
 
 # ------------------------------------------------------------------ routes
 
+def _audit(*a, **kw):
+    from .security import audit   # imported here: security imports this module
+    audit(*a, **kw)
+
+
 def register(app, admin_required):
 
     @app.context_processor
@@ -164,10 +169,12 @@ def register(app, admin_required):
             v, errors = read_form()
             if not errors:
                 try:
-                    get_db().execute("""INSERT INTO locations (name, code, address, phone, active, created_at)
+                    cur = get_db().execute("""INSERT INTO locations (name, code, address, phone, active, created_at)
                                         VALUES (?, ?, ?, ?, 1, ?)""",
                                      (v["name"], v["code"], v["address"], v["phone"], fmt(now())))
                     get_db().commit()
+                    _audit("site_created", "locations", cur.lastrowid, {"name": v["name"], "code": v["code"]},
+                           site_id=cur.lastrowid)
                     flash(f"Added {v['name']}. Its kiosk is at /kiosk/{v['code']}.", "ok")
                     return redirect(url_for("locations"))
                 except sqlite3.IntegrityError:
@@ -201,6 +208,7 @@ def register(app, admin_required):
                     db.execute("UPDATE unknown_scans SET location_id = NULL WHERE location_id = ?", (site_id,))
                     db.execute("DELETE FROM locations WHERE id = ?", (site_id,))
                     db.commit()
+                    _audit("site_deleted", "locations", site_id, {"name": site["name"]}, site_id=None)
                     if session.get("site") == site_id:
                         session.pop("site", None)
                     flash(f"Deleted {site['name']}.", "ok")
@@ -212,6 +220,10 @@ def register(app, admin_required):
                     db.execute("UPDATE locations SET name = ?, code = ?, address = ?, phone = ?, active = ? WHERE id = ?",
                                (v["name"], v["code"], v["address"], v["phone"], v["active"], site_id))
                     db.commit()
+                    changes = {k: [site[k], v[k]] for k in ("name", "code", "address", "phone", "active")
+                               if site[k] != v[k]}
+                    if changes:
+                        _audit("site_updated", "locations", site_id, changes, site_id=site_id)
                     flash("Site saved.", "ok")
                     return redirect(url_for("locations"))
                 except sqlite3.IntegrityError:

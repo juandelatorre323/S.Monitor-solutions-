@@ -184,7 +184,7 @@ a.stat { text-decoration: none; }
 tr.system-row td { color: var(--muted); font-size: .9rem; }
 tr.flag-row > td { background: var(--err-bg); }
 tr.voided td { opacity: .6; }
-tr.voided .details .text { text-decoration: line-through; }
+tr.voided .details .text, tr.voided td > .text { text-decoration: line-through; }
 .void-note { color: var(--err); font-size: .85rem; margin-top: .3rem; }
 .logbook td.details { min-width: 16rem; }
 .logbook td.details .text { white-space: pre-wrap; }
@@ -298,3 +298,9 @@ tr.voided .details .text { text-decoration: line-through; }
   color: var(--text); background: var(--panel); border: 1px solid var(--line); font-size: 1.1rem; }
 .site-pick:hover { border-color: var(--accent); }
 .site-pick code { color: var(--muted); font-size: .85rem; }
+
+/* ---------------------------------------------------------------- security */
+.use-notice { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: .7rem .9rem; font-size: .85rem; }
+.use-notice p { margin: 0 0 .5rem; color: var(--text); }
+.audit-details code { white-space: pre-wrap; word-break: break-word; font-size: .8rem; }
+.lock-note { color: var(--err); font-weight: 600; }

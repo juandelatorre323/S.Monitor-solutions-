@@ -86,7 +86,7 @@ pip install -r requirements.txt
 ADMIN_PASSWORD='choose-a-password' python run.py
 ```
 
-Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the admin area.
+Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the admin area. The first time you open the admin area, it asks you to create the first admin account. Enter the `ADMIN_PASSWORD` as the setup key. After that, every admin signs in with their own username and password (see [Security and audit](#security-and-audit)).
 
 To reach the kiosk from other devices on your network (for example a tablet at the door), run it with `HOST=0.0.0.0 python run.py` and browse to `http://<server-ip>:5000`.
 
@@ -151,13 +151,27 @@ Set these as environment variables:
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ADMIN_PASSWORD` | `admin` | Admin login password. **Change it.** |
+| `ADMIN_PASSWORD` | `admin` | One-time setup key for creating the first admin account. It can't be used to sign in once an admin exists. **Change it.** |
 | `DEBOUNCE_SECONDS` | `10` | Ignore repeat scans of the same tag within this window |
 | `SCAN_API_KEY` | *(empty)* | If set, `/api/scan` requires the header `X-Scan-Key`. The kiosk page sends it automatically. |
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
 | `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
+
+Security settings (see [Security and audit](#security-and-audit)):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
+| `SESSION_MAX_HOURS` | `12` | Sign out this many hours after signing in, whatever the activity |
+| `LOCKOUT_ATTEMPTS` | `5` | Failed sign-ins in a row before the account is locked |
+| `LOCKOUT_MINUTES` | `15` | How long a locked account stays locked (an admin can unlock it sooner) |
+| `PASSWORD_MIN_LENGTH` | `12` | Minimum length for new passwords |
+| `FORCE_PASSWORD_CHANGE` | `1` | When an admin sets someone's password, that person must choose a new one at first sign-in |
+| `LOGIN_BANNER` | Privacy Act notice | System-use notice shown on every sign-in page. Users must tick "I accept" to sign in. |
+| `SECURE_COOKIES` | `0` | Set to `1` when served over HTTPS, so session cookies are only sent over HTTPS (also turns on HSTS) |
+| `TRUST_PROXY` | `0` | Set to `1` behind a reverse proxy (nginx, IIS, a load balancer) so the audit log records the real client address |
 
 All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps use the local time of the server machine, so make sure its clock and time zone are correct.
 
@@ -172,6 +186,43 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `status` is one of `in`, `out` (includes `shift_seconds`), `duplicate`, `unknown`, `inactive` or `invalid`.
 
 `GET /api/present?site=downtown` lists the people currently onsite at that site (all sites if `site` is left out).
+
+## Security and audit
+
+These controls follow common practice for systems that hold information about people in federal custody or supervision (the Privacy Act of 1974 and NIST SP 800-53 style controls). They help with a Bureau of Prisons (BOP) review, but no software is "BOP approved" by itself. See [What you still need to do](#what-you-still-need-to-do).
+
+**Individual accounts.** Every admin has their own account (**Admins** in the top bar). Staff sign in with their own username and password. There are no shared logins, so every action is tied to a person. Admins can deactivate an account, unlock it or reset its password. Deactivating someone, or moving them out of a staff category, ends their access straight away.
+
+**Passwords.** New passwords must be at least 12 characters, can't be a common password and can't contain the person's name or username. Passwords are stored as salted hashes, never in plain text. A password set by an admin must be changed at first sign-in. Anyone can change their own password from the link with their name in the top bar.
+
+**Lockout.** After 5 failed sign-ins in a row the account is locked for 15 minutes. Admins see locked accounts and can unlock them.
+
+**Sessions.** Sign-ins end after 15 minutes without activity and 12 hours at most. Cookies are HttpOnly and SameSite, and Secure when `SECURE_COOKIES=1`. Every form carries a CSRF token.
+
+**System-use notice.** Each sign-in page shows a Privacy Act notice that must be accepted. Change the wording with `LOGIN_BANNER`.
+
+**Audit log.** **Audit Log** in the top bar lists every sign-in, failed sign-in, lockout, sign-out, password change, account change, record created, changed or voided, site change and export. Each entry has who, when, the client address, the site and the details (before and after values for changes). You can filter and export it to CSV.
+
+- The log can't be edited or deleted from the app. Database triggers refuse any change to an existing entry.
+- Each entry carries a SHA-256 fingerprint chained to the one before it. **Verify integrity** recomputes the chain and reports the first entry that doesn't match, which detects edits made directly to the database file.
+
+**Records are voided, not deleted.** Scans and Secondary Log entries are voided with a reason. They stay in the logs, struck through and marked VOID, and are left out of hours, onsite counts, the ETA Log and alerts. Movement plans are cancelled rather than deleted. Incident reports can't be edited after filing, only added to with addenda and reviews. People with records can only be deactivated, not deleted.
+
+**Site separation.** Staff only see the people and records of their own site. Requests for another site's records get "not found".
+
+**Security headers.** Every page sends a Content Security Policy and the X-Frame-Options, X-Content-Type-Options, Referrer-Policy and Permissions-Policy headers, plus HSTS over HTTPS. Pages are marked no-store, so a shared computer's browser cache doesn't keep them.
+
+### What you still need to do
+
+The app can't do these by itself. They are usually checked in a BOP or contract security review:
+
+- **HTTPS.** Run it behind a web server with a TLS certificate (nginx, Caddy or IIS) and set `SECURE_COOKIES=1` (and `TRUST_PROXY=1`). Don't expose plain HTTP outside the building's network.
+- **The server.** Use a supported, patched OS with disk encryption, a firewall and antivirus. Keep the database and `instance/secret_key` readable only by the account that runs the app.
+- **Backups.** Make encrypted, automatic daily backups of `instance/timeclock.db`, keep copies off-site and test restoring them.
+- **Retention.** Keep records for the period your contract and the federal records schedules require. The app never deletes them.
+- **Your contract.** Check the residential reentry Statement of Work (SOW) for your contract. It sets the exact requirements for accountability, documentation and reporting.
+- **Security assessment.** BOP or your contracting officer may require an assessment or authorization before the system holds inmate data. Use this section to describe the controls. Use the audit export and **Verify integrity** as evidence.
+- **Account reviews.** Review the **Admins** and **Employees** lists regularly and deactivate people who have left.
 
 ## Running for real
 

@@ -15,9 +15,12 @@ from flask import abort, flash, jsonify, redirect, render_template, request, ses
 ALERT_CATEGORIES = ("security_monitor", "case_manager")
 
 from . import sites
+from .security import actor_name, audit
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 
 ETA_CATEGORIES = ("security_monitor", "case_manager")
+# Entries whose Offsite scan was voided (the departure didn't happen) are left out.
+_NOT_VOIDED = "l.out_punch_id NOT IN (SELECT id FROM punches WHERE voided_at IS NOT NULL)"
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -44,7 +47,7 @@ def sync():
     marks = ",".join("?" * len(RESIDENT_CATEGORIES))
     out_now = db.execute(
         f"""SELECT p.id AS punch_id, p.employee_id, p.ts FROM employees e
-            JOIN punches p ON p.id = (SELECT id FROM punches WHERE employee_id = e.id
+            JOIN punches p ON p.id = (SELECT id FROM punches WHERE employee_id = e.id AND voided_at IS NULL
                                       ORDER BY ts DESC, id DESC LIMIT 1)
             WHERE p.direction = 'OUT' AND e.category IN ({marks})
               AND NOT EXISTS (SELECT 1 FROM eta_log l WHERE l.out_punch_id = p.id)""",
@@ -57,7 +60,7 @@ def sync():
                    (r["employee_id"], r["punch_id"], r["ts"], plan["id"] if plan else None, eta, eta))
     for r in db.execute("SELECT id, employee_id, left_at FROM eta_log WHERE returned_at IS NULL").fetchall():
         back = db.execute("""SELECT ts FROM punches WHERE employee_id = ? AND direction = 'IN' AND ts > ?
-                             ORDER BY ts LIMIT 1""", (r["employee_id"], r["left_at"])).fetchone()
+                             AND voided_at IS NULL ORDER BY ts LIMIT 1""", (r["employee_id"], r["left_at"])).fetchone()
         if back:
             db.execute("UPDATE eta_log SET returned_at = ? WHERE id = ?", (back["ts"], r["id"]))
     db.commit()
@@ -70,7 +73,7 @@ def overdue_list(site_id=None):
     rows = get_db().execute(
         f"""SELECT l.id, l.eta, l.verified, e.name, e.category FROM eta_log l
            JOIN employees e ON e.id = l.employee_id
-           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ?
+           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED}
            {"AND e.location_id = ?" if site_id else ""} ORDER BY l.eta""",
         (fmt(current), site_id) if site_id else (fmt(current),)).fetchall()
     return [{"id": r["id"], "name": r["name"], "eta": r["eta"], "verified": bool(r["verified"]),
@@ -85,7 +88,7 @@ def overdue_count(site_id=None):
     sync()
     return get_db().execute(
         f"""SELECT COUNT(*) FROM eta_log l JOIN employees e ON e.id = l.employee_id
-            WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ?
+            WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED}
             {"AND e.location_id = ?" if site_id else ""}""",
         (fmt(now()), site_id) if site_id else (fmt(now()),)).fetchone()[0]
 
@@ -106,9 +109,7 @@ def register(app, current_staff):
             return view(*a, **kw)
         return wrapped
 
-    def who():
-        staff = current_staff()
-        return staff["name"] if staff else "Admin"
+    who = actor_name
 
     @app.context_processor
     def _eta_ctx():
@@ -121,7 +122,8 @@ def register(app, current_staff):
                        (SELECT COUNT(*) FROM eta_extensions x WHERE x.eta_id = l.id) AS extensions
                 FROM eta_log l JOIN employees e ON e.id = l.employee_id
                 LEFT JOIN movement_plans m ON m.id = l.plan_id
-                WHERE {where}{site_where} ORDER BY {order} LIMIT 2000""", (*args, *site_args)).fetchall()
+                WHERE {where} AND {_NOT_VOIDED}{site_where} ORDER BY {order} LIMIT 2000""",
+            (*args, *site_args)).fetchall()
 
     @app.get("/api/overdue")
     def api_overdue():
@@ -182,12 +184,13 @@ def register(app, current_staff):
     @app.post("/eta/<int:entry_id>/verify")
     @eta_required
     def eta_verify(entry_id):
-        get_entry(entry_id)
+        entry = get_entry(entry_id)
         verified = 1 if request.form.get("verified") == "1" else 0
         by, at = who(), fmt(now())
         get_db().execute("UPDATE eta_log SET verified = ?, verified_by = ?, verified_at = ? WHERE id = ?",
                          (verified, by, at, entry_id))
         get_db().commit()
+        audit("eta_verified", "eta_log", entry_id, {"verified": bool(verified)}, site_id=entry["location_id"])
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify({"ok": True, "verified": bool(verified), "by": by, "at": at})
         return redirect(url_for("eta_log"))
@@ -220,5 +223,7 @@ def register(app, current_staff):
                           VALUES (?, ?, ?, ?, ?, ?)""", (entry_id, entry["eta"], new_eta, reason, by, at))
             db.execute("UPDATE eta_log SET eta = ? WHERE id = ?", (new_eta, entry_id))
             db.commit()
+            audit("eta_extended", "eta_log", entry_id, {"old": entry["eta"], "new": new_eta, "reason": reason},
+                  site_id=entry["location_id"])
             flash(f"ETA {'extended' if entry['eta'] else 'set'} to {parse(new_eta).strftime('%a %b %d %H:%M')}.", "ok")
         return redirect(url_for("eta_log"))

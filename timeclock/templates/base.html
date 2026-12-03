@@ -27,6 +27,7 @@
       {% if staff_user.category in eta_categories %}<a href="{{ url_for('eta_log') }}">ETA Log</a>{% endif %}
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>
+      <a href="{{ url_for('account_password') }}">Password</a>
       <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="link">Log out</button>
@@ -49,6 +50,8 @@
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}
       <a href="{{ url_for('locations') }}">Sites</a>
+      <a href="{{ url_for('admin_users') }}">Admins</a>
+      <a href="{{ url_for('audit_log') }}">Audit Log</a>
       {% if sites_list|length > 1 %}
       <form method="post" action="{{ url_for('switch_site') }}" class="inline site-switch">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -61,6 +64,7 @@
         <noscript><button class="small">Go</button></noscript>
       </form>
       {% endif %}
+      {% if admin_user %}<a href="{{ url_for('account_password') }}" title="Change your password">{{ admin_user.name }}</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="link">Log out</button>

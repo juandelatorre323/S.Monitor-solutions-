@@ -10,7 +10,8 @@ from timeclock.db import get_db
 @pytest.fixture
 def app(tmp_path):
     return create_app({"TESTING": True, "DATABASE": str(tmp_path / "t.db"),
-                       "SECRET_KEY": "test", "ADMIN_PASSWORD": "pw", "DEBOUNCE_SECONDS": 10})
+                       "SECRET_KEY": "test", "ADMIN_PASSWORD": "pw", "DEBOUNCE_SECONDS": 10,
+                       "FORCE_PASSWORD_CHANGE": False})
 
 
 @pytest.fixture
@@ -91,10 +92,22 @@ def test_scan_key(app):
     assert c.post("/api/scan", json={"uid": "X"}, headers={"X-Scan-Key": "s3cret"}).status_code == 200
 
 
-def login(client):
+ADMIN_PW = "Harbor-lantern-quiet-7"
+STAFF_PW = "Blue-meadow-river-42"
+
+
+def login(client, username="boss", password=ADMIN_PW):
+    """Sign in as an admin, creating the first admin account (with the setup key) if needed."""
     html = client.get("/admin/login").get_data(as_text=True)
     token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
-    assert client.post("/admin/login", data={"password": "pw", "csrf": token}).status_code == 302
+    if "setup_key" in html:
+        r = client.post("/admin/login", data={"setup_key": "pw", "name": "Pat Boss", "username": username,
+                                              "password": password, "confirm": password, "accept": "1",
+                                              "csrf": token})
+    else:
+        r = client.post("/admin/login", data={"username": username, "password": password, "accept": "1",
+                                              "csrf": token})
+    assert r.status_code == 302 and "/admin" in r.headers["Location"], r.get_data(as_text=True)
     return token
 
 
@@ -192,7 +205,7 @@ def csrf_from(client, url):
 def staff_login(app, username, password):
     c = app.test_client()
     token = csrf_from(c, "/staff/login")
-    r = c.post("/staff/login", data={"username": username, "password": password, "csrf": token})
+    r = c.post("/staff/login", data={"username": username, "password": password, "accept": "1", "csrf": token})
     return c, r
 
 
@@ -207,8 +220,8 @@ def test_staff_log_access(client, app):
     # all three staff categories can be given a login and see the log
     for emp_id, user in [(1, "ana"), (2, "cal"), (3, "sue")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
-        c, r = staff_login(app, user.upper(), "longpass1")   # username is case-insensitive
+                                                       "password": STAFF_PW, "csrf": token})
+        c, r = staff_login(app, user.upper(), STAFF_PW)   # username is case-insensitive
         assert r.status_code == 302, user
         html = c.get("/staff").get_data(as_text=True)
         assert "Staff Log" in html and "<td>Hal</td>" in html and "Onsite" in html
@@ -218,7 +231,7 @@ def test_staff_log_access(client, app):
 
     # residents can't get a login
     client.post("/admin/employees/4", data={"action": "set_login", "username": "ivy",
-                                           "password": "longpass1", "csrf": token})
+                                           "password": STAFF_PW, "csrf": token})
     with app.app_context():
         assert get_db().execute("SELECT username FROM employees WHERE id=4").fetchone()[0] is None
 
@@ -232,19 +245,19 @@ def test_staff_log_access(client, app):
         assert get_db().execute("SELECT username FROM employees WHERE id=2").fetchone()[0] == "cal"
 
     # moving someone out of a staff category ends access immediately, even mid-session
-    c, _ = staff_login(app, "sue", "longpass1")
+    c, _ = staff_login(app, "sue", STAFF_PW)
     assert c.get("/staff").status_code == 200
     client.post("/admin/employees/3", data={"name": "Sue", "tag_uid": "S1", "category": "in_house_resident",
                                            "active": "on", "csrf": token})
     assert c.get("/staff").status_code == 302
-    assert staff_login(app, "sue", "longpass1")[1].status_code == 200
+    assert staff_login(app, "sue", STAFF_PW)[1].status_code == 200
 
     # deactivating ends access; removing the login does too
     client.post("/admin/employees/1", data={"name": "Ana", "tag_uid": "A1", "category": "administrative",
                                            "csrf": token})  # active unchecked
-    assert staff_login(app, "ana", "longpass1")[1].status_code == 200
+    assert staff_login(app, "ana", STAFF_PW)[1].status_code == 200
     client.post("/admin/employees/2", data={"action": "remove_login", "csrf": token})
-    assert staff_login(app, "cal", "longpass1")[1].status_code == 200
+    assert staff_login(app, "cal", STAFF_PW)[1].status_code == 200
 
 
 def test_staff_log_requires_login(client):
@@ -261,14 +274,14 @@ def test_ba_ua_results(client, app):
     for uid in ("I1", "H1", "S1"):
         client.post("/api/scan", json={"uid": uid})          # punches 1, 2, 3
     client.post("/admin/employees/3", data={"action": "set_login", "username": "sue",
-                                           "password": "longpass1", "csrf": token})
+                                           "password": STAFF_PW, "csrf": token})
 
     # check boxes render for residents only
     html = client.get("/admin/logs").get_data(as_text=True)
     assert 'form="tests-1"' in html and 'form="tests-2"' in html and 'form="tests-3"' not in html
 
     # staff member records results via the Staff Log
-    staff, _ = staff_login(app, "sue", "longpass1")
+    staff, _ = staff_login(app, "sue", STAFF_PW)
     stoken = csrf_from(staff, "/staff")
     assert 'form="tests-2"' in staff.get("/staff").get_data(as_text=True)
     r = staff.post("/punches/1/tests", data={"ba": "NEG", "ua": "POS", "csrf": stoken},
@@ -279,7 +292,7 @@ def test_ba_ua_results(client, app):
     with app.app_context():
         rows = {r["id"]: (r["ba_result"], r["ua_result"], r["tests_by"])
                 for r in get_db().execute("SELECT * FROM punches")}
-    assert rows[1] == ("NEG", "POS", "Sue") and rows[2] == ("POS", None, "Admin")
+    assert rows[1] == ("NEG", "POS", "Sue") and rows[2] == ("POS", None, "Pat Boss")
 
     # not allowed: staff scans, bad values, signed-out users, missing token
     assert staff.post("/punches/3/tests", data={"ba": "POS", "csrf": stoken},
@@ -299,8 +312,8 @@ def test_secondary_log(client, app):
                            ("Cal", "C1", "case_manager")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
-                                           "password": "longpass1", "csrf": token})
-    staff, _ = staff_login(app, "cal", "longpass1")
+                                           "password": STAFF_PW, "csrf": token})
+    staff, _ = staff_login(app, "cal", STAFF_PW)
     st = csrf_from(staff, "/secondary")
 
     # staff logs a vehicle search with a result, and an official call with no result yet
@@ -332,16 +345,22 @@ def test_secondary_log(client, app):
     html = staff.get("/secondary?start=2026-11-01&end=2026-11-30&kind=vehicle_search").get_data(as_text=True)
     assert "<td>Ivy</td>" in html and "<td>Hal</td>" not in html
 
-    # staff can't delete or export; admin can
-    assert staff.post("/secondary/1/delete", data={"csrf": st}).status_code == 302
+    # staff can't void or export; admin can
+    assert staff.post("/secondary/1/void", data={"reason": "x", "csrf": st}).status_code == 302
     with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 2
+        assert get_db().execute("SELECT COUNT(*) FROM secondary_log WHERE voided_at IS NULL").fetchone()[0] == 2
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
     assert "Ivy,In House Residents,Main Site,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
     assert "Hal,Home Detention Residents,Main Site,Official Call,2026-11-21T09:05:00,Not verified" in csv_text
-    client.post("/secondary/1/delete", data={"csrf": token})
+    client.post("/secondary/1/void", data={"reason": "", "csrf": token})               # a reason is required
+    client.post("/secondary/1/void", data={"reason": "Wrong resident", "csrf": token})
     with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 1
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 2      # never deleted
+        assert db.execute("SELECT voided_by, void_reason FROM secondary_log WHERE id = 1").fetchone()[:] == \
+            ("Pat Boss", "Wrong resident")
+    assert staff.post("/secondary/1/result", data={"result": "FOUND", "csrf": st}).status_code == 400
+    assert "VOID · Pat Boss" in client.get("/secondary?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
 
     assert app.test_client().get("/secondary").status_code == 302
 
@@ -427,9 +446,9 @@ def test_movement_plans(client, app):
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(3, "cal"), (4, "sue")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
-    cm, _ = staff_login(app, "cal", "longpass1")
-    sm, _ = staff_login(app, "sue", "longpass1")
+                                                       "password": STAFF_PW, "csrf": token})
+    cm, _ = staff_login(app, "cal", STAFF_PW)
+    sm, _ = staff_login(app, "sue", STAFF_PW)
     ct, stok = csrf_from(cm, "/movement"), csrf_from(sm, "/movement")
 
     # every resident is listed with an "Add plan" link for the case manager
@@ -469,7 +488,7 @@ def test_movement_plans(client, app):
     assert sm.get("/movement/new").status_code == 403
     assert sm.post("/movement/new", data=plan_form(csrf=stok)).status_code == 403
     assert sm.post("/movement/2", data=plan_form(destination="X", csrf=stok)).status_code == 403
-    assert cm.post("/movement/2/delete", data={"csrf": ct}).status_code == 403
+    assert cm.post("/movement/2/delete", data={"csrf": ct}).status_code in (404, 405)   # plans are never deleted
     assert app.test_client().get("/movement").status_code == 302
 
     # filters
@@ -478,10 +497,10 @@ def test_movement_plans(client, app):
     html = cm.get("/movement?status=PENDING&start=2026-12-01").get_data(as_text=True)
     assert "No movement plans in this range." in html
 
-    # admin can delete
-    client.post("/movement/1/delete", data={"csrf": token})
+    # nobody can delete a plan, not even the admin: it's cancelled instead, keeping the history
+    assert client.post("/movement/1/delete", data={"csrf": token}).status_code in (404, 405)
     with app.app_context():
-        assert get_db().execute("SELECT COUNT(*) FROM movement_plans").fetchone()[0] == 1
+        assert get_db().execute("SELECT COUNT(*) FROM movement_plans").fetchone()[0] == 2
 
 
 def test_eta_log(client, app):
@@ -493,7 +512,7 @@ def test_eta_log(client, app):
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(4, "sue"), (5, "cal"), (6, "ada")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
+                                                       "password": STAFF_PW, "csrf": token})
     with app.app_context():
         db = get_db()
         # approved plans: Ivy's is in the past (so she'll be overdue), Hal's in the future
@@ -507,7 +526,7 @@ def test_eta_log(client, app):
             db.execute("INSERT INTO punches (employee_id, direction, ts) VALUES (?, 'OUT', ?)", (emp, ts))
         db.commit()
 
-    sm, _ = staff_login(app, "sue", "longpass1")
+    sm, _ = staff_login(app, "sue", STAFF_PW)
     html = sm.get("/eta").get_data(as_text=True)
     out = html.split("<h2>Returned")[0]
     assert "Offsite now (3)" in out and "<td>Sue" not in out
@@ -516,9 +535,9 @@ def test_eta_log(client, app):
     assert '<span>1</span>residents overdue' in client.get("/admin").get_data(as_text=True)
 
     # case managers can use it too; administrative staff can't
-    cm, _ = staff_login(app, "cal", "longpass1")
+    cm, _ = staff_login(app, "cal", STAFF_PW)
     assert cm.get("/eta").status_code == 200
-    ad, _ = staff_login(app, "ada", "longpass1")
+    ad, _ = staff_login(app, "ada", STAFF_PW)
     assert ad.get("/eta").status_code == 403
     assert "ETA Log" not in ad.get("/staff").get_data(as_text=True)
     assert app.test_client().get("/eta").status_code == 302
@@ -593,8 +612,8 @@ def test_logbook(client, app):
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(2, "sue"), (3, "ada")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
-    sm, _ = staff_login(app, "sue", "longpass1")
+                                                       "password": STAFF_PW, "csrf": token})
+    sm, _ = staff_login(app, "sue", STAFF_PW)
     st = csrf_from(sm, "/logbook")
     today = real_now().strftime("%Y-%m-%d")
     t = (real_now() - timedelta(minutes=30)).strftime("%H:%M") if real_now().hour or real_now().minute >= 30 else "00:00"
@@ -640,7 +659,7 @@ def test_logbook(client, app):
     assert sm.post("/logbook/1/result", data={"result": "VERIFIED", "csrf": st}).status_code == 400   # onsite entry
 
     # every staff category can use it; only the admin can void, and voided entries stay visible
-    ad, _ = staff_login(app, "ada", "longpass1")
+    ad, _ = staff_login(app, "ada", STAFF_PW)
     assert ad.get("/logbook").status_code == 200
     assert sm.post("/logbook/1/void", data={"reason": "x", "csrf": st}).status_code == 403
     client.post("/logbook/1/void", data={"reason": "Wrong count", "csrf": token})
@@ -657,8 +676,8 @@ def test_incident_reports(client, app):
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(3, "sue"), (4, "cal")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
-    sm, _ = staff_login(app, "sue", "longpass1")
+                                                       "password": STAFF_PW, "csrf": token})
+    sm, _ = staff_login(app, "sue", STAFF_PW)
     st = csrf_from(sm, "/logbook/incidents/new")
     good = {"date": "2026-01-10", "time": "21:15", "location": "Dorm B hallway", "type": "Altercation / fight",
             "severity": "HIGH", "description": "Ivy and Hal argued, Hal pushed Ivy.", "actions_taken": "Separated",
@@ -692,7 +711,7 @@ def test_incident_reports(client, app):
     # anyone can add an addendum; monitors can't review; case managers can, and need notes to close
     sm.post("/logbook/incidents/1/addendum", data={"text": "Hal apologised.", "csrf": st})
     assert sm.post("/logbook/incidents/1/review", data={"status": "CLOSED", "csrf": st}).status_code == 403
-    cm, _ = staff_login(app, "cal", "longpass1")
+    cm, _ = staff_login(app, "cal", STAFF_PW)
     ct = csrf_from(cm, "/logbook/incidents/1")
     cm.post("/logbook/incidents/1/review", data={"status": "CLOSED", "review_notes": "", "csrf": ct})
     with app.app_context():
@@ -719,7 +738,7 @@ def test_kiosk_overdue_alert(client, app):
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(2, "sue"), (3, "cal")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
+                                                       "password": STAFF_PW, "csrf": token})
     with app.app_context():
         db = get_db()
         db.execute("""INSERT INTO movement_plans (employee_id, plan_date, depart_time, return_time, destination,
@@ -736,7 +755,7 @@ def test_kiosk_overdue_alert(client, app):
     # case managers get the alert too, on their badge scan and when signed in
     r = anon.post("/api/scan", json={"uid": "C1"}).json
     assert r["status"] == "in" and [o["name"] for o in r["overdue"]] == ["Ivy"]
-    cm, _ = staff_login(app, "cal", "longpass1")
+    cm, _ = staff_login(app, "cal", STAFF_PW)
     assert "overdue-banner" in cm.get("/").get_data(as_text=True)
     assert [o["name"] for o in cm.get("/api/overdue").json["overdue"]] == ["Ivy"]
     # administrative staff don't
@@ -751,7 +770,7 @@ def test_kiosk_overdue_alert(client, app):
     assert r["overdue"][0]["minutes_late"] > 0 and r["overdue"][0]["verified"] is False
 
     # a signed-in security monitor (or admin) gets the live banner
-    sm, _ = staff_login(app, "sue", "longpass1")
+    sm, _ = staff_login(app, "sue", STAFF_PW)
     html = sm.get("/").get_data(as_text=True)
     assert "overdue-banner" in html and "Overdue alerts on" in html
     feed = sm.get("/api/overdue").json
@@ -768,18 +787,18 @@ def test_kiosk_overdue_alert(client, app):
 def test_staff_login_next(app):
     from timeclock.db import get_db as gdb
     c = app.test_client()
-    admin_token = csrf_from(c, "/admin/login")
-    c.post("/admin/login", data={"password": "pw", "csrf": admin_token})
+    login(c)
     t = csrf_from(c, "/admin/employees")
     c.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor", "csrf": t})
-    c.post("/admin/employees/1", data={"action": "set_login", "username": "sue", "password": "longpass1", "csrf": t})
+    c.post("/admin/employees/1", data={"action": "set_login", "username": "sue", "password": STAFF_PW, "csrf": t})
     s = app.test_client()
     tok = csrf_from(s, "/staff/login?next=/")
-    r = s.post("/staff/login?next=/", data={"username": "sue", "password": "longpass1", "csrf": tok})
+    r = s.post("/staff/login?next=/", data={"username": "sue", "password": STAFF_PW, "accept": "1", "csrf": tok})
     assert r.headers["Location"] == "/"
     s2 = app.test_client()
     tok = csrf_from(s2, "/staff/login")
-    r = s2.post("/staff/login?next=//evil.example", data={"username": "sue", "password": "longpass1", "csrf": tok})
+    r = s2.post("/staff/login?next=//evil.example", data={"username": "sue", "password": STAFF_PW, "accept": "1",
+                                                          "csrf": tok})
     assert r.headers["Location"] == "/staff"
 
 
@@ -813,7 +832,7 @@ def test_multi_site(client, app):
                                               "location_id": site, "csrf": token})
     for emp_id, user in [(1, "sue"), (2, "dee")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
-                                                       "password": "longpass1", "csrf": token})
+                                                       "password": STAFF_PW, "csrf": token})
 
     # kiosk: a chooser at "/", one link per site; scans record the kiosk's site
     anon = app.test_client()
@@ -829,8 +848,8 @@ def test_multi_site(client, app):
     assert sorted(p["name"] for p in anon.get("/api/present?site=downtown").json) == ["Rex", "Sue"]
     assert [p["name"] for p in anon.get("/api/present?site=main").json] == ["Ivy"]
 
-    sue, _ = staff_login(app, "sue", "longpass1")
-    dee, _ = staff_login(app, "dee", "longpass1")
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    dee, _ = staff_login(app, "dee", STAFF_PW)
     st_sue, st_dee = csrf_from(sue, "/staff"), csrf_from(dee, "/staff")
 
     # Staff Log: each sees only their own site's people (Sue's own scan still shows at her site)
@@ -920,3 +939,173 @@ def test_existing_data_moves_to_default_site(app):
         assert db.execute("SELECT location_id FROM punches").fetchone()[0] == 1
     # with one site, "/" is that site's kiosk
     assert "Scan your tag" in app.test_client().get("/").get_data(as_text=True)
+
+
+# ---------------------------------------------------------------- security and audit
+
+def test_first_admin_setup_and_signin(client, app):
+    token = csrf_from(client, "/admin/login")
+    base = {"name": "Pat Boss", "username": "boss", "password": ADMIN_PW, "confirm": ADMIN_PW, "accept": "1",
+            "csrf": token}
+    for bad, msg in [({"setup_key": "nope"}, "setup key is wrong"),
+                     ({"setup_key": "pw", "password": "short", "confirm": "short"}, "at least 12"),
+                     ({"setup_key": "pw", "password": "password1234", "confirm": "password1234"}, "too common"),
+                     ({"setup_key": "pw", "password": "boss-is-the-best-1", "confirm": "boss-is-the-best-1"}, "username"),
+                     ({"setup_key": "pw", "accept": ""}, "tick the box")]:
+        r = client.post("/admin/login", data={**base, **bad}, follow_redirects=True)
+        assert msg in r.get_data(as_text=True), msg
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM admins").fetchone()[0] == 0
+    login(client)                                                  # creates the account
+    with app.app_context():
+        assert get_db().execute("SELECT name FROM admins").fetchone()[0] == "Pat Boss"
+    # the setup key is no longer a way in
+    c = app.test_client()
+    t = csrf_from(c, "/admin/login")
+    assert "setup_key" not in c.get("/admin/login").get_data(as_text=True)
+    r = c.post("/admin/login", data={"username": "admin", "password": "pw", "accept": "1", "csrf": t})
+    assert r.status_code == 200 and c.get("/admin").status_code == 302
+    # the system-use notice must be accepted
+    r = c.post("/admin/login", data={"username": "boss", "password": ADMIN_PW, "csrf": t})
+    assert "tick the box" in r.get_data(as_text=True) and c.get("/admin").status_code == 302
+    assert "Privacy Act" in c.get("/admin/login").get_data(as_text=True)
+    assert "Privacy Act" in c.get("/staff/login").get_data(as_text=True)
+
+
+def test_lockout_and_unlock(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor", "csrf": token})
+    client.post("/admin/employees/1", data={"action": "set_login", "username": "sue", "password": STAFF_PW, "csrf": token})
+    for _ in range(5):
+        _, r = staff_login(app, "sue", "wrong-password-here")
+    c, r = staff_login(app, "sue", STAFF_PW)                      # right password, but locked
+    assert "locked" in r.get_data(as_text=True) and c.get("/staff").status_code == 302
+    assert "Locked until" in client.get("/admin/employees/1").get_data(as_text=True)
+    client.post("/admin/employees/1", data={"action": "unlock", "csrf": token})
+    c, r = staff_login(app, "sue", STAFF_PW)
+    assert r.status_code == 302 and c.get("/staff").status_code == 200
+    with app.app_context():
+        actions = [r[0] for r in get_db().execute("SELECT action FROM audit_log ORDER BY id")]
+    assert actions.count("login_failed") >= 6 and "account_locked" in actions and "account_unlocked" in actions
+    # admins lock out too
+    a = app.test_client()
+    for _ in range(5):
+        t = csrf_from(a, "/admin/login")
+        a.post("/admin/login", data={"username": "boss", "password": "nope-nope-nope", "accept": "1", "csrf": t})
+    t = csrf_from(a, "/admin/login")
+    r = a.post("/admin/login", data={"username": "boss", "password": ADMIN_PW, "accept": "1", "csrf": t})
+    assert "locked" in r.get_data(as_text=True)
+
+
+def test_session_timeouts(client, app):
+    login(client)
+    assert client.get("/admin").status_code == 200
+    with client.session_transaction() as s:
+        s["last_seen"] -= 16 * 60                                  # 16 minutes idle
+    r = client.get("/admin")
+    assert r.status_code == 302 and "/admin/login" in r.headers["Location"]
+    login(client)
+    with client.session_transaction() as s:
+        s["auth_at"] -= 13 * 3600                                  # past the 12-hour maximum
+    assert client.get("/admin").status_code == 302
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'session_timeout'").fetchone()[0] == 2
+
+
+def test_forced_password_change(client, app):
+    app.config["FORCE_PASSWORD_CHANGE"] = True
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Sue Park", "tag_uid": "S1", "category": "security_monitor",
+                                          "csrf": token})
+    client.post("/admin/employees/1", data={"action": "set_login", "username": "sue", "password": STAFF_PW,
+                                            "csrf": token})
+    c, r = staff_login(app, "sue", STAFF_PW)
+    assert r.headers["Location"].endswith("/account/password")
+    assert c.get("/staff").headers["Location"].endswith("/account/password")    # can't go anywhere else
+    t = csrf_from(c, "/account/password")
+    r = c.post("/account/password", data={"current": STAFF_PW, "password": "sue-park-secret-1",
+                                          "confirm": "sue-park-secret-1", "csrf": t})
+    assert "include your name" in r.get_data(as_text=True)
+    new = "Granite-orchid-sunrise-9"
+    c.post("/account/password", data={"current": STAFF_PW, "password": new, "confirm": new, "csrf": t})
+    assert c.get("/staff").status_code == 200
+    c2, r = staff_login(app, "sue", new)
+    assert r.headers["Location"] == "/staff"
+
+
+def test_admin_accounts(client, app):
+    token = login(client)
+    client.post("/admin/users", data={"name": "Lee Chan", "username": "lee", "password": "Copper-willow-bridge-3",
+                                      "csrf": token})
+    html = client.get("/admin/users").get_data(as_text=True)
+    assert "Lee Chan" in html and "Must change password" in html
+    # can't deactivate yourself
+    client.post("/admin/users/1", data={"action": "deactivate", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT active FROM admins WHERE id = 1").fetchone()[0] == 1
+    # Lee signs in; once deactivated, Lee's open session ends at the next request
+    lee = app.test_client()
+    login(lee, "lee", "Copper-willow-bridge-3")
+    assert lee.get("/admin").status_code == 200
+    client.post("/admin/users/2", data={"action": "deactivate", "csrf": token})
+    assert lee.get("/admin").status_code == 302
+    # actions are signed with the admin's own name
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "csrf": token})
+    with app.app_context():
+        row = get_db().execute("SELECT actor_name, actor_type FROM audit_log WHERE action = 'employee_created'").fetchone()
+    assert row[:] == ("Pat Boss", "admin")
+
+
+def test_audit_log_is_append_only_and_verifiable(client, app):
+    import sqlite3
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "csrf": token})
+    client.get("/admin/export.csv")
+    html = client.get("/admin/audit").get_data(as_text=True)
+    assert "Person added" in html and "Data exported" in html and "Signed in" in html
+    client.post("/admin/audit/verify", data={"csrf": token})
+    assert "Integrity verified" in client.get("/admin/audit").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        for sql in ("UPDATE audit_log SET actor_name = 'x'", "DELETE FROM audit_log"):
+            with pytest.raises(sqlite3.IntegrityError):
+                db.execute(sql)
+        db.rollback()
+        # someone with the database file drops the guard and edits a row: the chain shows it
+        db.execute("DROP TRIGGER audit_log_no_update")
+        db.execute("UPDATE audit_log SET actor_name = 'Someone else' WHERE id = 2")
+        db.commit()
+    client.post("/admin/audit/verify", data={"csrf": token})
+    assert "Integrity check FAILED at entry #2" in client.get("/admin/audit").get_data(as_text=True)
+    assert client.get("/admin/audit.csv").data.startswith(b"id,at,actor_type")
+
+
+def test_void_not_delete(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "csrf": token})
+    client.post("/admin/employees", data={"name": "Oops", "tag_uid": "X9", "category": "administrative", "csrf": token})
+    client.post("/api/scan", json={"uid": "I1"})
+    assert [p["name"] for p in client.get("/api/present").json] == ["Ivy"]
+    assert client.post("/admin/punches/1/delete", data={"csrf": token}).status_code == 404
+    client.post("/admin/punches/1/void", data={"reason": "", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT voided_at FROM punches").fetchone()[0] is None
+    client.post("/admin/punches/1/void", data={"reason": "Test scan", "csrf": token})
+    assert client.get("/api/present").json == []                    # no longer counts
+    html = client.get("/admin/logs").get_data(as_text=True)
+    assert "VOID · Pat Boss" in html and "Test scan" in html       # but stays on record
+    assert ",Test scan" in client.get("/admin/export.csv").get_data(as_text=True)
+    # a person with records can't be deleted; one added by mistake can
+    r = client.post("/admin/employees/1", data={"action": "delete", "csrf": token}, follow_redirects=True)
+    assert "be deleted. Untick Active" in r.get_data(as_text=True)
+    client.post("/admin/employees/2", data={"action": "delete", "csrf": token})
+    with app.app_context():
+        assert [r[0] for r in get_db().execute("SELECT name FROM employees")] == ["Ivy"]
+
+
+def test_security_headers(client, app):
+    r = client.get("/admin/login")
+    for h in ("Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy"):
+        assert h in r.headers
+    assert r.headers["Cache-Control"] == "no-store"
+    assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]

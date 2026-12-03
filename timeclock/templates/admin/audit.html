@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="row space-between">
+  <h1>Audit log{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
+  <div class="row no-print">
+    <form method="post" action="{{ url_for('audit_verify') }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button>Verify integrity</button>
+    </form>
+    <a class="btn" href="{{ url_for('audit_csv', **request.args) }}">Export CSV</a>
+  </div>
+</div>
+<p class="muted">Every sign-in, failed sign-in, lockout, change and export, with who did it, when and from which
+  address. The log can't be edited or deleted from the app. Each entry carries a fingerprint (hash) chained to the one
+  before it, so <strong>Verify integrity</strong> detects any change made to the database file directly.</p>
+
+{% if verified %}
+<div class="flash {{ 'ok' if verified.ok else 'error' }}">
+  {% if verified.ok %}Integrity verified: all {{ verified.count }} entries are intact and in order ({{ verified.at|dt }}).
+  {% else %}Integrity check FAILED at entry #{{ verified.bad }} (checked {{ verified.count }}). The audit log has been
+  altered outside the app. Preserve the database file and report this.{% endif %}
+</div>
+{% endif %}
+
+<form method="get" class="card row filters">
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <label>Action
+    <select name="action">
+      <option value="">All actions</option>
+      {% for key, label in audit_actions.items() %}<option value="{{ key }}" {% if f.action == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Record type
+    <select name="entity">
+      <option value="">Any</option>
+      {% for e in entities %}<option {% if f.entity == e %}selected{% endif %}>{{ e }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Who <input name="who" value="{{ f.who }}" placeholder="Name"></label>
+  <button class="primary">Filter</button>
+</form>
+
+<section class="card">
+  <p class="muted">{{ rows|length }} entr{{ 'y' if rows|length == 1 else 'ies' }}{% if rows|length >= 3000 %} (newest 3,000; narrow the dates or export){% endif %}</p>
+  <table class="audit">
+    <tr><th>#</th><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Details</th><th>Site</th><th>Address</th></tr>
+    {% for r in rows %}
+    <tr class="{{ 'flag-row' if r.action in ('login_failed', 'account_locked') }}">
+      <td class="muted">{{ r.id }}</td>
+      <td>{{ r.at|dt }}</td>
+      <td>{{ r.actor_name }}<br><small class="muted">{{ r.actor_type }}</small></td>
+      <td>{{ audit_actions.get(r.action, r.action) }}</td>
+      <td>{% if r.entity %}<code>{{ r.entity }}{% if r.entity_id %} #{{ r.entity_id }}{% endif %}</code>{% endif %}</td>
+      <td class="audit-details"><code>{{ r.details }}</code></td>
+      <td>{{ site_names.get(r.site_id, '') }}</td>
+      <td class="muted"><code>{{ r.ip }}</code></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No audit entries match.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

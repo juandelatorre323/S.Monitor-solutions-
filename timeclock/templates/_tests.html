@@ -2,7 +2,10 @@
    Positive and Negative are mutually exclusive; ticking neither means "not tested".
    tests.js saves on change; the Save button is only for browsers without JavaScript. #}
 {% macro test_cells(p) -%}
-  {% if p.category in resident_categories %}
+  {% if p.category in resident_categories and p.voided_at %}
+    <td>{{ test_results.get(p.ba_result, '—') }}</td><td>{{ test_results.get(p.ua_result, '—') }}</td>
+    <td class="muted tests-meta">{% if p.tests_by %}{{ p.tests_by }}<br><small>{{ p.tests_at|dt }}</small>{% endif %}</td>
+  {% elif p.category in resident_categories %}
     {% for key, short in [("ba", "BA"), ("ua", "UA")] %}
     {% set val = p[key ~ "_result"] %}
     <td class="tests-cell {{ 'positive' if val == 'POS' }}">

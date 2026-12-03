@@ -1,4 +1,5 @@
 """SQLite storage for employees, punches and unknown tag scans."""
+import hashlib
 import sqlite3
 from datetime import datetime
 
@@ -193,6 +194,46 @@ CREATE TABLE IF NOT EXISTS incident_addenda (
     at           TEXT NOT NULL
 );
 
+-- Admin accounts: one per person, so every admin action is attributable.
+CREATE TABLE IF NOT EXISTS admins (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    username            TEXT NOT NULL,
+    name                TEXT NOT NULL,
+    password_hash       TEXT NOT NULL,
+    active              INTEGER NOT NULL DEFAULT 1,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    failed_attempts     INTEGER NOT NULL DEFAULT 0,
+    locked_until        TEXT,
+    last_login_at       TEXT,
+    password_changed_at TEXT,
+    created_by          TEXT NOT NULL,
+    created_at          TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_username ON admins(username COLLATE NOCASE);
+
+-- Audit trail. Append-only: triggers below refuse UPDATE and DELETE, and each row carries
+-- a SHA-256 hash of its contents chained to the previous row, so any edit is detectable.
+CREATE TABLE IF NOT EXISTS audit_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    at          TEXT NOT NULL,
+    actor_type  TEXT NOT NULL,              -- admin / staff / kiosk / system / anonymous
+    actor_id    INTEGER,
+    actor_name  TEXT NOT NULL,
+    action      TEXT NOT NULL,
+    entity      TEXT NOT NULL DEFAULT '',
+    entity_id   TEXT NOT NULL DEFAULT '',
+    site_id     INTEGER,
+    details     TEXT NOT NULL DEFAULT '',
+    ip          TEXT NOT NULL DEFAULT '',
+    prev_hash   TEXT NOT NULL,
+    hash        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
+CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log
+    BEGIN SELECT RAISE(ABORT, 'The audit log is append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log
+    BEGIN SELECT RAISE(ABORT, 'The audit log is append-only.'); END;
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,
@@ -221,7 +262,18 @@ def get_db():
         g.db = sqlite3.connect(current_app.config["DATABASE"])
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
+        g.db.create_function("audit_hash", -1, audit_hash, deterministic=True)
     return g.db
+
+
+AUDIT_FIELDS = ("at", "actor_type", "actor_id", "actor_name", "action", "entity", "entity_id",
+                "site_id", "details", "ip")
+
+
+def audit_hash(prev_hash, *fields):
+    """SHA-256 over the previous row's hash and this row's fields."""
+    text = "\x1f".join("" if v is None else str(v) for v in (prev_hash, *fields))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def close_db(_exc=None):
@@ -256,6 +308,7 @@ def init_db(app):
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_username "
                    "ON employees(username COLLATE NOCASE)")
         _migrate_sites(db)
+        _migrate_security(db)
         db.commit()
     app.teardown_appcontext(close_db)
 
@@ -296,6 +349,22 @@ def _migrate_sites(db):
             BEGIN UPDATE punches SET location_id = (SELECT location_id FROM employees
                   WHERE id = NEW.employee_id) WHERE id = NEW.id; END;
     """)
+
+
+def _migrate_security(db):
+    """Columns for lockout, forced password changes and voiding instead of deleting."""
+    adds = {
+        "employees": ("failed_attempts INTEGER NOT NULL DEFAULT 0", "locked_until TEXT",
+                      "must_change_password INTEGER NOT NULL DEFAULT 0", "password_changed_at TEXT",
+                      "last_login_at TEXT"),
+        "punches": ("created_by TEXT", "voided_at TEXT", "voided_by TEXT", "void_reason TEXT"),
+        "secondary_log": ("voided_at TEXT", "voided_by TEXT", "void_reason TEXT"),
+    }
+    for table, cols in adds.items():
+        have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        for col in cols:
+            if col.split()[0] not in have:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
 
 
 def normalize_uid(raw):

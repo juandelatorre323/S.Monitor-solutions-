@@ -70,20 +70,25 @@
     <tr><th>Time</th><th>Employee</th><th>Category</th><th>Tag</th><th>Status</th><th>Source</th>
         <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests recorded by</th><th></th></tr>
     {% for p in punches %}
-    <tr>
-      <td>{{ p.ts|dt }}</td>
+    <tr class="{{ 'voided' if p.voided_at }}">
+      <td><span class="text">{{ p.ts|dt }}</span>{% if p.voided_at %}<div class="void-note">VOID · {{ p.voided_by }} {{ p.voided_at|dt('hm') }} · “{{ p.void_reason }}”</div>{% endif %}</td>
       <td>{{ p.name }}</td>
       <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
       <td><code>{{ p.tag_uid }}</code></td>
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
-      <td class="muted">{{ p.source }}</td>
+      <td class="muted">{{ p.source }}{% if p.created_by %}<br><small>by {{ p.created_by }}</small>{% endif %}</td>
       {{ test_cells(p) }}
       <td>
-        <form method="post" action="{{ url_for('delete_punch', punch_id=p.id) }}" class="inline"
-              onsubmit="return confirm('Delete this punch?');">
-          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-          <button class="small">Delete</button>
-        </form>
+        {% if not p.voided_at %}
+        <details class="extend no-print">
+          <summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('void_punch', punch_id=p.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Badge scanned twice by mistake"></label>
+            <button class="danger small">Void</button>
+          </form>
+        </details>
+        {% endif %}
       </td>
     </tr>
     {% else %}

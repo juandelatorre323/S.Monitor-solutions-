@@ -5,19 +5,20 @@ import io
 import os
 import secrets
 import sqlite3
+import time
 from datetime import timedelta
 from functools import wraps
 
-from flask import (Flask, Response, abort, flash, jsonify, redirect, render_template,
+from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
                    request, session, url_for)
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import generate_password_hash
 
-from . import clock, eta, incidents, logbook, movement, sites
-from .sites import current_staff as _current_staff, staff_allowed as _staff_allowed
+from . import clock, eta, incidents, logbook, movement, security, sites
+from .security import audit, actor_name
+from .sites import current_staff as _current_staff
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
-MIN_PASSWORD_LENGTH = 8
 
 
 def create_app(test_config=None):
@@ -30,9 +31,24 @@ def create_app(test_config=None):
         DEBOUNCE_SECONDS=int(os.environ.get("DEBOUNCE_SECONDS", "10")),
         SCAN_API_KEY=os.environ.get("SCAN_API_KEY", ""),
         COMPANY_NAME=os.environ.get("COMPANY_NAME", "S.Monitor Solutions"),
+        # Security settings (see README, "Security and audit").
+        SESSION_IDLE_MINUTES=int(os.environ.get("SESSION_IDLE_MINUTES", "15")),
+        SESSION_MAX_HOURS=int(os.environ.get("SESSION_MAX_HOURS", "12")),
+        LOCKOUT_ATTEMPTS=int(os.environ.get("LOCKOUT_ATTEMPTS", "5")),
+        LOCKOUT_MINUTES=int(os.environ.get("LOCKOUT_MINUTES", "15")),
+        PASSWORD_MIN_LENGTH=int(os.environ.get("PASSWORD_MIN_LENGTH", "12")),
+        FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
+        LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
+        SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
     )
     if test_config:
         app.config.update(test_config)
+    if os.environ.get("TRUST_PROXY") == "1":
+        # Behind a reverse proxy that terminates HTTPS: trust its X-Forwarded-* headers.
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     init_db(app)
 
@@ -129,6 +145,9 @@ def create_app(test_config=None):
         if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
             result["overdue"] = eta.overdue_list(site["id"] if site else result["location_id"])
         result.pop("location_id", None)
+        # A signed-in monitor badging in at this kiosk counts as activity for their session.
+        if result.pop("employee_id", None) == session.get("staff_id") and result["status"] in ("in", "out", "duplicate"):
+            session["last_seen"] = time.time()
         if site:
             result["site"] = site["name"]
         return jsonify(result), (400 if result["status"] == "invalid" else 200)
@@ -142,29 +161,7 @@ def create_app(test_config=None):
 
     # ---------------------------------------------------------------- auth
 
-    def admin_required(view):
-        @wraps(view)
-        def wrapped(*a, **kw):
-            if not session.get("admin"):
-                return redirect(url_for("login", next=request.path))
-            return view(*a, **kw)
-        return wrapped
-
-    @app.route("/admin/login", methods=["GET", "POST"])
-    def login():
-        if request.method == "POST":
-            if hmac.compare_digest(request.form.get("password", ""), app.config["ADMIN_PASSWORD"]):
-                session["admin"] = True
-                nxt = request.args.get("next", "")
-                return redirect(nxt if nxt.startswith("/admin") else url_for("dashboard"))
-            flash("Wrong password.", "error")
-        return render_template("admin/login.html",
-                               default_pw=app.config["ADMIN_PASSWORD"] == "admin")
-
-    @app.post("/admin/logout")
-    def logout():
-        session.pop("admin", None)
-        return redirect(url_for("kiosk"))
+    admin_required = security.register(app)
 
     # ---------------------------------------------------------------- staff log
 
@@ -177,28 +174,6 @@ def create_app(test_config=None):
             return view(*a, **kw)
         return wrapped
 
-    @app.route("/staff/login", methods=["GET", "POST"])
-    def staff_login():
-        if request.method == "POST":
-            username = request.form.get("username", "").strip()
-            password = request.form.get("password", "")
-            emp = get_db().execute("SELECT * FROM employees WHERE username = ? COLLATE NOCASE",
-                                   (username,)).fetchone() if username else None
-            if emp and emp["password_hash"] and check_password_hash(emp["password_hash"], password) \
-                    and _staff_allowed(emp):
-                session["staff_id"] = emp["id"]
-                nxt = request.args.get("next", "")
-                # Only follow local paths ("/eta"), never another site ("//evil.example").
-                if nxt.startswith("/") and not nxt.startswith("//"):
-                    return redirect(nxt)
-                return redirect(url_for("staff_log"))
-            flash("Wrong username or password, or this account doesn't have Staff Log access.", "error")
-        return render_template("staff/login.html")
-
-    @app.post("/staff/logout")
-    def staff_logout():
-        session.pop("staff_id", None)
-        return redirect(url_for("staff_login"))
 
     def _results_filter():
         """BA/UA "Results" filter key from the query string, or "" for all scans."""
@@ -252,12 +227,15 @@ def create_app(test_config=None):
             if v not in ("", *TEST_RESULTS):
                 abort(400, "Invalid test result.")
             values[key] = v or None
-        staff = _current_staff()
-        by = f"{staff['name']}" if staff else "Admin"
-        at = fmt(now())
+        if row["voided_at"]:
+            abort(400, "That scan was voided.")
+        by, at = actor_name(), fmt(now())
         db.execute("UPDATE punches SET ba_result = ?, ua_result = ?, tests_by = ?, tests_at = ? WHERE id = ?",
                    (values["ba"], values["ua"], by, at, punch_id))
         db.commit()
+        audit("tests_recorded", "punches", punch_id, {"ba": values["ba"], "ua": values["ua"],
+                                                      "before": {"ba": row["ba_result"], "ua": row["ua_result"]}},
+              site_id=row["home_site"])
         if wants_json:
             return jsonify({"ok": True, "ba": values["ba"], "ua": values["ua"], "by": by, "at": at})
         flash("Test results saved.", "ok")
@@ -265,9 +243,7 @@ def create_app(test_config=None):
 
     # ---------------------------------------------------------------- secondary log
 
-    def _who():
-        staff = _current_staff()
-        return staff["name"] if staff else "Admin"
+    _who = actor_name
 
     def _secondary_filters():
         emp_id, start, end, cat = _filters()
@@ -331,11 +307,13 @@ def create_app(test_config=None):
             flash("Invalid result.", "error")
         else:
             by, at = _who(), fmt(now())
-            get_db().execute(
+            cur = get_db().execute(
                 """INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at,
                                               updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None))
             get_db().commit()
+            audit("secondary_added", "secondary_log", cur.lastrowid,
+                  {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result}, site_id=emp["location_id"])
             flash(f"{SECONDARY_TYPES[kind]['label']} logged for {emp['name']}.", "ok")
         return redirect(request.referrer or url_for("secondary_log"))
 
@@ -348,6 +326,8 @@ def create_app(test_config=None):
         if row is None:
             abort(404)
         sites.require(row["location_id"])
+        if row["voided_at"]:
+            abort(400, "That entry was voided.")
         result = request.form.get("result", "") or None
         if result and result not in SECONDARY_TYPES.get(row["kind"], {}).get("results", {}):
             abort(400, "Invalid result.")
@@ -355,21 +335,32 @@ def create_app(test_config=None):
         db.execute("UPDATE secondary_log SET result = ?, updated_by = ?, updated_at = ? WHERE id = ?",
                    (result, by, at, entry_id))
         db.commit()
+        audit("secondary_result", "secondary_log", entry_id, {"result": result, "before": row["result"]},
+              site_id=row["location_id"])
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify({"ok": True, "result": result, "by": by, "at": at})
         flash("Saved.", "ok")
         return redirect(request.referrer or url_for("secondary_log"))
 
-    @app.post("/secondary/<int:entry_id>/delete")
+    @app.post("/secondary/<int:entry_id>/void")
     @admin_required
-    def delete_secondary(entry_id):
-        row = get_db().execute("SELECT employee_id FROM secondary_log WHERE id = ?", (entry_id,)).fetchone()
+    def void_secondary(entry_id):
+        row = get_db().execute("SELECT * FROM secondary_log WHERE id = ?", (entry_id,)).fetchone()
         if row is None:
             abort(404)
-        sites.require(sites.employee_site(row["employee_id"]))
-        get_db().execute("DELETE FROM secondary_log WHERE id = ?", (entry_id,))
-        get_db().commit()
-        flash("Entry deleted.", "ok")
+        site = sites.employee_site(row["employee_id"])
+        sites.require(site)
+        reason = request.form.get("reason", "").strip()[:300]
+        if row["voided_at"]:
+            flash("That entry is already voided.", "error")
+        elif not reason:
+            flash("Give a reason for voiding the entry.", "error")
+        else:
+            get_db().execute("UPDATE secondary_log SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
+                             (fmt(now()), actor_name(), reason, entry_id))
+            get_db().commit()
+            audit("secondary_voided", "secondary_log", entry_id, {"reason": reason}, site_id=site)
+            flash("Entry voided. It stays in the log, struck through.", "ok")
         return redirect(request.referrer or url_for("secondary_log"))
 
     @app.get("/admin/secondary.csv")
@@ -379,15 +370,18 @@ def create_app(test_config=None):
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["id", "resident", "category", "site", "type", "timestamp", "result", "note",
-                    "logged_by", "logged_at", "result_set_by", "result_set_at"])
+                    "logged_by", "logged_at", "result_set_by", "result_set_at", "voided_at", "voided_by",
+                    "void_reason"])
         site_names = sites.names()
         for r in reversed(_query_secondary(emp_id, start, end, kind)):
             t = SECONDARY_TYPES.get(r["kind"], {"label": r["kind"], "results": {}})
             w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
                         site_names.get(r["location_id"], ""), t["label"],
                         r["ts"], t["results"].get(r["result"], ""), r["note"], r["created_by"], r["created_at"],
-                        r["updated_by"] or "", r["updated_at"] or ""])
+                        r["updated_by"] or "", r["updated_at"] or "", r["voided_at"] or "", r["voided_by"] or "",
+                        r["void_reason"] or ""])
         name = f"secondary-log-{start or 'all'}-to-{end or 'all'}.csv"
+        audit("export", "secondary_log", "", {"file": name, "employee": emp_id, "kind": kind})
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
@@ -433,9 +427,9 @@ def create_app(test_config=None):
     def employees():
         where, args = sites.scope("e.location_id")
         rows = get_db().execute(
-            f"""SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id
+            f"""SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id AND voided_at IS NULL
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_dir,
-                           (SELECT ts FROM punches WHERE employee_id = e.id
+                           (SELECT ts FROM punches WHERE employee_id = e.id AND voided_at IS NULL
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_ts
                FROM employees e WHERE 1=1{where} ORDER BY e.active DESC, e.name COLLATE NOCASE""", args
         ).fetchall()
@@ -464,10 +458,12 @@ def create_app(test_config=None):
             return redirect(url_for("employees", uid=uid))
         db = get_db()
         try:
-            db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id) "
-                       "VALUES (?, ?, ?, ?, ?)", (name, uid, category, fmt(now()), site_id))
+            cur = db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id) "
+                             "VALUES (?, ?, ?, ?, ?)", (name, uid, category, fmt(now()), site_id))
             db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
             db.commit()
+            audit("employee_created", "employees", cur.lastrowid,
+                  {"name": name, "tag_uid": uid, "category": category}, site_id=site_id)
             flash(f"Added {name} ({CATEGORY_LABELS[category]}) with tag {uid}.", "ok")
         except sqlite3.IntegrityError:
             flash(f"Tag {uid} is already assigned to someone else.", "error")
@@ -483,16 +479,38 @@ def create_app(test_config=None):
         if request.method == "POST":
             action = request.form.get("action", "save")
             if action == "delete":
+                # Records about a person are never destroyed: only someone added by mistake, with no
+                # records at all, can be deleted. Everyone else is deactivated instead.
+                records = db.execute(
+                    """SELECT (SELECT COUNT(*) FROM punches WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM secondary_log WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM movement_plans WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM logbook WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)""",
+                    {"e": emp_id}).fetchone()[0]
+                if records:
+                    flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
+                          "be deleted. Untick Active to deactivate them instead.", "error")
+                    return redirect(url_for("edit_employee", emp_id=emp_id))
                 db.execute("DELETE FROM employees WHERE id = ?", (emp_id,))
                 db.commit()
-                flash(f"Deleted {emp['name']} and their punches.", "ok")
+                audit("employee_deleted", "employees", emp_id, {"name": emp["name"], "tag": emp["tag_uid"]},
+                      site_id=emp["location_id"])
+                flash(f"Deleted {emp['name']}.", "ok")
                 return redirect(url_for("employees"))
             if action == "set_login":
                 return _set_staff_login(emp)
+            if action == "unlock":
+                db.execute("UPDATE employees SET failed_attempts = 0, locked_until = NULL WHERE id = ?", (emp_id,))
+                db.commit()
+                audit("account_unlocked", "employees", emp_id, site_id=emp["location_id"])
+                flash(f"Unlocked {emp['name']}'s Staff Log login.", "ok")
+                return redirect(url_for("edit_employee", emp_id=emp_id))
             if action == "remove_login":
                 db.execute("UPDATE employees SET username = NULL, password_hash = NULL WHERE id = ?",
                            (emp_id,))
                 db.commit()
+                audit("staff_login_removed", "employees", emp_id, site_id=emp["location_id"])
                 flash(f"Removed Staff Log login for {emp['name']}.", "ok")
                 return redirect(url_for("edit_employee", emp_id=emp_id))
             name = request.form.get("name", "").strip()
@@ -512,17 +530,22 @@ def create_app(test_config=None):
                                "location_id = ? WHERE id = ?", (name, uid, category, active, site_id, emp_id))
                     db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
                     db.commit()
+                    new = {"name": name, "tag_uid": uid, "category": category, "active": active, "location_id": site_id}
+                    changes = {k: [emp[k], v] for k, v in new.items() if emp[k] != v}
+                    if changes:
+                        audit("employee_updated", "employees", emp_id, changes, site_id=site_id)
                     flash("Saved.", "ok")
                     return redirect(url_for("employees"))
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
-        return render_template("admin/employee_edit.html", emp=emp)
+        return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()))
 
     @app.post("/admin/unknown/<uid>/dismiss")
     @admin_required
     def dismiss_unknown(uid):
         get_db().execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
         get_db().commit()
+        audit("tag_dismissed", "unknown_scans", uid)
         return redirect(url_for("dashboard"))
 
     def _filters():
@@ -542,7 +565,7 @@ def create_app(test_config=None):
         return render_template(
             "admin/logs.html",
             punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results,
-                                        site_id=sites.current_site_id()),
+                                        site_id=sites.current_site_id(), include_voided=True),
             report=clock.hours_report(emp_id, start, end, category=cat, site_id=sites.current_site_id()),
             employees=_people(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
@@ -569,23 +592,37 @@ def create_app(test_config=None):
         elif not sites.in_scope(sites.employee_site(emp_id)) or sites.employee_site(emp_id) is None:
             flash("That person isn't at the site you're viewing.", "error")
         else:
-            get_db().execute(
-                "INSERT INTO punches (employee_id, direction, ts, source) VALUES (?, ?, ?, 'manual')",
-                (emp_id, direction, ts))
+            cur = get_db().execute(
+                "INSERT INTO punches (employee_id, direction, ts, source, created_by) VALUES (?, ?, ?, 'manual', ?)",
+                (emp_id, direction, ts, actor_name()))
             get_db().commit()
+            audit("punch_added", "punches", cur.lastrowid, {"employee_id": emp_id, "direction": direction, "ts": ts},
+                  site_id=sites.employee_site(emp_id))
             flash("Manual punch added.", "ok")
         return redirect(request.referrer or url_for("logs"))
 
-    @app.post("/admin/punches/<int:punch_id>/delete")
+    @app.post("/admin/punches/<int:punch_id>/void")
     @admin_required
-    def delete_punch(punch_id):
-        row = get_db().execute("SELECT employee_id FROM punches WHERE id = ?", (punch_id,)).fetchone()
+    def void_punch(punch_id):
+        """Scans are never deleted. A wrong one is voided with a reason and stays on record,
+        struck through, but no longer counts toward hours, Onsite now or the ETA Log."""
+        row = get_db().execute("SELECT * FROM punches WHERE id = ?", (punch_id,)).fetchone()
         if row is None:
             abort(404)
-        sites.require(sites.employee_site(row["employee_id"]))
-        get_db().execute("DELETE FROM punches WHERE id = ?", (punch_id,))
-        get_db().commit()
-        flash("Punch deleted.", "ok")
+        site = sites.employee_site(row["employee_id"])
+        sites.require(site)
+        reason = request.form.get("reason", "").strip()[:300]
+        if row["voided_at"]:
+            flash("That scan is already voided.", "error")
+        elif not reason:
+            flash("Give a reason for voiding the scan.", "error")
+        else:
+            get_db().execute("UPDATE punches SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
+                             (fmt(now()), actor_name(), reason, punch_id))
+            get_db().commit()
+            audit("punch_voided", "punches", punch_id, {"reason": reason, "ts": row["ts"],
+                                                        "direction": row["direction"]}, site_id=site)
+            flash("Scan voided. It stays in the log, struck through.", "ok")
         return redirect(request.referrer or url_for("logs"))
 
     @app.get("/admin/export.csv")
@@ -608,17 +645,19 @@ def create_app(test_config=None):
         else:
             w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source",
                         "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at",
-                        "home_site", "scanned_at_site"])
-            for p in reversed(clock.query_punches(emp_id, start, end, category=cat,
-                                                  results=_results_filter(), site_id=sid)):
+                        "home_site", "scanned_at_site", "voided_at", "voided_by", "void_reason"])
+            for p in reversed(clock.query_punches(emp_id, start, end, category=cat, results=_results_filter(),
+                                                  site_id=sid, include_voided=True)):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
                             p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"],
                             TEST_RESULTS.get(p["ba_result"], ""), TEST_RESULTS.get(p["ua_result"], ""),
                             p["tests_by"] or "", p["tests_at"] or "",
-                            site_names.get(p["home_site"], ""), site_names.get(p["location_id"], "")])
+                            site_names.get(p["home_site"], ""), site_names.get(p["location_id"], ""),
+                            p["voided_at"] or "", p["voided_by"] or "", p["void_reason"] or ""])
         res = _results_filter() if kind != "hours" else ""
         name = (f"timeclock-{kind}-{cat + '-' if cat else ''}{res.replace('_', '-') + '-' if res else ''}"
                 f"{start or 'all'}-to-{end or 'all'}.csv")
+        audit("export", "punches", "", {"file": name, "kind": kind, "employee": emp_id, "category": cat})
         return Response(buf.getvalue(), mimetype="text/csv",
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
@@ -644,21 +683,28 @@ def _set_staff_login(emp):
     if not password and not emp["password_hash"]:
         flash("Set a password.", "error")
         return back
-    if password and len(password) < MIN_PASSWORD_LENGTH:
-        flash(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.", "error")
+    problem = password and security.password_problem(password, username, emp["name"],
+                                                      current_app.config["PASSWORD_MIN_LENGTH"])
+    if problem:
+        flash(problem, "error")
         return back
     db = get_db()
     try:
         if password:
-            db.execute("UPDATE employees SET username = ?, password_hash = ? WHERE id = ?",
-                       (username, generate_password_hash(password), emp["id"]))
+            # A password set by an admin is temporary: they choose their own at first sign-in.
+            db.execute("""UPDATE employees SET username = ?, password_hash = ?, must_change_password = 1,
+                          failed_attempts = 0, locked_until = NULL, password_changed_at = ? WHERE id = ?""",
+                       (username, generate_password_hash(password), fmt(now()), emp["id"]))
         else:
             db.execute("UPDATE employees SET username = ? WHERE id = ?", (username, emp["id"]))
         db.commit()
     except sqlite3.IntegrityError:
         flash(f"The username {username!r} is already taken.", "error")
         return back
-    flash(f"Staff Log login saved for {emp['name']} (username: {username}).", "ok")
+    audit("staff_login_set", "employees", emp["id"], {"username": username, "password_set": bool(password)},
+          site_id=emp["location_id"])
+    flash(f"Staff Log login saved for {emp['name']} (username: {username})."
+          + (" They'll choose their own password when they first sign in." if password else ""), "ok")
     return back
 
 

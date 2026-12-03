@@ -7,7 +7,7 @@ from .db import CATEGORY_LABELS, DIRECTION_LABELS, fmt, get_db, normalize_uid, n
 
 def last_punch(employee_id):
     return get_db().execute(
-        "SELECT * FROM punches WHERE employee_id = ? ORDER BY ts DESC, id DESC LIMIT 1",
+        "SELECT * FROM punches WHERE employee_id = ? AND voided_at IS NULL ORDER BY ts DESC, id DESC LIMIT 1",
         (employee_id,),
     ).fetchone()
 
@@ -41,6 +41,7 @@ def record_scan(raw_uid, debounce_seconds=10, at=None, site_id=None):
                 "message": "Unknown tag. Ask an admin to register it."}
 
     who = {"uid": uid, "name": emp["name"], "category": emp["category"], "location_id": emp["location_id"],
+           "employee_id": emp["id"],
            "category_label": CATEGORY_LABELS.get(emp["category"], emp["category"])}
     if not emp["active"]:
         return {"status": "inactive", **who, "time": ts, "message": "This tag is deactivated."}
@@ -74,7 +75,8 @@ def currently_in(site_id=None):
         f"""SELECT e.id, e.name, e.tag_uid, e.category, e.location_id, p.location_id AS at_site, p.ts AS since
            FROM employees e
            JOIN punches p ON p.id = (
-               SELECT id FROM punches WHERE employee_id = e.id ORDER BY ts DESC, id DESC LIMIT 1)
+               SELECT id FROM punches WHERE employee_id = e.id AND voided_at IS NULL
+               ORDER BY ts DESC, id DESC LIMIT 1)
            WHERE p.direction = 'IN' {"AND p.location_id = ?" if site_id else ""}
            ORDER BY p.ts""", (site_id,) if site_id else ()
     ).fetchall()
@@ -89,12 +91,14 @@ RESULT_FILTERS = {
 
 
 def query_punches(employee_id=None, start=None, end=None, limit=None, category=None, results=None,
-                  site_id=None):
+                  site_id=None, include_voided=False):
     """Punches filtered by employee, category, date range (start/end are 'YYYY-MM-DD', inclusive),
     optionally BA/UA results (a key of RESULT_FILTERS) and the person's site."""
     sql = ["""SELECT p.*, e.name, e.tag_uid, e.category, e.location_id AS home_site FROM punches p
               JOIN employees e ON e.id = p.employee_id WHERE 1=1"""]
     args = []
+    if not include_voided:
+        sql.append("AND p.voided_at IS NULL")
     if site_id:
         sql.append("AND e.location_id = ?")
         args.append(site_id)

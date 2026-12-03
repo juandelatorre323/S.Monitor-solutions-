@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from . import eta, sites
+from .security import actor_name, audit
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
 
@@ -33,19 +34,19 @@ def system_events(start, end, employee_id=None, site_id=None):
     events = []
 
     for p in db.execute(f"""SELECT p.*, e.name, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
-                            WHERE p.ts BETWEEN ? AND ?{emp_sql}""", (lo, hi, *emp_arg)):
+                            WHERE p.ts BETWEEN ? AND ? AND p.voided_at IS NULL{emp_sql}""", (lo, hi, *emp_arg)):
         events.append({"ts": p["ts"], "kind": "scan", "label": "Scan", "name": p["name"], "category": p["category"],
                        "details": f"{DIRECTION_LABELS[p['direction']]}" + (" (manual punch)" if p["source"] == "manual" else ""),
-                       "by": "Kiosk" if p["source"] == "rfid" else "Admin", "flag": False})
+                       "by": "Kiosk" if p["source"] == "rfid" else (p["created_by"] or "Admin"), "flag": False})
     for p in db.execute(f"""SELECT p.*, e.name, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
-                            WHERE p.tests_at BETWEEN ? AND ?{emp_sql}
+                            WHERE p.tests_at BETWEEN ? AND ? AND p.voided_at IS NULL{emp_sql}
                               AND (p.ba_result IS NOT NULL OR p.ua_result IS NOT NULL)""", (lo, hi, *emp_arg)):
         parts = [f"{k.upper()} {TEST_RESULTS[p[k + '_result']]}" for k in ("ba", "ua") if p[k + "_result"]]
         events.append({"ts": p["tests_at"], "kind": "tests", "label": "BA / UA", "name": p["name"],
                        "category": p["category"], "details": ", ".join(parts), "by": p["tests_by"],
                        "flag": "POS" in (p["ba_result"], p["ua_result"])})
     for s in db.execute(f"""SELECT s.*, e.name, e.category FROM secondary_log s JOIN employees e ON e.id = s.employee_id
-                            WHERE s.ts BETWEEN ? AND ?{emp_sql}""", (lo, hi, *emp_arg)):
+                            WHERE s.ts BETWEEN ? AND ? AND s.voided_at IS NULL{emp_sql}""", (lo, hi, *emp_arg)):
         t = SECONDARY_TYPES.get(s["kind"], {"label": s["kind"], "results": {}, "flag": None})
         res = t["results"].get(s["result"], "no result yet")
         events.append({"ts": s["ts"], "kind": "secondary", "label": t["label"], "name": s["name"],
@@ -68,9 +69,7 @@ def system_events(start, end, employee_id=None, site_id=None):
 
 def register(app, staff_required, current_staff):
 
-    def who():
-        staff = current_staff()
-        return staff["name"] if staff else "Admin"
+    who = actor_name
 
     def residents():
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
@@ -169,7 +168,7 @@ def register(app, staff_required, current_staff):
         by, at = who(), fmt(now())
         db = get_db()
         site_id = sites.site_for_new_record(f.get("site_id", type=int), emp)
-        db.execute("""INSERT INTO logbook (ts, kind, category, employee_id, contact, details, result,
+        cur = db.execute("""INSERT INTO logbook (ts, kind, category, employee_id, contact, details, result,
                                          result_by, result_at, created_by, created_at, location_id)
                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                    (ts, kind, category, emp_id, contact, details, result,
@@ -178,6 +177,8 @@ def register(app, staff_required, current_staff):
         if result == "VERIFIED":
             msg += _mark_eta_verified(emp_id, by, at)
         db.commit()
+        audit("logbook_added", "logbook", cur.lastrowid, {"kind": kind, "category": category, "ts": ts,
+                                                          "employee_id": emp_id, "result": result}, site_id=site_id)
         flash(msg, "ok")
         return redirect(url_for("logbook"))
 
@@ -210,6 +211,8 @@ def register(app, staff_required, current_staff):
         if result == "VERIFIED" and row["employee_id"]:
             _mark_eta_verified(row["employee_id"], by, at)
         get_db().commit()
+        audit("logbook_result", "logbook", entry_id, {"result": result, "before": row["result"]},
+              site_id=row["location_id"])
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify({"ok": True, "result": result, "by": by, "at": at})
         return redirect(url_for("logbook"))
@@ -226,8 +229,9 @@ def register(app, staff_required, current_staff):
         if not reason:
             flash("Give a reason for voiding the entry.", "error")
         else:
-            get_db().execute("UPDATE logbook SET voided_by = 'Admin', voided_at = ?, void_reason = ? "
-                             "WHERE id = ? AND voided_at IS NULL", (fmt(now()), reason, entry_id))
+            get_db().execute("UPDATE logbook SET voided_by = ?, voided_at = ?, void_reason = ? "
+                             "WHERE id = ? AND voided_at IS NULL", (actor_name(), fmt(now()), reason, entry_id))
             get_db().commit()
+            audit("logbook_voided", "logbook", entry_id, {"reason": reason}, site_id=row["location_id"])
             flash("Entry voided. It stays in the Log Book, struck through.", "ok")
         return redirect(request.referrer or url_for("logbook"))

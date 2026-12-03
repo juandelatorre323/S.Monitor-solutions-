@@ -37,15 +37,23 @@
     <form method="post" class="stack" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label>Username <input name="username" value="{{ emp.username or '' }}" required autocomplete="off"></label>
-      <label>{{ 'New password (leave blank to keep the current one)' if emp.password_hash else 'Password' }}
-        <input type="password" name="password" minlength="8" autocomplete="new-password"
-               {% if not emp.password_hash %}required{% endif %}>
+      <label>{{ 'New temporary password (leave blank to keep the current one)' if emp.password_hash else 'Temporary password' }} (at least {{ password_min }} characters)
+        <input type="password" name="password" autocomplete="new-password"
+               {% if not emp.password_hash %}required{% endif %} minlength="{{ password_min }}">
       </label>
       <div class="row">
         <button class="primary" name="action" value="set_login">{{ 'Update login' if emp.password_hash else 'Create login' }}</button>
       </div>
     </form>
     {% if emp.password_hash %}
+    {% if emp.locked_until and emp.locked_until > now_ts %}
+    <form method="post" class="row" style="margin-top:.75rem">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <span class="lock-note">Locked until {{ emp.locked_until|dt('hm') }} after too many failed sign-ins.</span>
+      <button class="small" name="action" value="unlock">Unlock</button>
+    </form>
+    {% endif %}
+    <p class="muted small-print">Last sign-in: {{ emp.last_login_at|dt if emp.last_login_at else 'never' }}{% if emp.must_change_password %} · must choose a new password at next sign-in{% endif %}</p>
     <form method="post" class="row" style="margin-top:.75rem">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <span class="muted">Login is active{% if not emp.active %}, but this person is deactivated so it won't work{% endif %}.</span>
@@ -59,10 +67,11 @@
 </section>
 
 <form method="post" class="card danger"
-      onsubmit='return confirm({{ ("Delete " ~ emp.name ~ " and ALL of their time records? This cannot be undone.")|tojson }});'>
+      onsubmit='return confirm({{ ("Delete " ~ emp.name ~ "? This cannot be undone.")|tojson }});'>
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <h2>Delete employee</h2>
-  <p class="muted">Deletes this person and every punch they've made. To keep their history, uncheck “Active” instead.</p>
+  <p class="muted">Only someone added by mistake, with no scans or other records, can be deleted. Records are kept
+    for everyone else: untick “Active” to deactivate them instead.</p>
   <button class="danger" name="action" value="delete">Delete permanently</button>
 </form>
 {% endblock %}

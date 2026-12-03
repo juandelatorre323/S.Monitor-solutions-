@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from . import sites
+from .security import actor_name, audit
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now
 
 PURPOSES = ["Employment", "Job search", "Medical", "Treatment / counseling", "Court / legal",
@@ -28,9 +29,7 @@ def register(app, staff_required, current_staff):
         staff = current_staff()
         return bool(session.get("admin")) or bool(staff and staff["category"] in EDITOR_CATEGORIES)
 
-    def who():
-        staff = current_staff()
-        return staff["name"] if staff else "Admin"
+    who = actor_name
 
     def residents(include_id=None):
         """Active residents, plus a specific (possibly deactivated) one being edited."""
@@ -146,6 +145,8 @@ def register(app, staff_required, current_staff):
                     VALUES ({", ".join("?" * len(FIELDS))}, ?, ?)""",
                 (*(v[k] for k in FIELDS), by, at))
             get_db().commit()
+            audit("plan_created", "movement_plans", cur.lastrowid, {k: v[k] for k in FIELDS if k != "notes"},
+                  site_id=sites.employee_site(v["employee_id"]))
             flash("Movement plan added.", "ok")
             return redirect(url_for("movement_edit", plan_id=cur.lastrowid))
         # Blank form, optionally pre-filled from ?resident= or copied from ?copy=<plan id>.
@@ -176,16 +177,11 @@ def register(app, staff_required, current_staff):
                     updated_by = ?, updated_at = ? WHERE id = ?""",
                 (*(v[k] for k in FIELDS), who(), fmt(now()), plan_id))
             get_db().commit()
+            changes = {k: [plan[k], v[k]] for k in FIELDS if plan[k] != v[k]}
+            if changes:
+                audit("plan_updated", "movement_plans", plan_id, changes, site_id=sites.employee_site(v["employee_id"]))
             flash("Movement plan saved.", "ok")
             return redirect(url_for("movement_edit", plan_id=plan_id))
         return render_form(plan=plan, values={k: plan[k] for k in FIELDS})
 
-    @app.post("/movement/<int:plan_id>/delete")
-    def movement_delete(plan_id):
-        if not session.get("admin"):
-            abort(403)
-        get_plan(plan_id)
-        get_db().execute("DELETE FROM movement_plans WHERE id = ?", (plan_id,))
-        get_db().commit()
-        flash("Movement plan deleted.", "ok")
-        return redirect(url_for("movement_list"))
+    # Plans are never deleted. A plan that won't happen is set to Cancelled, which keeps the history.

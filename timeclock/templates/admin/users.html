@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Admins{% endblock %}
+{% block content %}
+<h1>Admin accounts</h1>
+<p class="muted">Each admin signs in with their own account, so every change in the <a href="{{ url_for('audit_log') }}">audit
+  log</a> shows who made it. Don't share accounts. Deactivate an account as soon as someone leaves. Accounts are never
+  deleted, so the audit log always shows who acted.</p>
+
+<section class="card">
+  <h2>Add an admin</h2>
+  <form method="post" class="row" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow">Full name <input name="name" required></label>
+    <label>Username <input name="username" required autocomplete="off"></label>
+    <label>Temporary password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+    <button class="primary">Add admin</button>
+  </form>
+  <p class="muted small-print">They must choose their own password the first time they sign in.</p>
+</section>
+
+<section class="card">
+  <table>
+    <tr><th>Name</th><th>Username</th><th>Status</th><th>Last sign-in</th><th>Password changed</th><th>Created</th><th></th></tr>
+    {% for a in admins %}
+    {% set locked = a.locked_until and a.locked_until > now_ts %}
+    <tr class="{{ '' if a.active else 'inactive' }}">
+      <td><strong>{{ a.name }}</strong>{% if admin_user and a.id == admin_user.id %} <span class="muted">(you)</span>{% endif %}</td>
+      <td><code>{{ a.username }}</code></td>
+      <td>
+        {% if not a.active %}<span class="tag off">Deactivated</span>
+        {% elif locked %}<span class="tag status-open">Locked until {{ a.locked_until|dt('hm') }}</span>
+        {% else %}<span class="tag in">Active</span>{% endif %}
+        {% if a.must_change_password %}<br><small class="muted">Must change password</small>{% endif %}
+      </td>
+      <td>{{ a.last_login_at|dt if a.last_login_at else '—' }}</td>
+      <td>{{ a.password_changed_at|dt('date') if a.password_changed_at else '—' }}</td>
+      <td>{{ a.created_at|dt('date') }}<br><small class="muted">by {{ a.created_by }}</small></td>
+      <td class="actions">
+        {% if locked %}
+        <form method="post" action="{{ url_for('admin_user_action', admin_id=a.id) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="small" name="action" value="unlock">Unlock</button>
+        </form>
+        {% endif %}
+        <details class="extend">
+          <summary class="btn small">Reset password</summary>
+          <form method="post" action="{{ url_for('admin_user_action', admin_id=a.id) }}" class="stack" autocomplete="off">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Temporary password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+            <button class="small" name="action" value="reset_password">Set temporary password</button>
+          </form>
+        </details>
+        <form method="post" action="{{ url_for('admin_user_action', admin_id=a.id) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          {% if a.active %}<button class="small" name="action" value="deactivate">Deactivate</button>
+          {% else %}<button class="small" name="action" value="activate">Reactivate</button>{% endif %}
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

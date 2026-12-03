@@ -1,16 +1,36 @@
 {% extends "base.html" %}
-{% block title %}Admin login{% endblock %}
+{% block title %}{{ 'Set up admin account' if setup else 'Admin sign in' }}{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}page narrow{% endblock %}
 {% block content %}
-<h1>Admin login</h1>
-<form method="post" class="card stack">
+{% if setup %}
+<h1>Set up the first admin account</h1>
+<p class="muted">Every admin gets their own account so that each action in the audit log is tied to a person.
+  Enter the setup key (the <code>ADMIN_PASSWORD</code> the server was started with) and create your account. After
+  this, the setup key can't be used to sign in. Add other admins under <strong>Admins</strong>.</p>
+<form method="post" class="card stack" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <label>Password <input type="password" name="password" autofocus required></label>
-  <button class="primary">Log in</button>
-  {% if default_pw %}
-  <p class="muted">Default password is <code>admin</code>. Set the <code>ADMIN_PASSWORD</code> environment variable before real use.</p>
+  <label>Setup key <input type="password" name="setup_key" required autocomplete="off"></label>
+  <label>Your full name <input name="name" required autocomplete="name"></label>
+  <label>Username <input name="username" required autocomplete="username"></label>
+  <label>Password (at least {{ password_min }} characters) <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+  <label>Confirm password <input type="password" name="confirm" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+  {% include "_banner.html" %}
+  <button class="primary">Create admin account</button>
+  {% if default_key %}
+  <p class="bad small-print">The setup key is still the default (<code>admin</code>). Set the <code>ADMIN_PASSWORD</code>
+    environment variable to something private before using this system for real.</p>
   {% endif %}
 </form>
+{% else %}
+<h1>Admin sign in</h1>
+<form method="post" class="card stack">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <label>Username <input name="username" autofocus required autocomplete="username"></label>
+  <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+  {% include "_banner.html" %}
+  <button class="primary">Sign in</button>
+</form>
+{% endif %}
 <p><a href="{{ url_for('kiosk') }}">← Back to kiosk</a></p>
 {% endblock %}
