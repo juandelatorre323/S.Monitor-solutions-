@@ -298,6 +298,8 @@ The app can't do these by itself. They are usually checked in a BOP or contract 
 
 ## Running for real
 
+To give the app a permanent address on your own domain, with only invited people able to reach it, see [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md).
+
 `python run.py` uses Flask's built-in server, which is fine for a single kiosk on a small network. For something sturdier, use a production server:
 
 ```bash
