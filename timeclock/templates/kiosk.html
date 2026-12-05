@@ -3,6 +3,7 @@
 {% block body_class %}kiosk{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}kiosk-main{% endblock %}
+{% block checkin_alerts %}{% endblock %}
 {% block content %}
 <section class="kiosk-left">
   {% if overdue_alert %}
@@ -30,6 +31,15 @@
     <button>Submit</button>
   </form>
 </section>
+
+{# A resident's check-in (BA/UA and Secondary Log), opened when they scan in while staff are signed in here. #}
+<div id="checkin-panel" class="checkin-panel" hidden role="dialog" aria-label="Resident check-in">
+  <div class="checkin-bar">
+    <span id="checkin-status" class="checkin-status"></span>
+    <button type="button" id="checkin-close" class="btn small">Close</button>
+  </div>
+  <iframe id="checkin-frame" title="Resident check-in"></iframe>
+</div>
 
 <aside class="kiosk-right">
   <h2>Onsite now <span id="present-count" class="pill">0</span></h2>

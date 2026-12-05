@@ -21,7 +21,7 @@ from functools import wraps
 from flask import (Response, abort, flash, g, redirect, render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import sites
+from . import audit_view, sites
 from .native import client_label
 from .db import AUDIT_FIELDS, audit_hash, fmt, get_db, now
 from .sites import current_staff, staff_allowed
@@ -63,6 +63,10 @@ ACTIONS = {
     "tests_recorded": "BA/UA recorded", "secondary_added": "Secondary Log entry", "secondary_result": "Secondary result",
     "secondary_voided": "Secondary entry voided", "plan_created": "Movement plan created",
     "plan_updated": "Movement plan updated", "eta_verified": "ETA verified", "eta_extended": "ETA extended",
+    "eta_plan_matched": "ETA matched to movement plan",
+    "photo_added": "Resident photo added", "photo_replaced": "Resident photo replaced",
+    "photo_removed": "Resident photo removed",
+    "hd_call_added": "Home Detention call / check-in", "hd_call_voided": "Home Detention entry voided",
     "logbook_added": "Log Book entry", "logbook_result": "Log Book result", "logbook_voided": "Log Book entry voided",
     "incident_filed": "Incident filed", "incident_addendum": "Incident addendum", "incident_reviewed": "Incident reviewed",
     "site_created": "Site created", "site_updated": "Site updated", "site_deleted": "Site deleted",
@@ -540,6 +544,9 @@ def register(app):
     def audit_log():
         start, end, sql, args = audit_query()
         rows = get_db().execute(sql + " ORDER BY id DESC LIMIT 3000", args).fetchall()
+        names = {"people": {r["id"]: r["name"] for r in get_db().execute("SELECT id, name FROM employees")},
+                 "sites": sites.names()}
+        rows = [dict(r, summary=audit_view.describe(r["details"], names)) for r in rows]
         entities = [r[0] for r in get_db().execute("SELECT DISTINCT entity FROM audit_log WHERE entity != '' ORDER BY 1")]
         verified = session.pop("audit_verified", None)
         return render_template("admin/audit.html", rows=rows, entities=entities, verified=verified,

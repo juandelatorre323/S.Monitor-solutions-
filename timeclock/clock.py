@@ -55,13 +55,13 @@ def record_scan(raw_uid, debounce_seconds=10, at=None, site_id=None):
                     "message": "Already recorded. Please wait before scanning again."}
 
     direction = "OUT" if prev is not None and prev["direction"] == "IN" else "IN"
-    db.execute(
+    cur = db.execute(
         "INSERT INTO punches (employee_id, direction, ts, source, location_id) VALUES (?, ?, ?, 'rfid', ?)",
         (emp["id"], direction, ts, site_id or emp["location_id"]),
     )
     db.commit()
 
-    result = {"status": direction.lower(), **who,
+    result = {"status": direction.lower(), **who, "punch_id": cur.lastrowid,
               "direction": direction, "direction_label": DIRECTION_LABELS[direction], "time": ts}
     if direction == "OUT":
         start = parse(prev["ts"])

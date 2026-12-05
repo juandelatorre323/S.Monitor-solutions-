@@ -1,0 +1,17 @@
+{# A resident's photo and physical description, for pages where staff need to recognise them. #}
+{% macro resident_card(p) -%}
+<div class="resident-card">
+  {% if p.photo %}<img class="resident-photo" src="{{ url_for('resident_photo', emp_id=p.id, v=p.photo_at) }}" alt="Photo of {{ p.name }}">
+  {% else %}<div class="resident-photo none">No photo</div>{% endif %}
+  <dl class="resident-desc">
+    {% if p.reg_no %}<dt>Reg. #</dt><dd>{{ p.reg_no }}</dd>{% endif %}
+    <dt>Age</dt><dd>{% if p.dob %}{{ age_of(p.dob) }} <small class="muted">(born {{ (p.dob ~ 'T00:00:00')|dt('date') }})</small>{% else %}—{% endif %}</dd>
+    <dt>Sex</dt><dd>{{ sexes.get(p.sex, '—') }}</dd>
+    <dt>Height</dt><dd>{{ p.height_in|height or '—' }}</dd>
+    <dt>Weight</dt><dd>{{ (p.weight_lb ~ ' lb') if p.weight_lb else '—' }}</dd>
+    <dt>Eyes</dt><dd>{{ p.eye_color or '—' }}</dd>
+    <dt>Hair</dt><dd>{{ p.hair_color or '—' }}</dd>
+    {% if p.marks %}<dt>Scars, marks, tattoos</dt><dd class="prose">{{ p.marks }}</dd>{% endif %}
+  </dl>
+</div>
+{%- endmacro %}

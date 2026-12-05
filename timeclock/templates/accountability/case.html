@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_resident_card.html" import resident_card with context %}
 {% block title %}Unaccounted case #{{ case.id }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
@@ -11,6 +12,10 @@
   <span class="tag {{ 'off' if case.status == 'ESCAPE' else ('pending' if case.status == 'OPEN' else 'sys') }}">{{ case_statuses[case.status] }}</span>
   <strong>{{ case.name }}</strong> · {{ case.category|category }} · {{ site.name }}
 </p>
+<section class="card">
+  <h2>Description</h2>
+  {{ resident_card(person) }}
+</section>
 
 <section class="card report">
   <dl>

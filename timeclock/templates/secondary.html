@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_secondary_form.html" import secondary_form, secondary_table with context %}
 {% block title %}Secondary Log{% endblock %}
 {% block content %}
 <h1>Secondary Log</h1>
@@ -8,36 +9,7 @@
 <section class="card">
   <h2>Add an entry</h2>
   {% if residents %}
-  <form method="post" action="{{ url_for('add_secondary') }}" class="row" autocomplete="off">
-    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>Resident
-      <select name="employee_id" required>
-        {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
-      </select>
-    </label>
-    <label>Type
-      <select name="kind" required id="new-kind">
-        {% for key, t in secondary_types.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ t.label }}</option>{% endfor %}
-      </select>
-    </label>
-    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
-    <label>Time (24h)
-      <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
-             pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
-    </label>
-    <fieldset class="result-pick">
-      <legend>Result</legend>
-      {% for key, t in secondary_types.items() %}
-      <span class="result-opts" data-kind="{{ key }}">
-        {% for rkey, rlabel in t.results.items() %}
-        <label class="tick {{ 'pos' if rkey == t.flag else 'neg' }}"><input type="checkbox" name="result" value="{{ rkey }}"> {{ rlabel }}</label>
-        {% endfor %}
-      </span>
-      {% endfor %}
-    </fieldset>
-    <label class="grow">Note (optional) <input name="note" maxlength="500" placeholder="e.g. who was called, vehicle plate"></label>
-    <button class="primary">Log entry</button>
-  </form>
+  {{ secondary_form(today, now_hm, residents=residents, selected=f.employee, kind=f.kind) }}
   {% else %}
   <p class="muted">There are no active In House or Home Detention Residents yet.</p>
   {% endif %}
@@ -65,73 +37,9 @@
 
 <section class="card">
   <h2>Entries ({{ entries|length }})</h2>
-  <table>
-    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
-        <th>Logged by</th><th>Result set by</th>{% if is_admin %}<th></th>{% endif %}</tr>
-    {% for e in entries %}
-    {% set t = secondary_types.get(e.kind) %}
-    <tr class="{{ 'voided' if e.voided_at }}">
-      <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
-      <td>{{ e.name }}</td>
-      <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
-      <td><strong>{{ t.label if t else e.kind }}</strong></td>
-      <td class="tests-cell {{ 'positive' if t and e.result == t.flag }}">
-        <form id="sec-{{ e.id }}" method="post" action="{{ url_for('set_secondary_result', entry_id=e.id) }}"
-              class="tests-form" data-meta="sec-meta-{{ e.id }}">
-          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        </form>
-        {% if t and e.voided_at %}{{ t.results.get(e.result, '—') }}
-        {% elif t %}{% for rkey, rlabel in t.results.items() %}
-        <label class="tick {{ 'pos' if rkey == t.flag else 'neg' }}"><input type="checkbox" form="sec-{{ e.id }}" name="result"
-               value="{{ rkey }}" {% if rkey == t.flag %}data-flag{% endif %} {% if e.result == rkey %}checked{% endif %}
-               aria-label="{{ rlabel }} for {{ e.name }}"> {{ rlabel }}</label>
-        {% endfor %}{% endif %}
-        <noscript><button class="small" form="sec-{{ e.id }}">Save</button></noscript>
-      </td>
-      <td>{{ e.note }}</td>
-      <td class="tests-meta">{{ e.created_by }}<br><small class="muted">{{ e.created_at|dt }}</small></td>
-      <td class="muted tests-meta" id="sec-meta-{{ e.id }}">
-        {%- if e.updated_by %}{{ e.updated_by }}<br><small>{{ e.updated_at|dt }}</small>{% endif -%}
-      </td>
-      {% if is_admin %}
-      <td>
-        {% if not e.voided_at %}
-        <details class="extend no-print">
-          <summary class="btn small">Void</summary>
-          <form method="post" action="{{ url_for('void_secondary', entry_id=e.id) }}" class="stack">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Logged for the wrong resident"></label>
-            <button class="danger small">Void</button>
-          </form>
-        </details>
-        {% endif %}
-      </td>
-      {% endif %}
-    </tr>
-    {% else %}
-    <tr><td colspan="9" class="muted">No entries in this range.</td></tr>
-    {% endfor %}
-  </table>
+  {{ secondary_table(entries) }}
 </section>
 
 <script src="{{ url_for('static', filename='tests.js') }}"></script>
-<script>
-  // New-entry form: show only the result boxes for the chosen type, one at a time.
-  (function () {
-    const kind = document.getElementById("new-kind");
-    if (!kind) return;
-    function sync() {
-      for (const g of document.querySelectorAll(".result-opts")) {
-        const on = g.dataset.kind === kind.value;
-        g.hidden = !on;
-        for (const b of g.querySelectorAll("input")) { b.disabled = !on; if (!on) b.checked = false; }
-      }
-    }
-    kind.addEventListener("change", sync); sync();
-    document.querySelector(".result-pick").addEventListener("change", (e) => {
-      if (e.target.checked) for (const b of document.querySelectorAll(".result-pick input"))
-        if (b !== e.target) b.checked = false;
-    });
-  })();
-</script>
+<script src="{{ url_for('static', filename='secondary-form.js') }}"></script>
 {% endblock %}

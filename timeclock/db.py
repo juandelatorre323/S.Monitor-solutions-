@@ -22,6 +22,12 @@ DEFAULT_CATEGORY = CATEGORIES[0][0]
 # Categories whose members can be given a login to the read-only Staff Log.
 STAFF_CATEGORIES = ("administrative", "case_manager", "security_monitor")
 
+# Physical description kept on each resident's record (edited on the person's page).
+SEXES = {"M": "Male", "F": "Female"}
+EYE_COLORS = ["Black", "Blue", "Brown", "Gray", "Green", "Hazel", "Maroon", "Multicolored", "Pink", "Unknown"]
+HAIR_COLORS = ["Bald", "Black", "Blond", "Brown", "Gray", "Red / auburn", "Sandy", "White", "Dyed / other", "Unknown"]
+DETAIL_FIELDS = ("dob", "sex", "height_in", "weight_lb", "eye_color", "hair_color", "marks")
+
 # Categories whose scans carry Breathalyzer (BA) and Urinalysis (UA) results.
 RESIDENT_CATEGORIES = ("in_house_resident", "home_detention_resident")
 TEST_TYPES = {"ba": "Breathalyzer Analysis (BA)", "ua": "Urinalysis (UA)"}
@@ -327,6 +333,28 @@ CREATE TABLE IF NOT EXISTS logbook (
     void_reason  TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_logbook_ts ON logbook(ts);
+
+-- Home Detention: resident call-ins and security monitor check-ins, with location verification.
+CREATE TABLE IF NOT EXISTS hd_calls (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT NOT NULL CHECK (kind IN ('call_in', 'check_in')),
+    employee_id     INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    ts              TEXT NOT NULL,              -- when the call / check happened
+    method          TEXT NOT NULL,              -- how the location was verified / how they checked
+    phone           TEXT NOT NULL DEFAULT '',
+    location        TEXT NOT NULL DEFAULT '',   -- where the resident said / was found to be
+    location_result TEXT,                       -- VERIFIED / UNVERIFIED
+    contact_result  TEXT,                       -- check-ins only: REACHED / NO_CONTACT
+    note            TEXT NOT NULL DEFAULT '',
+    created_by      TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    location_id     INTEGER REFERENCES locations(id),
+    voided_by       TEXT,
+    voided_at       TEXT,
+    void_reason     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hd_calls_emp_ts ON hd_calls(employee_id, ts);
+CREATE INDEX IF NOT EXISTS idx_hd_calls_ts ON hd_calls(ts);
 
 -- Incident reports, filed from the Log Book. The original report is never edited;
 -- later information goes in addenda, and reviewers set the status.
@@ -745,6 +773,7 @@ def init_db(app):
         if "count_times" not in {r["name"] for r in db.execute("PRAGMA table_info(locations)")}:
             db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")
         _migrate_reg_numbers(db)
+        _migrate_resident_details(db)
         db.commit()
     app.teardown_appcontext(close_db)
 
@@ -841,6 +870,27 @@ def _migrate_reg_numbers(db):
         reg = normalize_reg(r["reg"])
         if reg and not db.execute("SELECT 1 FROM employees WHERE reg_no = ?", (reg,)).fetchone():
             db.execute("UPDATE employees SET reg_no = ? WHERE id = ?", (reg, r["id"]))
+
+
+def _migrate_resident_details(db):
+    """Columns for a resident's physical description. Height is in inches, weight in pounds."""
+    have = {r["name"] for r in db.execute("PRAGMA table_info(employees)")}
+    for col in ("dob TEXT", "sex TEXT", "height_in INTEGER", "weight_lb INTEGER", "eye_color TEXT",
+                "hair_color TEXT", "marks TEXT"):
+        if col.split()[0] not in have:
+            db.execute(f"ALTER TABLE employees ADD COLUMN {col}")
+
+
+def age_on(dob, today):
+    """Whole years old on `today` (a date), or None when the date of birth isn't known."""
+    if not dob:
+        return None
+    born = datetime.strptime(dob, "%Y-%m-%d").date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+def height_text(inches):
+    return f"{inches // 12}′ {inches % 12}″" if inches else ""
 
 
 def normalize_uid(raw):

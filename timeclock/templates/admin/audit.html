@@ -53,7 +53,7 @@
       <td>{{ r.actor_name }}<br><small class="muted">{{ r.actor_type }}</small></td>
       <td>{{ audit_actions.get(r.action, r.action) }}</td>
       <td>{% if r.entity %}<code>{{ r.entity }}{% if r.entity_id %} #{{ r.entity_id }}{% endif %}</code>{% endif %}</td>
-      <td class="audit-details"><code>{{ r.details }}</code></td>
+      <td class="audit-details">{% for label, text in r.summary %}<span>{% if label %}<b>{{ label }}:</b> {% endif %}{{ text }}</span>{% endfor %}</td>
       <td>{{ site_names.get(r.site_id, '') }}</td>
       <td class="muted"><code>{{ r.ip }}</code></td>
     </tr>
