@@ -22,6 +22,12 @@ DEFAULT_CATEGORY = CATEGORIES[0][0]
 # Categories whose members can be given a login to the read-only Staff Log.
 STAFF_CATEGORIES = ("administrative", "case_manager", "security_monitor")
 
+# Physical description kept on each resident's record (edited on the person's page).
+SEXES = {"M": "Male", "F": "Female"}
+EYE_COLORS = ["Black", "Blue", "Brown", "Gray", "Green", "Hazel", "Maroon", "Multicolored", "Pink", "Unknown"]
+HAIR_COLORS = ["Bald", "Black", "Blond", "Brown", "Gray", "Red / auburn", "Sandy", "White", "Dyed / other", "Unknown"]
+DETAIL_FIELDS = ("dob", "sex", "height_in", "weight_lb", "eye_color", "hair_color", "marks")
+
 # Categories whose scans carry Breathalyzer (BA) and Urinalysis (UA) results.
 RESIDENT_CATEGORIES = ("in_house_resident", "home_detention_resident")
 TEST_TYPES = {"ba": "Breathalyzer Analysis (BA)", "ua": "Urinalysis (UA)"}
@@ -767,6 +773,7 @@ def init_db(app):
         if "count_times" not in {r["name"] for r in db.execute("PRAGMA table_info(locations)")}:
             db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")
         _migrate_reg_numbers(db)
+        _migrate_resident_details(db)
         db.commit()
     app.teardown_appcontext(close_db)
 
@@ -863,6 +870,27 @@ def _migrate_reg_numbers(db):
         reg = normalize_reg(r["reg"])
         if reg and not db.execute("SELECT 1 FROM employees WHERE reg_no = ?", (reg,)).fetchone():
             db.execute("UPDATE employees SET reg_no = ? WHERE id = ?", (reg, r["id"]))
+
+
+def _migrate_resident_details(db):
+    """Columns for a resident's physical description. Height is in inches, weight in pounds."""
+    have = {r["name"] for r in db.execute("PRAGMA table_info(employees)")}
+    for col in ("dob TEXT", "sex TEXT", "height_in INTEGER", "weight_lb INTEGER", "eye_color TEXT",
+                "hair_color TEXT", "marks TEXT"):
+        if col.split()[0] not in have:
+            db.execute(f"ALTER TABLE employees ADD COLUMN {col}")
+
+
+def age_on(dob, today):
+    """Whole years old on `today` (a date), or None when the date of birth isn't known."""
+    if not dob:
+        return None
+    born = datetime.strptime(dob, "%Y-%m-%d").date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+def height_text(inches):
+    return f"{inches // 12}′ {inches % 12}″" if inches else ""
 
 
 def normalize_uid(raw):

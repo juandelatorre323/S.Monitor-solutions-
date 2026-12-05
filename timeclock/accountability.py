@@ -466,7 +466,9 @@ def register(app, staff_required, current_staff):
         return render_template("accountability/case.html", case=case, steps=steps, done=done, step_list=STEPS,
                                step_labels=STEP_LABELS, outcomes=OUTCOMES, elapsed=elapsed,
                                today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
-                               site=sites.get_site(case["location_id"]))
+                               site=sites.get_site(case["location_id"]),
+                               person=get_db().execute("SELECT * FROM employees WHERE id = ?",
+                                                       (case["employee_id"],)).fetchone())
 
     @app.post("/accountability/cases/<int:case_id>/step")
     @staff_required

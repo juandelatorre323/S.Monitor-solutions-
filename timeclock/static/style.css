@@ -332,7 +332,9 @@ tr.voided .details .text, tr.voided td > .text { text-decoration: line-through; 
 /* ---------------------------------------------------------------- security */
 .use-notice { border: 1px solid var(--warn); background: var(--warn-bg); border-radius: 8px; padding: .7rem .9rem; font-size: .85rem; }
 .use-notice p { margin: 0 0 .5rem; color: var(--text); }
-.audit-details code { white-space: pre-wrap; word-break: break-word; font-size: .8rem; }
+.audit-details { font-size: .85rem; word-break: break-word; }
+.audit-details span { display: block; }
+.audit-details b { font-weight: 600; color: var(--muted); }
 .lock-note { color: var(--err); font-weight: 600; }
 
 /* Accountability: alert bar, count schedule, count sheet, case steps */
@@ -425,3 +427,21 @@ table.itinerary.hd th:nth-child(4) { width: 12rem; }
     background: var(--panel); cursor: pointer; min-height: 0; line-height: 1.5; }
   .acct-bar.foldable.folded .acct:not(.urgent) { display: none; }
 }
+
+/* Resident photo and description */
+.resident-card { display: flex; flex-wrap: wrap; gap: 1rem 1.4rem; align-items: flex-start; }
+.resident-photo { width: 150px; height: 180px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); flex: none; }
+.resident-photo.none { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .9rem; }
+.resident-desc { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1rem; margin: 0; flex: 1 1 240px; }
+.resident-desc dt { color: var(--muted); font-size: .9rem; }
+.resident-desc dd { margin: 0; }
+.photo-edit { display: flex; flex-wrap: wrap; gap: 1rem 1.4rem; align-items: flex-start; }
+.photo-edit .stack { flex: 1 1 240px; }
+.details-fields { border: 1px solid var(--line); border-radius: 8px; padding: .7rem 1rem 1rem; margin: 0; }
+.details-fields legend { font-size: .9rem; color: var(--muted); padding: 0 .3rem; }
+.details-fields[hidden] { display: none; }
+.row.tight { gap: .4rem; flex-wrap: nowrap; }
+input.num { width: 5.5rem; }
+.row.tight { align-items: center; }
+input.num.small-num { width: 4.2rem; }

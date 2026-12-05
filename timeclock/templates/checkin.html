@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_tests.html" import test_cells with context %}
 {% from "_secondary_form.html" import secondary_form, secondary_table with context %}
+{% from "_resident_card.html" import resident_card with context %}
 {% block title %}{{ p.name }} · Check-in{% endblock %}
 {% block body_class %}{{ 'embed' if embed }}{% endblock %}
 {% block nav %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
@@ -19,6 +20,8 @@
   <a class="btn" href="{{ url_for('staff_log') }}">Staff Log</a>
   {% endif %}
 </div>
+
+<section class="card">{{ resident_card(person) }}</section>
 
 <section class="card">
   <h2>Breathalyzer (BA) and Urinalysis (UA)</h2>

@@ -13,12 +13,53 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, make_res
                    render_template, request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import accountability, clock, eta, homedetention, incidents, logbook, mar, medications, movement, native, reports, security, sites, verifications
+from . import accountability, clock, eta, homedetention, incidents, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
+from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
 from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
+
+
+def read_resident_details(form, today):
+    """A resident's physical description from the edit form: (values, error)."""
+    v = {"dob": form.get("dob", "").strip() or None, "sex": form.get("sex", "") or None,
+         "eye_color": form.get("eye_color", "") or None, "hair_color": form.get("hair_color", "") or None,
+         "marks": form.get("marks", "").strip()[:500] or None}
+    if v["dob"]:
+        try:
+            age = age_on(v["dob"], today)
+        except ValueError:
+            return None, "Enter the date of birth as a date."
+        if age < 14 or age > 110:
+            return None, "Check the date of birth: that would make them " + str(age) + "."
+    if v["sex"] and v["sex"] not in SEXES:
+        return None, "Pick Male or Female, or leave sex blank."
+    if v["eye_color"] and v["eye_color"] not in EYE_COLORS:
+        return None, "Pick an eye color from the list."
+    if v["hair_color"] and v["hair_color"] not in HAIR_COLORS:
+        return None, "Pick a hair color from the list."
+    feet, inches = form.get("height_ft", "").strip(), form.get("height_inch", "").strip()
+    v["height_in"] = None
+    if feet or inches:
+        try:
+            ft, inch = int(feet or 0), int(inches or 0)
+        except ValueError:
+            return None, "Enter height in whole feet and inches."
+        if not (3 <= ft <= 7 and 0 <= inch <= 11):
+            return None, "Enter height as feet (3 to 7) and inches (0 to 11)."
+        v["height_in"] = ft * 12 + inch
+    weight = form.get("weight_lb", "").strip()
+    v["weight_lb"] = None
+    if weight:
+        try:
+            v["weight_lb"] = int(round(float(weight)))
+        except ValueError:
+            return None, "Enter weight in pounds."
+        if not 60 <= v["weight_lb"] <= 700:
+            return None, "Enter weight in pounds (60 to 700)."
+    return v, None
 
 
 def create_app(test_config=None):
@@ -53,6 +94,8 @@ def create_app(test_config=None):
         CHECKIN_ALERT_MINUTES=int(os.environ.get("CHECKIN_ALERT_MINUTES", "30")),
         # Home Detention Residents not reached within this many hours are flagged.
         HD_CONTACT_HOURS=int(os.environ.get("HD_CONTACT_HOURS", "4")),
+        # Largest request accepted (resident photo uploads are the only big ones).
+        MAX_CONTENT_LENGTH=10 * 1024 * 1024,
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
         LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
         SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
@@ -85,6 +128,9 @@ def create_app(test_config=None):
     app.jinja_env.filters["ts"] = lambda ts: int(parse(ts).timestamp()) if ts else 0
     app.jinja_env.filters["direction"] = lambda d: DIRECTION_LABELS.get(d, d or "")
     app.jinja_env.filters["category"] = lambda key: CATEGORY_LABELS.get(key, key or "")
+    app.jinja_env.filters["height"] = height_text
+    app.jinja_env.globals.update(age_of=lambda dob: age_on(dob, now().date()), sexes=SEXES,
+                                 eye_colors=EYE_COLORS, hair_colors=HAIR_COLORS)
 
     @app.context_processor
     def _ctx():
@@ -279,6 +325,7 @@ def create_app(test_config=None):
         embed = request.args.get("embed") == "1"
         resp = make_response(render_template(
             "checkin.html", p=p, embed=embed,
+            person=get_db().execute("SELECT * FROM employees WHERE id = ?", (p["employee_id"],)).fetchone(),
             entries=_query_secondary(p["employee_id"], day, day),
             today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
             site=sites.get_site(p["location_id"]) if p["location_id"] else None))
@@ -648,6 +695,9 @@ def create_app(test_config=None):
             category = request.form.get("category", "")
             site_id = request.form.get("location_id", type=int) or emp["location_id"]
             reg, reg_err = check_reg(request.form.get("reg_no"), emp_id)
+            details = {k: emp[k] for k in DETAIL_FIELDS}          # kept as they are for non-residents
+            if category in RESIDENT_CATEGORIES and not reg_err:
+                details, reg_err = read_resident_details(request.form, now().date())
             if reg and category not in RESIDENT_CATEGORIES:
                 reg_err = "Only residents have a register number."
             if emp["reg_no"] and not reg and not reg_err and category in RESIDENT_CATEGORIES:
@@ -663,12 +713,14 @@ def create_app(test_config=None):
             else:
                 try:
                     db.execute("UPDATE employees SET name = ?, tag_uid = ?, category = ?, active = ?, "
-                               "location_id = ?, reg_no = ? WHERE id = ?",
-                               (name, uid, category, active, site_id, reg, emp_id))
+                               "location_id = ?, reg_no = ?, "
+                               + ", ".join(f"{k} = ?" for k in DETAIL_FIELDS) + " WHERE id = ?",
+                               (name, uid, category, active, site_id, reg, *(details[k] for k in DETAIL_FIELDS),
+                                emp_id))
                     db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
                     db.commit()
                     new = {"name": name, "tag_uid": uid, "category": category, "active": active, "location_id": site_id,
-                           "reg_no": reg}
+                           "reg_no": reg, **details}
                     changes = {k: [emp[k], v] for k, v in new.items() if emp[k] != v}
                     if changes:
                         audit("employee_updated", "employees", emp_id, changes, site_id=site_id)
@@ -676,7 +728,8 @@ def create_app(test_config=None):
                     return redirect(url_for("employees"))
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
-        return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()))
+        return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()),
+                               form=request.form if request.method == "POST" else None)
 
     @app.post("/admin/unknown/<uid>/dismiss")
     @admin_required
@@ -804,6 +857,7 @@ def create_app(test_config=None):
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
     homedetention.register(app, staff_required, _current_staff)
+    photos.register(app, admin_required, staff_required)
     incidents.register(app, staff_required, _current_staff)
     accountability.register(app, staff_required, _current_staff)
     reports.register(app, _current_staff)

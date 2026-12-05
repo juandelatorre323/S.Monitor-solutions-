@@ -2228,3 +2228,101 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
     assert "Monitor check-in logged for Dora" in r.get_data(as_text=True)
     assert staff.post("/home-detention/5/void", data={"reason": "x", "csrf": stoken}).status_code == 403
     assert app.test_client().get("/home-detention").status_code in (302, 401, 403)
+
+
+def test_audit_log_details_in_plain_language(client, app):
+    from timeclock.audit_view import describe
+    names = {"people": {7: "Hank Rivera"}, "sites": {1: "Main Site"}}
+
+    def text(d):
+        return " · ".join(f"{l}: {t}" if l else t for l, t in describe(d, names))
+
+    assert text('{"employee_id": 7, "kind": "bag_check", "result": "CLEAR", "ts": "2026-12-05T01:47:00"}') == \
+        "Person: Hank Rivera · Type: Bag Check · Result: Clear · Time: Dec 05 01:47"
+    assert text('{"ba": "NEG", "before": {"ba": "NEG", "ua": "POS"}, "ua": "NEG"}') == "BA: Negative · UA: Positive → Negative"
+    assert text('{"active": [1, 0], "name": ["Ivy", "Ivy Lane"]}') == "Name: Ivy → Ivy Lane · Active: Active → Inactive"
+    assert text('{"from": "PENDING", "reason": "ok", "to": "VERIFIED"}') == "Status: Pending → Verified · Reason: ok"
+    assert text('{"changes": {"stops": [[{"a": 1}], [{"a": 2}]]}}') == "Stops: changed"
+    assert text('{"contact_phone": "", "location_id": 1, "names": ["A", "B"]}') == "Site: Main Site · Names: A, B"
+    assert text("") == "" and text("not json") == "not json" and text('{"x": {"y": object}}') != ""
+
+    # On the page: readable pieces, not raw JSON; the CSV keeps the exact stored details.
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Hank", "tag_uid": "HD1", "category": "home_detention_resident",
+                                          "csrf": token})
+    html = client.get("/admin/audit").get_data(as_text=True)
+    assert "<b>Category:</b> Home Detention Residents" in html and "home_detention_resident" not in html
+    csv_text = client.get("/admin/audit.csv").get_data(as_text=True)
+    assert '""category"": ""home_detention_resident""' in csv_text
+
+
+def test_resident_description_and_photo(client, app):
+    import io
+    from timeclock.db import now
+    token = _acct_setup(client, app, "")                     # Ivy=1 resident, Sue=4 monitor (site 1)
+    base = {"action": "save", "name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "active": "on",
+            "csrf": token}
+    today = now().date()
+    dob = today.replace(year=today.year - 34).strftime("%Y-%m-%d") if not (today.month == 2 and today.day == 29) \
+        else "1990-03-01"
+    good = {**base, "dob": dob, "sex": "F", "height_ft": "5", "height_inch": "7", "weight_lb": "142",
+            "eye_color": "Brown", "hair_color": "Black", "marks": "Rose tattoo on left forearm"}
+
+    # Bad values are refused and nothing is saved.
+    for bad, msg in [({"dob": "1900-01-01"}, "Check the date of birth"), ({"height_ft": "9"}, "feet (3 to 7)"),
+                     ({"weight_lb": "heavy"}, "Enter weight in pounds"), ({"eye_color": "Purple"}, "eye color"),
+                     ({"sex": "X"}, "Pick Male or Female")]:
+        r = client.post("/admin/employees/1", data={**good, **bad}, follow_redirects=True)
+        assert msg in r.get_data(as_text=True), msg
+    with app.app_context():
+        assert get_db().execute("SELECT dob FROM employees WHERE id = 1").fetchone()[0] is None
+
+    client.post("/admin/employees/1", data=good)
+    with app.app_context():
+        row = get_db().execute("SELECT * FROM employees WHERE id = 1").fetchone()
+        assert (row["dob"], row["sex"], row["height_in"], row["weight_lb"], row["eye_color"], row["hair_color"]) == \
+            (dob, "F", 67, 142, "Brown", "Black")
+    html = client.get("/admin/employees/1").get_data(as_text=True)
+    assert "Age 34" in html or dob == "1990-03-01"
+    audit_html = client.get("/admin/audit").get_data(as_text=True)
+    assert "<b>Height:</b> — → 5′ 7″" in audit_html and "<b>Weight:</b> — → 142 lb" in audit_html
+
+    # Staff see the description where they need to recognise the resident.
+    report = client.get("/reports/residents/1").get_data(as_text=True)
+    assert "5′ 7″" in report and "142 lb" in report and "Rose tattoo" in report and "No photo" in report
+
+    # Photos: only real images, under the limit.
+    def upload(data, name="p.jpg", **kw):
+        return client.post("/admin/employees/1/photo", data={"csrf": token, "photo": (io.BytesIO(data), name), **kw},
+                           content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "Use a JPEG, PNG or WebP" in upload(b"<html>not a photo</html>", "evil.jpg")
+    assert "too large" in upload(b"\xff\xd8\xff" + b"0" * (5 * 1024 * 1024 + 10))
+    jpg = b"\xff\xd8\xff\xe0" + b"fake-jpeg-body"
+    assert "Photo saved for Ivy" in upload(jpg)
+    r = client.get("/residents/1/photo")
+    assert r.status_code == 200 and r.data == jpg and r.mimetype == "image/jpeg" and "no-store" in r.headers["Cache-Control"]
+    png = b"\x89PNG\r\n\x1a\n" + b"fake-png"
+    upload(png, "new.png")
+    assert client.get("/residents/1/photo").data == png
+    with app.app_context():
+        import os
+        assert len(os.listdir(app.config["PHOTO_DIR"])) == 2                      # the old photo is kept
+        acts = [r[0] for r in get_db().execute("SELECT action FROM audit_log WHERE action LIKE 'photo_%'")]
+    assert acts == ["photo_added", "photo_replaced"]
+
+    # Signed-in staff can see it; nobody else can, and staff can't upload.
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    assert sue.get("/residents/1/photo").status_code == 200
+    assert app.test_client().get("/residents/1/photo").status_code == 302
+    st = csrf_from(sue, "/staff")
+    assert sue.post("/admin/employees/1/photo", data={"csrf": st, "photo": (io.BytesIO(jpg), "p.jpg")},
+                    content_type="multipart/form-data").status_code in (302, 403)
+    assert client.get("/residents/1/photo").data == png
+    assert client.get("/residents/4/photo").status_code == 404                       # not a resident
+
+    # Removing keeps the file; the record shows no photo.
+    upload(b"", remove="1")
+    client.post("/admin/employees/1/photo", data={"csrf": token, "action": "remove"})
+    assert client.get("/residents/1/photo").status_code == 404
+    with app.app_context():
+        assert len(os.listdir(app.config["PHOTO_DIR"])) == 2
