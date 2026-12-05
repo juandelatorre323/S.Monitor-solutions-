@@ -413,6 +413,84 @@ CREATE TRIGGER IF NOT EXISTS med_counts_no_update BEFORE UPDATE ON med_counts
 CREATE TRIGGER IF NOT EXISTS med_counts_no_delete BEFORE DELETE ON med_counts
     BEGIN SELECT RAISE(ABORT, 'Controlled substance counts are append-only.'); END;
 
+-- Home inspections and employment verifications. One record per residence or employer;
+-- records are closed with a status, never deleted.
+CREATE TABLE IF NOT EXISTS vf_records (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id   INTEGER NOT NULL REFERENCES employees(id),
+    location_id   INTEGER REFERENCES locations(id),
+    kind          TEXT NOT NULL,      -- home / employment
+    status        TEXT NOT NULL DEFAULT 'PENDING',
+    name          TEXT NOT NULL DEFAULT '',   -- employer name, or a label for the residence
+    address       TEXT NOT NULL DEFAULT '',
+    phone         TEXT NOT NULL DEFAULT '',
+    contact       TEXT NOT NULL DEFAULT '',   -- sponsor / householder, or supervisor
+    contact_role  TEXT NOT NULL DEFAULT '',   -- relationship, or job title
+    occupants     TEXT NOT NULL DEFAULT '',
+    purpose       TEXT NOT NULL DEFAULT '',
+    position      TEXT NOT NULL DEFAULT '',
+    schedule      TEXT NOT NULL DEFAULT '',
+    pay           TEXT NOT NULL DEFAULT '',
+    start_date    TEXT NOT NULL DEFAULT '',
+    status_reason TEXT NOT NULL DEFAULT '',
+    status_by     TEXT,
+    status_at     TEXT,
+    created_by    TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    updated_by    TEXT,
+    updated_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_vf_records_emp ON vf_records(employee_id, kind);
+CREATE TRIGGER IF NOT EXISTS vf_records_no_delete BEFORE DELETE ON vf_records
+    BEGIN SELECT RAISE(ABORT, 'Verification records are closed, never deleted.'); END;
+
+-- Notices given about a residence or job: to the sponsor / householder that the home may be
+-- inspected at any time, or to the employer that the resident is in federal custody at the
+-- facility and that employment will be verified. Append-only.
+CREATE TABLE IF NOT EXISTS vf_notices (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id     INTEGER NOT NULL REFERENCES vf_records(id),
+    given_to      TEXT NOT NULL,
+    given_on      TEXT NOT NULL,      -- date
+    method        TEXT NOT NULL,
+    acknowledged  INTEGER NOT NULL DEFAULT 0,
+    note          TEXT NOT NULL DEFAULT '',
+    by_name       TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS vf_notices_no_update BEFORE UPDATE ON vf_notices
+    BEGIN SELECT RAISE(ABORT, 'Notices are append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS vf_notices_no_delete BEFORE DELETE ON vf_notices
+    BEGIN SELECT RAISE(ABORT, 'Notices are append-only.'); END;
+
+-- Each inspection visit or verification contact. Never edited or deleted: a wrong entry is
+-- voided with a reason (only the void columns can be set, once).
+CREATE TABLE IF NOT EXISTS vf_checks (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id     INTEGER NOT NULL REFERENCES vf_records(id),
+    checked_at    TEXT NOT NULL,
+    method        TEXT NOT NULL,
+    contact_name  TEXT NOT NULL DEFAULT '',
+    result        TEXT NOT NULL,      -- VERIFIED / DISCREPANCY / UNABLE
+    checklist     TEXT NOT NULL DEFAULT '{}',   -- JSON {item key: YES / NO / NA}
+    note          TEXT NOT NULL DEFAULT '',
+    by_name       TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL,
+    voided_at     TEXT,
+    voided_by     TEXT,
+    void_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_vf_checks_rec ON vf_checks(record_id, checked_at);
+CREATE TRIGGER IF NOT EXISTS vf_checks_no_delete BEFORE DELETE ON vf_checks
+    BEGIN SELECT RAISE(ABORT, 'Verifications are voided, never deleted.'); END;
+CREATE TRIGGER IF NOT EXISTS vf_checks_only_void BEFORE UPDATE ON vf_checks
+    WHEN OLD.voided_at IS NOT NULL OR NEW.voided_at IS NULL
+      OR NEW.record_id IS NOT OLD.record_id OR NEW.checked_at IS NOT OLD.checked_at
+      OR NEW.method IS NOT OLD.method OR NEW.contact_name IS NOT OLD.contact_name
+      OR NEW.result IS NOT OLD.result OR NEW.checklist IS NOT OLD.checklist OR NEW.note IS NOT OLD.note
+      OR NEW.by_name IS NOT OLD.by_name OR NEW.recorded_at IS NOT OLD.recorded_at
+    BEGIN SELECT RAISE(ABORT, 'Verifications can only be voided, once.'); END;
+
 CREATE TABLE IF NOT EXISTS unknown_scans (
     tag_uid     TEXT PRIMARY KEY,
     first_seen  TEXT NOT NULL,

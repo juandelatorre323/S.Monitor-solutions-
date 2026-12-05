@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% from "verifications/_macros.html" import status_tag, due_tag %}
+{% block title %}Verifications{% endblock %}
+{% block content %}
+{% set show_site = sites_list|length > 1 and not current_site %}
+<div class="row space-between">
+  <h1>Verifications</h1>
+  {% if editable %}<a class="btn" href="{{ url_for('verifications_csv') }}">Export CSV</a>{% endif %}
+</div>
+<p class="muted">Home inspections and employment verifications for each resident, with the notices given to
+  sponsors and employers. Every visit and contact is kept: a wrong entry is voided with a reason, never deleted.
+  Approved residences fall due for inspection again every {{ home_days }} days, and verified jobs every
+  {{ job_days }} days.{% if not editable %} Only Administrative staff, Case Managers and the admin can add
+  residences and employers or set their status.{% endif %}</p>
+
+<section class="card {{ 'danger' if due }}">
+  <h2>Due now ({{ due|length }})</h2>
+  <table>
+    <tr><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Type</th><th>Residence / employer</th><th>Status</th><th>Last verified</th><th></th></tr>
+    {% for x in due %}{% set r = x.r %}
+    <tr>
+      <td><a href="{{ url_for('vf_resident', emp_id=r.employee_id) }}"><strong>{{ r.resident }}</strong></a></td>
+      {% if show_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ kinds[r.kind] }}</td>
+      <td>{{ r.name }}<br><small class="muted">{{ r.address }}</small></td>
+      <td>{{ status_tag(r) }}</td>
+      <td>{{ r.last_verified|dt('hm') if r.last_verified else 'Never' }}</td>
+      <td class="actions"><a class="btn small primary" href="{{ url_for('vf_record', rec_id=r.id) }}#record">Record verification</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">Nothing is due.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<form method="get" class="card row">
+  <label class="grow">Search resident, address, employer or contact <input name="q" value="{{ q }}"></label>
+  <label>Type <select name="kind"><option value="">Both</option>
+    {% for k, label in kinds.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ label }}</option>{% endfor %}</select></label>
+  <button class="primary">Search</button>
+  {% if q or kind %}<a class="btn" href="{{ url_for('verifications') }}">Clear</a>{% endif %}
+</form>
+
+<section class="card">
+  <h2>On file ({{ open_rows|length }})</h2>
+  <table>
+    <tr><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Type</th><th>Residence / employer</th><th>Contact</th><th>Status</th><th>Notice</th><th>Last verified</th></tr>
+    {% for x in open_rows %}{% set r = x.r %}
+    <tr>
+      <td><a href="{{ url_for('vf_resident', emp_id=r.employee_id) }}"><strong>{{ r.resident }}</strong></a>
+        <br><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+      {% if show_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ kinds[r.kind] }}</td>
+      <td><a href="{{ url_for('vf_record', rec_id=r.id) }}">{{ r.name }}</a><br><small class="muted">{{ r.address }}</small></td>
+      <td>{{ r.contact }}{% if r.phone %}<br><small class="muted">{{ r.phone }}</small>{% endif %}</td>
+      <td>{{ status_tag(r) }}<br>{{ due_tag(x) }}</td>
+      <td>{% if r.notices %}Given{% else %}<span class="tag pending">Not given</span>{% endif %}</td>
+      <td>{{ r.last_verified|dt('hm') if r.last_verified else 'Never' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No residences or employers on file{% if q %} match “{{ q }}”{% endif %}.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+{% if editable %}
+<section class="card">
+  <h2>Add a residence or employer</h2>
+  <form method="get" class="row" onsubmit="this.action='{{ url_for('verifications') }}/resident/' + this.emp.value">
+    <label class="grow">Resident <select name="emp" required><option value="">Pick a resident</option>
+      {% for p in residents %}<option value="{{ p.id }}">{{ p.name }} · {{ p.category|category }}</option>{% endfor %}</select></label>
+    <label>Type <select name="add">{% for k, label in kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <button class="primary">Continue</button>
+  </form>
+</section>
+{% endif %}
+
+{% if closed_rows %}
+<section class="card">
+  <details><summary><h2 style="display:inline">Closed ({{ closed_rows|length }})</h2></summary>
+  <table>
+    <tr><th>Resident</th><th>Type</th><th>Residence / employer</th><th>Status</th><th>Reason</th><th>Set</th></tr>
+    {% for x in closed_rows %}{% set r = x.r %}
+    <tr><td>{{ r.resident }}</td><td>{{ kinds[r.kind] }}</td>
+      <td><a href="{{ url_for('vf_record', rec_id=r.id) }}">{{ r.name }}</a><br><small class="muted">{{ r.address }}</small></td>
+      <td>{{ status_tag(r) }}</td><td>{{ r.status_reason }}</td><td>{{ r.status_at|dt('hm') }} · {{ r.status_by }}</td></tr>
+    {% endfor %}
+  </table>
+  </details>
+</section>
+{% endif %}
+{% endblock %}

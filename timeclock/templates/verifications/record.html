@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "verifications/_macros.html" import status_tag %}
+{% block title %}{{ kinds[rec.kind] }} · {{ emp.name }}{% endblock %}
+{% block content %}
+{% set kind = rec.kind %}
+{% set closed = rec.status in ('DENIED', 'NOT_VERIFIED', 'ENDED') %}
+<p class="no-print"><a href="{{ url_for('vf_resident', emp_id=emp.id) }}">← {{ emp.name }} · Verifications</a></p>
+<div class="row space-between">
+  <h1>{{ kinds[kind] }} · {{ rec.name }}</h1>
+  <button type="button" class="no-print" onclick="window.print()">Print</button>
+</div>
+<p><strong>{{ emp.name }}</strong> <span class="cat cat-{{ emp.category }}">{{ emp.category|category }}</span>
+  · {{ status_tag(rec) }}
+  {% if due and not closed %}<span class="tag status-open">{{ 'Needs first verification' if rec.status == 'PENDING' else 'Due now' }}</span>
+  {% elif due_date %}<span class="muted">Next due {{ due_date.strftime('%b %d, %Y') }}</span>{% endif %}
+  <span class="muted print-only">Printed {{ today }}</span></p>
+{% if rec.status_by %}<p class="muted">Status set {{ rec.status_at|dt('hm') }} by {{ rec.status_by }}: {{ rec.status_reason }}</p>{% endif %}
+
+<section class="card">
+  <h2>Details</h2>
+  <table>
+    {% for k, label in fields[kind] %}<tr><th style="width:14rem">{{ label }}</th><td class="prose">{{ shown(rec[k]) }}</td></tr>{% endfor %}
+  </table>
+  <p class="muted small-print">Added {{ rec.created_at|dt('hm') }} by {{ rec.created_by }}{% if rec.updated_at %} · last changed {{ rec.updated_at|dt('hm') }} by {{ rec.updated_by }}{% endif %}</p>
+  {% if editable and not closed %}
+  <details class="no-print" {% if open_edit %}open{% endif %}>
+    <summary class="btn small">Change details</summary>
+    <form method="post" class="stack form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      {% include "verifications/_fields.html" %}
+      <label>Reason for change <input name="change_reason" required maxlength="300" value="{{ change_reason or '' }}" placeholder="e.g. New supervisor"></label>
+      <div><button class="primary small">Save</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card {{ 'danger' if not notices }}">
+  <h2>Notice</h2>
+  <p class="prose">{{ notice_text[kind] }}</p>
+  {% if notices %}
+  <table>
+    <tr><th>Given</th><th>To</th><th>How</th><th>Acknowledged</th><th>Note</th><th>Recorded by</th></tr>
+    {% for n in notices %}
+    <tr><td>{{ n.given_on }}</td><td>{{ n.given_to }}</td><td>{{ n.method }}</td>
+      <td>{{ 'Yes' if n.acknowledged else 'No' }}</td><td>{{ n.note }}</td>
+      <td>{{ n.by_name }}<br><small class="muted">{{ n.recorded_at|dt('hm') }}</small></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="bad"><strong>No notice recorded yet.</strong></p>{% endif %}
+  {% if not closed %}
+  <details class="no-print" {% if open_notice %}open{% endif %}>
+    <summary class="btn small {{ 'primary' if not notices }}">Record notice</summary>
+    <form method="post" action="{{ url_for('vf_notice', rec_id=rec.id) }}" class="stack" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="grid-fields">
+        <label>Given to <input name="given_to" value="{{ n.given_to or '' }}" required maxlength="120"
+          placeholder="{{ 'Sponsor / householder' if kind == 'home' else 'Supervisor or HR contact' }}"></label>
+        <label>Date <input type="date" name="given_on" value="{{ n.given_on }}" max="{{ today }}" required></label>
+        <label>How <select name="method" required><option value="">Pick</option>
+          {% for m in notice_methods %}<option {{ 'selected' if n.method == m }}>{{ m }}</option>{% endfor %}</select></label>
+        <label class="check"><input type="checkbox" name="acknowledged" value="1" {{ 'checked' if n.acknowledged }}> They acknowledged it (signed, or confirmed in writing)</label>
+      </div>
+      <label>Note <input name="note" value="{{ n.note or '' }}" maxlength="500"></label>
+      <div><button class="primary small">Save notice</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card" id="record">
+  <h2>Verifications ({{ checks|rejectattr('0.voided_at')|list|length }})</h2>
+  {% if not closed %}
+  <details class="no-print" {% if open_check or due %}open{% endif %}>
+    <summary class="btn primary">Record {{ 'inspection' if kind == 'home' else 'verification' }}</summary>
+    <form method="post" action="{{ url_for('vf_check', rec_id=rec.id) }}" class="stack" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="grid-fields">
+        <label>Date <input type="date" name="date" value="{{ c.date }}" max="{{ today }}" required></label>
+        <label>Time <input type="time" name="time" value="{{ c.time }}" required></label>
+        <label>How <select name="method" required><option value="">Pick</option>
+          {% for m in methods[kind] %}<option {{ 'selected' if c.method == m }}>{{ m }}</option>{% endfor %}</select></label>
+        <label>Spoke with <input name="contact_name" value="{{ c.contact_name or '' }}" maxlength="120" placeholder="{{ rec.contact }}"></label>
+      </div>
+      <table class="checklist">
+        <tr><th>Checklist</th>{% for a, label in answers.items() %}<th>{{ label }}</th>{% endfor %}</tr>
+        {% for q, label in checklists[kind] %}
+        <tr><td>{{ label }}</td>
+          {% for a in answers %}<td><input type="radio" name="q_{{ q }}" value="{{ a }}" required aria-label="{{ label }}: {{ answers[a] }}"
+            {{ 'checked' if c.checklist and c.checklist[q] == a }}></td>{% endfor %}</tr>
+        {% endfor %}
+      </table>
+      <label>Result <select name="result" required><option value="">Pick</option>
+        {% for k, label in results.items() %}<option value="{{ k }}" {{ 'selected' if c.result == k }}>{{ label }}</option>{% endfor %}</select></label>
+      <label>Notes <textarea name="note" rows="3" maxlength="2000" placeholder="What was seen or said. Required for a discrepancy or if it couldn't be verified.">{{ c.note or '' }}</textarea></label>
+      <div><button class="primary">Save</button></div>
+    </form>
+  </details>
+  {% endif %}
+  <table>
+    <tr><th>When</th><th>How</th><th>Spoke with</th><th>Result</th><th>Checklist</th><th>Notes</th><th>By</th><th class="no-print"></th></tr>
+    {% for ch, answers_given in checks %}
+    <tr class="{{ 'mar-voided' if ch.voided_at }}">
+      <td>{{ ch.checked_at|dt('hm') }}</td><td>{{ ch.method }}</td><td>{{ ch.contact_name or '—' }}</td>
+      <td><span class="tag {{ 'status-approved' if ch.result == 'VERIFIED' else 'status-denied' }}">{{ results[ch.result] }}</span></td>
+      <td><small>{% for q, label in checklists[kind] %}{% if answers_given.get(q) == 'NO' %}<span class="bad">✗ {{ label }}</span><br>{% endif %}{% endfor %}
+        {% if 'NO' not in answers_given.values() %}<span class="muted">All Yes / N/A</span>{% endif %}</small></td>
+      <td class="prose">{{ ch.note }}{% if ch.voided_at %}<div class="void-note">VOID {{ ch.voided_at|dt('hm') }} · {{ ch.voided_by }}: {{ ch.void_reason }}</div>{% endif %}</td>
+      <td>{{ ch.by_name }}</td>
+      <td class="no-print">{% if not ch.voided_at %}
+        <details><summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('vf_check_void', check_id=ch.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input name="reason" required maxlength="300" placeholder="Reason">
+            <button class="small">Void entry</button>
+          </form></details>{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="muted">No verifications recorded yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+{% if editable and not closed %}
+<section class="card no-print">
+  <h2>Status</h2>
+  <form method="post" action="{{ url_for('vf_status', rec_id=rec.id) }}" class="row" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>New status <select name="status" required>
+      {% for k, label in statuses[kind].items() if k != rec.status %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <label class="grow">Reason <input name="reason" required maxlength="500" placeholder="e.g. Inspection passed, approved by case manager"></label>
+    <button class="primary">Set status</button>
+  </form>
+  <p class="muted">{{ statuses[kind]['APPROVED' if kind == 'home' else 'VERIFIED'] }} needs at least one verification with
+    the result Verified. {{ statuses[kind]['DENIED' if kind == 'home' else 'NOT_VERIFIED'] }} and
+    {{ statuses[kind]['ENDED'] }} close the record; it stays on file.</p>
+</section>
+{% endif %}
+{% endblock %}

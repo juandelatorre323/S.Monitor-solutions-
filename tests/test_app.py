@@ -1543,3 +1543,93 @@ def test_controlled_substance_counts(client, app):
                 db.execute(sql)
         db.rollback()
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'med_count_recorded'").fetchone()[0] == 1
+
+
+def _yes(kind):
+    from timeclock.verifications import CHECKLISTS
+    return {f"q_{k}": "YES" for k, _ in CHECKLISTS[kind]}
+
+
+def test_home_inspection_and_employment_verification(client, app):
+    from timeclock.db import now
+    token = _acct_setup(client, app, "")                                # Ivy=1 (resident), Sue=4 monitor, Cal=5 CM
+    today, hm = now().strftime("%Y-%m-%d"), now().strftime("%H:%M")
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/verifications")
+
+    # an employer: required fields, then added
+    html = cal.post("/verifications/resident/1", data={"kind": "employment", "name": "Acme Roofing", "csrf": ct}
+                    ).get_data(as_text=True)
+    assert "Enter the work address." in html and "Enter the supervisor." in html
+    r = cal.post("/verifications/resident/1", data={
+        "kind": "employment", "name": "Acme Roofing", "address": "12 Main St", "phone": "555-0100",
+        "contact": "Dee Ross", "contact_role": "Foreman", "position": "Laborer", "schedule": "Mon-Fri 07:00-15:30",
+        "pay": "$18/hour", "start_date": today, "csrf": ct})
+    assert r.headers["Location"].endswith("/verifications/1")
+    html = cal.get("/verifications").get_data(as_text=True)
+    assert "Acme Roofing" in html and "Needs first verification" in html and "Not given" in html
+
+    # employer notice
+    assert "Enter who was given" in cal.post("/verifications/1/notice", data={
+        "given_to": "", "given_on": today, "method": "Phone", "csrf": ct}).get_data(as_text=True)
+    cal.post("/verifications/1/notice", data={"given_to": "Dee Ross", "given_on": today, "method": "In person",
+                                              "acknowledged": "1", "csrf": ct})
+
+    # can't approve before a verification; a monitor records one
+    assert "before marking it" in cal.post("/verifications/1/status", data={
+        "status": "VERIFIED", "reason": "ok", "csrf": ct}, follow_redirects=True).get_data(as_text=True)
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/verifications/1")
+    bad = {**_yes("employment"), "q_hours": "NO"}
+    html = sue.post("/verifications/1/check", data={"date": today, "time": hm, "method": "Site visit",
+                                                    "result": "VERIFIED", **bad, "csrf": st}).get_data(as_text=True)
+    assert "so the result can" in html
+    html = sue.post("/verifications/1/check", data={"date": today, "time": hm, "method": "Site visit",
+                                                    "result": "DISCREPANCY", **bad, "csrf": st}).get_data(as_text=True)
+    assert "Add a note" in html
+    sue.post("/verifications/1/check", data={"date": today, "time": hm, "method": "Site visit", "result": "DISCREPANCY",
+                                             "note": "Left at 13:00", **bad, "csrf": st})
+    sue.post("/verifications/1/check", data={"date": today, "time": hm, "method": "Phone call to employer",
+                                             "contact_name": "Dee Ross", "result": "VERIFIED",
+                                             **_yes("employment"), "csrf": st})
+    # monitors can't change details or status
+    assert sue.post("/verifications/1/status", data={"status": "VERIFIED", "reason": "x", "csrf": st}).status_code == 403
+    assert sue.post("/verifications/resident/1", data={"kind": "home", "address": "x", "contact": "y",
+                                                       "csrf": st}).status_code == 403
+    cal.post("/verifications/1/status", data={"status": "VERIFIED", "reason": "Confirmed by foreman", "csrf": ct})
+    html = cal.get("/verifications").get_data(as_text=True)
+    assert "Nothing is due." in html and "Next due" in html
+
+    # void the good verification: due again; records can't be edited or deleted
+    sue.post("/verifications/checks/2/void", data={"reason": "Wrong resident", "csrf": st})
+    assert "Due now" in cal.get("/verifications").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        for sql in ("DELETE FROM vf_checks", "UPDATE vf_checks SET note = 'x' WHERE id = 1",
+                    "DELETE FROM vf_notices", "DELETE FROM vf_records"):
+            with pytest.raises(Exception):
+                db.execute(sql)
+        acts = [r["action"] for r in db.execute("SELECT action FROM audit_log ORDER BY id")]
+    for a in ("vf_added", "vf_notice", "vf_checked", "vf_status", "vf_check_voided"):
+        assert a in acts
+
+    # a home inspection, then denied (closed, kept on file)
+    cal.post("/verifications/resident/1", data={"kind": "home", "address": "4 Elm Ave", "contact": "Rosa Ortiz",
+                                                "contact_role": "Mother", "purpose": "Home confinement", "csrf": ct})
+    html = cal.get("/verifications/2").get_data(as_text=True)
+    assert "No firearms" in html and "may inspect the home at any time" in html
+    cal.post("/verifications/2/check", data={"date": today, "time": hm, "method": "Home visit", "result": "DISCREPANCY",
+                                             "note": "Shotgun in closet", **{**_yes("home"), "q_weapons": "NO"},
+                                             "csrf": ct})
+    cal.post("/verifications/2/status", data={"status": "DENIED", "reason": "Firearm in home", "csrf": ct})
+    html = cal.get("/verifications").get_data(as_text=True)
+    assert "Closed (1)" in html and "Firearm in home" in html
+    assert "This record is closed" in cal.post("/verifications/2/check", data={
+        "date": today, "time": hm, "method": "Home visit", "result": "VERIFIED", **_yes("home"), "csrf": ct},
+    ).get_data(as_text=True)
+
+    # CSV for editors only; the resident can't be deleted now
+    assert sue.get("/verifications.csv").status_code == 403
+    assert "Acme Roofing" in cal.get("/verifications.csv").get_data(as_text=True)
+    r = client.post("/admin/employees/1", data={"action": "delete", "csrf": token}, follow_redirects=True)
+    assert "on file, so they" in r.get_data(as_text=True)

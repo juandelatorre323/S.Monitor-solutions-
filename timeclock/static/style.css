@@ -360,3 +360,7 @@ table.snapshot th { text-align: left; width: 11rem; font-weight: 500; color: var
 .tag.dose-tag-refused, .tag.dose-tag-held, .tag.dose-tag-unavailable { color: var(--warn); background: var(--warn-bg); }
 tr.mar-voided td { color: var(--muted); }
 tr.mar-voided td:not(:last-child) { text-decoration: line-through; }
+
+/* Verifications */
+table.checklist td:not(:first-child), table.checklist th:not(:first-child) { text-align: center; width: 4rem; }
+table.checklist input[type=radio] { width: auto; }

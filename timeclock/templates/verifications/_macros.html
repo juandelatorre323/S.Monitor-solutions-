@@ -1,0 +1,8 @@
+{% macro status_tag(r) -%}
+<span class="tag {{ {'PENDING': 'pending', 'APPROVED': 'status-approved', 'VERIFIED': 'status-approved',
+  'DENIED': 'status-denied', 'NOT_VERIFIED': 'status-denied'}.get(r.status, 'off') }}">{{ r|vf_status }}</span>
+{%- endmacro %}
+{% macro due_tag(x) -%}
+{% if x.due %}<span class="tag status-open">{{ 'Due now' if x.r.status != 'PENDING' else 'Needs first verification' }}</span>
+{% elif x.due_date %}<small class="muted">Next due {{ x.due_date.strftime('%b %d') }}</small>{% endif %}
+{%- endmacro %}

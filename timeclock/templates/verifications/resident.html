@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "verifications/_macros.html" import status_tag, due_tag %}
+{% block title %}Verifications · {{ emp.name }}{% endblock %}
+{% block content %}
+<p class="no-print"><a href="{{ url_for('verifications') }}">← Verifications</a></p>
+<div class="row space-between">
+  <h1>{{ emp.name }} · Verifications</h1>
+  <button type="button" class="no-print" onclick="window.print()">Print</button>
+</div>
+<p><span class="cat cat-{{ emp.category }}">{{ emp.category|category }}</span>
+  {% if sites_list|length > 1 %}· {{ site_names[emp.location_id] }}{% endif %}</p>
+
+{% for kind, title in kinds.items() %}
+{% set mine = recs|selectattr('r.kind', 'equalto', kind)|list %}
+<section class="card">
+  <h2>{{ title }}s</h2>
+  <table>
+    <tr><th>{{ 'Residence' if kind == 'home' else 'Employer' }}</th><th>Contact</th><th>Status</th><th>Notice</th><th>Last verified</th><th></th></tr>
+    {% for x in mine %}{% set r = x.r %}
+    <tr>
+      <td><strong>{{ r.name }}</strong><br><small class="muted">{{ r.address }}</small>
+        {% if r.position %}<br><small>{{ r.position }}{% if r.schedule %} · {{ r.schedule }}{% endif %}</small>{% endif %}</td>
+      <td>{{ r.contact }}{% if r.contact_role %} <small class="muted">({{ r.contact_role }})</small>{% endif %}{% if r.phone %}<br><small class="muted">{{ r.phone }}</small>{% endif %}</td>
+      <td>{{ status_tag(r) }}<br>{{ due_tag(x) }}</td>
+      <td>{% if r.notices %}Given{% else %}<span class="tag pending">Not given</span>{% endif %}</td>
+      <td>{{ r.last_verified|dt('hm') if r.last_verified else 'Never' }}</td>
+      <td class="actions no-print"><a class="btn small" href="{{ url_for('vf_record', rec_id=r.id) }}">Open</a></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="muted">No {{ nouns[kind] }}s on file.</td></tr>
+    {% endfor %}
+  </table>
+  {% if editable %}
+  <details class="no-print" {% if open_kind == kind %}open{% endif %}>
+    <summary class="btn primary">Add {{ nouns[kind] }}</summary>
+    <form method="post" action="{{ url_for('vf_add', emp_id=emp.id) }}" class="stack form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      {% with v = (v if open_kind == kind else {}) %}{% include "verifications/_fields.html" %}{% endwith %}
+      <div><button class="primary">Add {{ nouns[kind] }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

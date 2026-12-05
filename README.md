@@ -26,6 +26,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - Positive results are highlighted in red.
   - The admin and all staff (Administrative, Case Managers, Security Monitors) can record results. Apart from these results, the Staff Log stays read-only.
   - The scans CSV includes the BA and UA results, who recorded them and when.
+- **Home inspections and employment verifications** (`/verifications`): residences and employers per resident, the notices given to sponsors and employers, and every inspection and verification contact. See [below](#home-inspections-and-employment-verifications).
 - **Secondary Log** (`/secondary`): a separate log of **Vehicle Searches**, **Pat Downs**, **Bag Checks** and **Official Calls** for In House and Home Detention Residents.
   - **Each entry** has its own date and 24-hour time stamp, an optional note (for example the vehicle plate or who was called) and result check boxes.
   - **Results:** Vehicle Search, Pat Down and Bag Check are each *Clear* or *Contraband found*, and Official Call is *Verified* or *Not verified*. Ticking one unticks the other.
@@ -166,6 +167,8 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 | `COUNT_TIMES` | `00:00,04:00,08:00,12:00,16:00,20:00` | Headcount times (24h) for sites that don't set their own |
 | `COUNT_WINDOW_MINUTES` | `30` | How long after a scheduled time a count can still be done before it's missed |
 | `MED_WINDOW_MINUTES` | `60` | Minutes before and after a scheduled medication time that the dose is due; after that it's overdue |
+| `HOME_INSPECT_DAYS` | `30` | Days after its last Verified inspection that an approved residence is due again |
+| `EMPLOYMENT_VERIFY_DAYS` | `30` | Days after its last Verified check that a verified job is due again |
 | `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
 | `SESSION_MAX_HOURS` | `12` | Sign out this many hours after signing in, whatever the activity |
 | `LOCKOUT_ATTEMPTS` | `5` | Failed sign-ins in a row before the account is locked |
@@ -258,6 +261,23 @@ Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `stat
 - **Audit log.** Every dose, void and count is recorded.
 
 All staff can record doses and counts and void entries. All of it goes in the audit log under their name.
+
+## Home inspections and employment verifications
+
+**Verifications** in the top bar keeps each resident's residences (home inspections) and employers (employment verifications), the notices given about them, and every inspection visit and verification contact.
+
+- **Residences and employers.** For a residence: the address, phone, sponsor or householder and their relationship, other people living there, and the purpose (home confinement, release residence, home pass). For a job: the employer, work address, phone, supervisor and title, position, schedule, pay rate and start date. Changes need a reason, and the before and after values go in the audit log.
+- **Notices.** Each record has a notice section. For a home, the sponsor is told that staff may inspect the home at any time, announced or not. For a job, the employer is told that the resident is in federal custody at a Residential Reentry Center and that employment will be verified by phone and site visits. Staff record who was told, the date, how, and whether they acknowledged it. Records without a notice are flagged **Not given**.
+- **Verifications.** Each inspection visit or verification contact records the date and time, how it was done (home visit, unannounced visit, site visit, phone call, pay stub and so on), who staff spoke with, a checklist answered Yes, No or N/A, the result and notes.
+  - Home checklist: address matches the release plan, sponsor present and agrees, no weapons, no alcohol or illegal drugs, other occupants identified, a working phone for location monitoring, suitable living space.
+  - Employment checklist: employment confirmed, hours match the schedule, position and pay match, employer aware of the resident's status.
+  - A result of **Verified** isn't allowed when any checklist answer is No. **Discrepancy found** and **Unable to verify** need a note.
+  - Verifications can't be edited or deleted, which database triggers enforce. A wrong entry is voided with a reason and stays on the record, struck through.
+- **Status.** Pending, then **Approved** (home) or **Verified** (job) once there is at least one Verified result. **Denied**, **Not verified**, **No longer used** and **Job ended** close the record; it stays on file. Each status change needs a reason.
+- **Due now.** Pending records, and approved or verified ones whose last Verified result is older than `HOME_INSPECT_DAYS` or `EMPLOYMENT_VERIFY_DAYS` (default 30 each), are listed under **Due now**. Voiding the last good verification makes a record due again.
+- **Export.** **Export CSV** lists every record with its status, last verification and notice count.
+
+All staff can record notices and verifications. Only Administrative staff, Case Managers and the admin can add or change residences and employers, set their status or export. Every action goes in the audit log under the person's name. A resident with a verification record can't be deleted, only deactivated.
 
 ## Security and audit
 

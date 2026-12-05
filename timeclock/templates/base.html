@@ -27,6 +27,7 @@
       <a href="{{ url_for('accountability') }}">Accountability</a>
       <a href="{{ url_for('medications') }}">Medications</a>
       <a href="{{ url_for('mar') }}">Med Log</a>
+      <a href="{{ url_for('verifications') }}">Verifications</a>
       {% if staff_user.category in report_categories %}<a href="{{ url_for('reports') }}">Reports</a>{% endif %}
       {% if staff_user.category in eta_categories %}<a href="{{ url_for('eta_log') }}">ETA Log</a>{% endif %}
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
@@ -54,6 +55,7 @@
       <a href="{{ url_for('accountability') }}">Accountability</a>
       <a href="{{ url_for('medications') }}">Medications</a>
       <a href="{{ url_for('mar') }}">Med Log</a>
+      <a href="{{ url_for('verifications') }}">Verifications</a>
       <a href="{{ url_for('reports') }}">Reports</a>
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       {% if is_admin %}

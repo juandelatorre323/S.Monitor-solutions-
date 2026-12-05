@@ -63,6 +63,9 @@ ACTIONS = {
     "med_viewed": "Medication record viewed",
     "mar_recorded": "Medication dose recorded", "mar_voided": "Medication dose voided",
     "med_count_recorded": "Controlled substance count",
+    "vf_added": "Residence / employer added", "vf_changed": "Residence / employer changed",
+    "vf_status": "Verification status set", "vf_notice": "Verification notice recorded",
+    "vf_checked": "Verification recorded", "vf_check_voided": "Verification voided",
 }
 
 

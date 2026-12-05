@@ -13,7 +13,7 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect
                    request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, reports, security, sites
+from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, reports, security, sites, verifications
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
 from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -42,6 +42,9 @@ def create_app(test_config=None):
         COUNT_WINDOW_MINUTES=int(os.environ.get("COUNT_WINDOW_MINUTES", "30")),
         # A scheduled medication dose can be given this many minutes either side of its time.
         MED_WINDOW_MINUTES=int(os.environ.get("MED_WINDOW_MINUTES", "60")),
+        # How often an approved residence is re-inspected and a job re-verified, in days.
+        HOME_INSPECT_DAYS=int(os.environ.get("HOME_INSPECT_DAYS", "30")),
+        EMPLOYMENT_VERIFY_DAYS=int(os.environ.get("EMPLOYMENT_VERIFY_DAYS", "30")),
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
         LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
         SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
@@ -494,7 +497,8 @@ def create_app(test_config=None):
                             + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM count_entries WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM unaccounted WHERE employee_id = :e)
-                            + (SELECT COUNT(*) FROM medication_history WHERE employee_id = :e)""",
+                            + (SELECT COUNT(*) FROM medication_history WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM vf_records WHERE employee_id = :e)""",
                     {"e": emp_id}).fetchone()[0]
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
@@ -678,6 +682,7 @@ def create_app(test_config=None):
     reports.register(app, _current_staff)
     medications.register(app, staff_required, _current_staff)
     mar.register(app, staff_required, _current_staff)
+    verifications.register(app, staff_required, _current_staff)
 
     return app
 
