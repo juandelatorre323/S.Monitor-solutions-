@@ -1,4 +1,6 @@
 SMonitor.xcodeproj/
+!xcode/SMonitor.xcodeproj/
+xcuserdata/
 SMonitor/Info.plist
 build/
 *.xcarchive
