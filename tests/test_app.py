@@ -1989,3 +1989,44 @@ def test_resident_daily_travel_log(client, app):
     assert "12345-678" in html
     # staff in another category can't log for non-residents
     assert sue.get(f"/movement/travel/print?employee=4&date={today}").status_code == 404
+
+
+def test_ios_app_integration(app):
+    from timeclock.native import is_outdated
+    assert is_outdated("1.0", "1.1") and not is_outdated("1.2", "1.1") and not is_outdated("2", "1.10")
+    assert not is_outdated(None, "9.0")
+    ua = {"User-Agent": "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 SMonitorApp/1.0"}
+    browser = app.test_client()
+    ios = app.test_client()
+
+    # the app's launch check
+    assert browser.get("/app/config").get_json()["app_version"] is None
+    cfg = ios.get("/app/config", headers=ua).get_json()
+    assert cfg["app_version"] == "1.0" and cfg["supported"] and cfg["min_app_version"] == "1.0"
+    app.config["MIN_APP_VERSION"] = "1.1"
+    assert ios.get("/app/config", headers=ua).get_json()["supported"] is False
+
+    # pages know they're in the app, and say when it's too old
+    html = ios.get("/staff/login", headers=ua).get_data(as_text=True)
+    assert 'class="in-app"' in html and "no longer\n    supported" in html
+    html = browser.get("/staff/login").get_data(as_text=True)
+    assert 'class="in-app"' not in html and "no longer" not in html
+    app.config["MIN_APP_VERSION"] = "1.0"
+
+    # universal links only once the app's ID is set
+    assert browser.get("/.well-known/apple-app-site-association").status_code == 404
+    app.config["IOS_APP_ID"] = "A1B2C3D4E5.com.example.timeclock"
+    data = browser.get("/.well-known/apple-app-site-association").get_json()
+    detail = data["applinks"]["details"][0]
+    assert detail["appIDs"] == ["A1B2C3D4E5.com.example.timeclock"]
+    assert {"/": "/api/*", "exclude": True} in detail["components"]
+
+    # the audit log records entries made from the app
+    token = re.search(r'name="csrf" value="([^"]+)"', ios.get("/admin/login", headers=ua).get_data(as_text=True)).group(1)
+    ios.post("/admin/login", headers=ua, data={"setup_key": "pw", "name": "Pat Boss", "username": "boss",
+                                               "password": ADMIN_PW, "confirm": ADMIN_PW, "accept": "1", "csrf": token})
+    with app.app_context():
+        ips = [r["ip"] for r in get_db().execute("SELECT ip FROM audit_log")]
+        from timeclock.security import verify_chain
+        assert verify_chain()[0]
+    assert any(ip.endswith("iOS app 1.0") for ip in ips)

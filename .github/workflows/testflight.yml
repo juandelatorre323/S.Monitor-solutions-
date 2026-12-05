@@ -23,6 +23,7 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APP_BUNDLE_ID: ${{ vars.APP_BUNDLE_ID }}
       APP_SERVER_URL: ${{ vars.APP_SERVER_URL }}
+      ENABLE_UNIVERSAL_LINKS: ${{ vars.ENABLE_UNIVERSAL_LINKS }}
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
@@ -39,6 +40,12 @@ jobs:
             echo "::error::Missing secrets or variables:$missing. See docs/testflight.md."; exit 1
           fi
           case "$APP_SERVER_URL" in https://*) ;; *) echo "::error::APP_SERVER_URL must start with https://"; exit 1;; esac
+          host="${APP_SERVER_URL#https://}"; host="${host%%/*}"; host="${host%%:*}"
+          echo "APP_SERVER_HOST=$host" >> "$GITHUB_ENV"
+          if [ "$ENABLE_UNIVERSAL_LINKS" = "true" ]; then
+            echo "ENTITLEMENTS=SMonitor/SMonitor.entitlements" >> "$GITHUB_ENV"
+            echo "Universal links on for $host (the server needs IOS_APP_ID=$APPLE_TEAM_ID.$APP_BUNDLE_ID)"
+          fi
           echo "Building version $VERSION ($BUILD_NUMBER) of $APP_BUNDLE_ID for $APP_SERVER_URL"
 
       - name: Install XcodeGen
@@ -70,6 +77,8 @@ jobs:
             APPLE_TEAM_ID="$APPLE_TEAM_ID" \
             APP_BUNDLE_ID="$APP_BUNDLE_ID" \
             APP_SERVER_URL="$APP_SERVER_URL" \
+            APP_SERVER_HOST="$APP_SERVER_HOST" \
+            CODE_SIGN_ENTITLEMENTS="${ENTITLEMENTS:-}" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 

@@ -21,6 +21,7 @@ from flask import (Response, abort, flash, g, redirect, render_template, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import sites
+from .native import client_label
 from .db import AUDIT_FIELDS, audit_hash, fmt, get_db, now
 from .sites import current_staff, staff_allowed
 
@@ -116,7 +117,7 @@ def audit(action, entity="", entity_id="", details="", site_id=None, who=None):
     if site_id is None:
         site_id = sites.current_site_id()
     row = (fmt(now()), a_type, a_id, a_name, action, entity, "" if entity_id is None else str(entity_id),
-           site_id, (details or "")[:4000], request.remote_addr or "")
+           site_id, (details or "")[:4000], " · ".join(x for x in (request.remote_addr or "", client_label()) if x))
     marks = ", ".join("?" * len(AUDIT_FIELDS))
     db = get_db()
     # One statement, so the previous hash can't change between reading and writing it.

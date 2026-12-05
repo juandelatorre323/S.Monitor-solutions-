@@ -199,6 +199,8 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 | `COUNT_TIMES` | `00:00,04:00,08:00,12:00,16:00,20:00` | Headcount times (24h) for sites that don't set their own |
 | `COUNT_WINDOW_MINUTES` | `30` | How long after a scheduled time a count can still be done before it's missed |
 | `MED_WINDOW_MINUTES` | `60` | Minutes before and after a scheduled medication time that the dose is due; after that it's overdue |
+| `MIN_APP_VERSION` | `1.0` | Oldest iOS app version this server supports; older apps are asked to update from TestFlight |
+| `IOS_APP_ID` | *(blank)* | `TEAMID.bundle.id` of the iOS app, so links to this site open in the app (see docs/testflight.md) |
 | `HOME_INSPECT_DAYS` | `30` | Days after its last Verified inspection that an approved residence is due again |
 | `EMPLOYMENT_VERIFY_DAYS` | `30` | Days after its last Verified check that a verified job is due again |
 | `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
@@ -363,7 +365,7 @@ Back up `instance/timeclock.db` regularly. It holds all your records.
 
 ### iPhone and iPad app (TestFlight)
 
-`ios/` holds a small iOS app that opens the web app full screen. A GitHub workflow builds it on a GitHub-hosted Mac and uploads it to TestFlight, so you don't need a Mac. [docs/testflight.md](docs/testflight.md) covers the setup: an Apple Developer account, an App Store Connect API key, the GitHub settings, and inviting testers.
+`ios/` holds a small iOS app that opens the web app full screen. A GitHub workflow builds it on a GitHub-hosted Mac and uploads it to TestFlight, so you don't need a Mac. [docs/testflight.md](docs/testflight.md) covers the setup: an Apple Developer account, an App Store Connect API key, the GitHub settings, and inviting testers. The app and the web app work together. The web app knows when it's in the app, and the audit log records entries made from it. The server can require testers to update an old app. Links to the site can open in the app.
 
 ## Tests
 

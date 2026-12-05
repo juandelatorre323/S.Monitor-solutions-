@@ -84,6 +84,26 @@ There are two kinds of testing:
 
 Testers install the **TestFlight** app from the App Store, accept the invitation (by email or link) and install S.Monitor from there. Builds expire after 90 days, so run the workflow again for a fresh one.
 
+## Working together with the web app
+
+The app and the web app recognize each other.
+
+- **The web app knows when it's in the app.** The app adds `SMonitorApp/<version>` to every request. Pages get an `in-app` class, which hides browser-only hints such as "add it to the home screen".
+- **The audit log shows the app.** Entries made from the app show "iOS app 1.0" after the address, so reviewers can tell phone entries from browser entries. This is part of the hash-chained record.
+- **Version check.** At launch the app asks the server (`GET /app/config`) whether its version is still supported. To retire old builds, set `MIN_APP_VERSION` on the server (for example `1.1`). Older apps then show **Update needed** with a button that opens TestFlight, and a red banner on every page.
+- **Links open in the app (optional).** Links to the time clock in emails or texts can open in the app instead of Safari, and saved passwords are shared with Safari. To turn this on:
+  1. On the server, set `IOS_APP_ID` to your Team ID and bundle ID joined by a dot, e.g. `A1B2C3D4E5.com.yourcompany.timeclock`. The server then publishes `/.well-known/apple-app-site-association`, which tells iOS the site and app belong together.
+  2. In GitHub, add the variable `ENABLE_UNIVERSAL_LINKS` with the value `true`, then run the workflow again.
+  3. Testers delete and reinstall the app, because iOS checks the link only when the app is installed.
+- **`smonitor://` links** open a page of the web app from other apps. For example, `smonitor://movement/travel` opens the daily travel log.
+
+**If the site is behind Cloudflare Access,** Apple's servers and the app's version check can't sign in. In Cloudflare, add a second Access application for the same hostname with a **Bypass** policy (Include: Everyone), covering only these two paths:
+
+- `/.well-known/apple-app-site-association`
+- `/app/config`
+
+Neither returns anything private.
+
 ## Using the app
 
 - **Kiosk iPads:** sign in once, open the kiosk page, and turn on **Guided Access** (Settings > Accessibility > Guided Access) to lock the iPad to the app. USB keyboard-style RFID readers plugged into the iPad type into the kiosk page as usual.

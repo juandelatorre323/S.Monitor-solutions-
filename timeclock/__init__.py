@@ -13,7 +13,7 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect
                    request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, reports, security, sites, verifications
+from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, native, reports, security, sites, verifications
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
 from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -43,6 +43,10 @@ def create_app(test_config=None):
         # A scheduled medication dose can be given this many minutes either side of its time.
         MED_WINDOW_MINUTES=int(os.environ.get("MED_WINDOW_MINUTES", "60")),
         # How often an approved residence is re-inspected and a job re-verified, in days.
+        # The iOS app (ios/, docs/testflight.md): the oldest app version this server supports, and
+        # the app's ID (TEAMID.bundle.id) so links to this site open in the app.
+        MIN_APP_VERSION=os.environ.get("MIN_APP_VERSION", "1.0"),
+        IOS_APP_ID=os.environ.get("IOS_APP_ID", ""),
         HOME_INSPECT_DAYS=int(os.environ.get("HOME_INSPECT_DAYS", "30")),
         EMPLOYMENT_VERIFY_DAYS=int(os.environ.get("EMPLOYMENT_VERIFY_DAYS", "30")),
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
@@ -743,6 +747,7 @@ def create_app(test_config=None):
     medications.register(app, staff_required, _current_staff)
     mar.register(app, staff_required, _current_staff)
     verifications.register(app, staff_required, _current_staff)
+    native.register(app)
 
     return app
 

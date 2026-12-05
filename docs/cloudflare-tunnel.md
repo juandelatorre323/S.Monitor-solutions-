@@ -87,6 +87,8 @@ The tunnel should be listed as **Healthy** under **Networking > Tunnels**.
 - **USB keyboard-style readers** plugged into a kiosk tablet just type into the kiosk page, so nothing extra is needed.
 - **The RFID reader bridge** (`reader_bridge.py`) is easiest to run on the same computer as the app. Point it at `http://localhost:5000`, which doesn't go through Cloudflare, so it needs no Access sign-in.
 
+- **The iOS app** signs in through Access like a browser. Its version check (`/app/config`) and Apple's link check (`/.well-known/apple-app-site-association`) need a Bypass rule; see [testflight.md](testflight.md).
+
 ## 6. Turning it off or changing it
 
 - **Pause public access:** in **Networking > Tunnels**, open the tunnel and remove the published application route. The app keeps running locally.

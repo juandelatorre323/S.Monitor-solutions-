@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="{{ 'in-app' if in_app }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -92,6 +92,8 @@
     {% for c in (acct_alerts.cases if acct_alerts else []) %}<a class="acct case" href="{{ url_for('case_view', case_id=c.id) }}">{{ 'Escape' if c.status == 'ESCAPE' else 'Unaccounted' }}: {{ c.name }} (case #{{ c.id }})</a>{% endfor %}
   </div>
   {% endif %}
+  {% if app_outdated %}<div class="flash error app-update">This version of the S.Monitor app ({{ app_version }}) is no longer
+    supported. Open TestFlight and install the latest build.</div>{% endif %}
   <main class="{% block main_class %}page{% endblock %}">
     {% with msgs = get_flashed_messages(with_categories=true) %}
       {% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}

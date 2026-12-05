@@ -6,7 +6,7 @@
 <div class="kiosk-company" style="text-align:center">{{ company }}</div>
 <h1 style="text-align:center">Which site is this kiosk at?</h1>
 <p class="muted" style="text-align:center">Each site has its own kiosk link. Open it on that site's kiosk and bookmark it
-  (or add it to the home screen) so scans are recorded at the right site.</p>
+  <span class="browser-only">(or add it to the home screen)</span> so scans are recorded at the right site.</p>
 <div class="site-picker">
   {% for s in sites %}
   <a class="site-pick" href="{{ url_for('site_kiosk', code=s.code) }}">

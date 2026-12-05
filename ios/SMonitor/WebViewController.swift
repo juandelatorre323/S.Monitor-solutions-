@@ -64,6 +64,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                                                                action: #selector(printPage))
         } else if let url = startURL {
             webView.load(URLRequest(url: url))
+            checkServerSupportsThisVersion(url)
         } else {
             showError("This build has no server address. Set APP_SERVER_URL to the app's https address and build again.",
                       retry: false)
@@ -73,13 +74,48 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     static func makeConfiguration() -> WKWebViewConfiguration {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()          // keeps sign-ins between launches
-        config.applicationNameForUserAgent = "SMonitorApp/1.0"
+        // The web app reads this to know it's in the app and which version (timeclock/native.py).
+        config.applicationNameForUserAgent = "SMonitorApp/\(AppConfig.version)"
         // window.print() does nothing in a web view: send it to the app instead.
         let script = WKUserScript(
             source: "window.print = function () { window.webkit.messageHandlers.print.postMessage(document.title); };",
             injectionTime: .atDocumentStart, forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
         return config
+    }
+
+    /// Load a page of the web app (from a universal link) in the main view.
+    func show(_ url: URL) {
+        loadViewIfNeeded()                             // a link can arrive before the screen is shown
+        if presentedViewController != nil { dismiss(animated: false) }
+        hideError()
+        webView.load(URLRequest(url: url))
+    }
+
+    /// Ask the web app whether it still supports this version (GET /app/config) and, if not,
+    /// point the user to TestFlight for the latest build.
+    private func checkServerSupportsThisVersion(_ base: URL) {
+        var request = URLRequest(url: base.appendingPathComponent("app/config"))
+        request.setValue("SMonitorApp/\(AppConfig.version)", forHTTPHeaderField: "User-Agent")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            guard let data, (response as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  json["supported"] as? Bool == false else { return }
+            let message = json["update_message"] as? String ?? "Please install the latest version from TestFlight."
+            DispatchQueue.main.async { self?.showUpdateNeeded(message) }
+        }.resume()
+    }
+
+    private func showUpdateNeeded(_ message: String) {
+        let alert = UIAlertController(title: "Update needed", message: message, preferredStyle: .alert)
+        if let testflight = URL(string: "itms-beta://"), UIApplication.shared.canOpenURL(testflight) {
+            alert.addAction(UIAlertAction(title: "Open TestFlight", style: .default) { _ in
+                UIApplication.shared.open(testflight)
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Later", style: .cancel))
+        presentDialog(alert) {}
     }
 
     // MARK: - Actions

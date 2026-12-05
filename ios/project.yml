@@ -23,6 +23,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppServerURL: $(APP_SERVER_URL)
         ITSAppUsesNonExemptEncryption: false
+        LSApplicationQueriesSchemes:
+          - itms-beta
+        CFBundleURLTypes:
+          - CFBundleURLName: smonitor
+            CFBundleURLSchemes:
+              - smonitor
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIRequiresFullScreen: false
@@ -40,6 +46,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         APP_BUNDLE_ID: com.example.smonitor
         APP_SERVER_URL: https:/$()/timeclock.example.com
+        APP_SERVER_HOST: timeclock.example.com
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: $(APPLE_TEAM_ID)

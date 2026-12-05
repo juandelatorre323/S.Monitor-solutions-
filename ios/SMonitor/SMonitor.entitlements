@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Links to the web app open in the app, and saved passwords are shared with Safari.
+         Used only when the build sets CODE_SIGN_ENTITLEMENTS (ENABLE_UNIVERSAL_LINKS in GitHub). -->
+    <key>com.apple.developer.associated-domains</key>
+    <array>
+        <string>applinks:$(APP_SERVER_HOST)</string>
+        <string>webcredentials:$(APP_SERVER_HOST)</string>
+    </array>
+</dict>
+</plist>
