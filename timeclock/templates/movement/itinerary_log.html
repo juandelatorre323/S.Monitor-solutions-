@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Movement Plan Requests{% endblock %}
+{% block content %}
+{% include "movement/_tabs.html" %}
+{% set show_site = sites_list|length > 1 and not current_site %}
+<div class="row space-between">
+  <h1>Movement Plan Requests</h1>
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('itinerary_new') }}">+ New request</a>{% endif %}
+</div>
+<p class="muted">Each request is a full itinerary for one day: leave the facility, every stop in order, then back.
+  The resident acknowledges the conditions statement and a Case Manager approves it. Each request is also a movement
+  plan, so the ETA Log tracks the trip. Purposes: JS Job Search · W Work · S School · V Volunteering ·
+  CT Community Time · M Medical · P Programming.{% if not editable %} Only Case Managers and the admin can add or approve requests.{% endif %}</p>
+
+<form method="get" class="card row">
+  <label class="grow">Resident <select name="employee"><option value="">All residents</option>
+    {% for p in residents %}<option value="{{ p.id }}" {{ 'selected' if f.employee == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Show</button>
+</form>
+
+<section class="card">
+  <table>
+    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Stops</th><th>Out / back</th><th>Transport</th>
+      <th>Status</th><th>Acknowledged</th><th>Call-ins</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('itinerary_view', iid=r.id) }}">{{ (r.plan_date ~ 'T00:00:00')|dt('date') }}</a></td>
+      <td><strong>{{ r.name }}</strong><br><small class="muted" style="white-space:nowrap">Reg. {{ r.reg_no }}</small></td>
+      {% if show_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ r.first_stop }}{% if r.stops > 1 %} <small class="muted">+ {{ r.stops - 1 }} more</small>{% endif %}
+        <br><small class="muted">{{ r.codes }}</small>{% if r.pd_exception %} <span class="tag pending">PD exception</span>{% endif %}</td>
+      <td>{{ r.depart_time }} – {{ r.return_time }}</td>
+      <td>{{ r.transport }}</td>
+      <td><span class="tag status-{{ r.status|lower }}">{{ statuses[r.status] }}</span></td>
+      <td>{{ 'Yes' if r.resident_ack else 'No' }}</td>
+      <td>{{ r.calls }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">No requests in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movement plan · {{ it.name }}</title>
+<style>
+  body { font-family: "Times New Roman", serif; max-width: 10in; margin: .4in auto; padding: 0 16px; color: #000; background: #fff; font-size: 13px; }
+  h1 { text-align: center; font-size: 15px; margin: 0 0 1rem; line-height: 1.4; }
+  .top { display: flex; gap: 1.5rem; font-weight: bold; margin-bottom: .8rem; }
+  .top span { flex: 1; display: flex; gap: .4rem; }
+  .top b { flex: 1; border-bottom: 1px solid #000; font-weight: normal; padding-left: .3rem; }
+  .codes { font-style: italic; font-weight: bold; margin: .3rem 0; display: flex; flex-wrap: wrap; gap: .2rem 1.6rem; }
+  .codes .on { border: 2px solid #000; border-radius: 50%; padding: 0 .5rem; font-style: normal; }
+  table { width: 100%; border-collapse: collapse; margin-top: .6rem; }
+  th, td { border: 1px solid #000; padding: .3rem .4rem; vertical-align: middle; height: 2.1rem; }
+  th { font-size: 12px; }
+  td.c { text-align: center; }
+  td.x { background: #222; }
+  .cond { text-align: center; font-weight: bold; margin: .8rem 0 .3rem; }
+  ul { margin: 0; padding-left: 1rem; text-transform: uppercase; font-size: 11.5px; }
+  .sign { display: flex; gap: 3rem; margin-top: 1.8rem; }
+  .sign div { border-top: 1px solid #000; padding-top: .2rem; font-weight: bold; font-size: 11.5px; }
+  .sign .w { flex: 2; } .sign .d { flex: 1; }
+  .sign small { display: block; font-weight: normal; }
+  .rule { text-transform: uppercase; font-weight: bold; font-size: 11.5px; margin-top: 1.2rem; }
+  @media print { button { display: none; } body { margin: 0 auto; } @page { size: landscape; } }
+</style>
+</head>
+<body>
+<p><button onclick="window.print()">Print</button></p>
+<h1>{{ company|upper }} – {{ facility.name|upper }}<br>MOVEMENT PLAN – REQUEST AND APPROVAL</h1>
+<div class="top"><span>PRINT NAME <b>{{ it.name }}</b></span><span>REG# <b>{{ it.reg_no }}</b></span>
+  <span>DATE REQUESTED <b>{{ it.created_at|dt('date') }}</b></span><span>FOR <b>{{ (it.plan_date ~ 'T00:00:00')|dt('date') }}</b></span></div>
+<div class="codes">MODE OF TRANSPORTATION: {% for m in modes %}<span class="{{ 'on' if it.transport == m }}">{{ m|upper }}</span>{% endfor %}</div>
+<div class="codes">PURPOSE: {% for k, p in purposes.items() %}<span>{{ p[0] }}-{{ k }}</span>{% endfor %}</div>
+<table>
+  <tr><th style="width:8%">ARRIVE</th><th style="width:8%">DEPART</th><th style="width:8%">PURPOSE</th>
+    <th>Name and Address (include City, zip code)</th><th style="width:15%">AREA CODE AND PHONE #</th><th style="width:20%">COMMENTS</th></tr>
+  <tr><td class="x"></td><td class="c">{{ it.depart_time }}</td><td></td>
+    <td class="c">{{ facility.name }}<br>{{ facility.address }}</td><td class="c">{{ facility.phone }}</td><td></td></tr>
+  {% for s in stops %}
+  <tr><td class="c">{{ s.arrive }}</td><td class="c">{{ s.depart }}</td><td class="c">{{ s.purpose }}</td>
+    <td class="c">{{ s.name }}<br>{{ s.address }}</td><td class="c">{{ s.phone }}</td><td>{{ s.comments }}</td></tr>
+  {% endfor %}
+  {% for _ in range(blanks) %}<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>{% endfor %}
+  <tr><td class="c">{{ it.return_time }}</td><td class="x"></td><td></td>
+    <td class="c">{{ facility.name }}<br>{{ facility.address }}</td><td class="c">{{ facility.phone }}</td><td></td></tr>
+</table>
+<p class="cond">********CONDITIONS STATEMENT********</p>
+<ul>{% for c in conditions %}<li>{{ c }}</li>{% endfor %}</ul>
+<div class="sign"><div class="w">RESIDENT'S ACKNOWLEDGEMENT{% if it.resident_ack %}<small>Acknowledgement recorded in the system by {{ it.ack_recorded_by }}, {{ it.ack_at|dt('hm') }}</small>{% endif %}</div><div class="d">DATE</div></div>
+<div class="sign"><div class="w">CASE MANAGER / APD / PD{% if it.approved_by %}<small>Approved in the system by {{ it.approved_by }}, {{ it.approved_at|dt('hm') }}</small>{% endif %}</div><div class="d">DATE</div></div>
+{% if it.pd_exception %}<p><strong>Program Director exception:</strong> {{ it.pd_name }} – {{ it.pd_reason }}</p>{% endif %}
+<p class="rule">{{ return_rule }}</p>
+</body>
+</html>

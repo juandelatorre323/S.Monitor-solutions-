@@ -1702,3 +1702,85 @@ def test_religious_services_requests(client, app):
     html = cal.get("/movement/religious/new?copy=1").get_data(as_text=True)
     assert 'value="Grace Chapel"' in html and 'value="12345-678"' in html
     assert re.search(r'option value="PENDING"\s+selected', html)
+
+
+def it_form(**kw):
+    from timeclock.db import now
+    d = {"employee_id": "1", "reg_no": "55501-112", "plan_date": (now() + timedelta(days=1)).strftime("%Y-%m-%d"),
+         "transport": "Bus", "depart_time": "07:00", "return_time": "17:30", "status": "PENDING",
+         "s1_arrive": "07:45", "s1_depart": "16:00", "s1_purpose": "W", "s1_name": "Acme Roofing",
+         "s1_address": "12 Main St, Riverside 92501", "s1_phone": "951-555-0100",
+         "s2_arrive": "16:30", "s2_depart": "17:00", "s2_purpose": "M", "s2_name": "Valley Clinic",
+         "s2_address": "8 Oak Ave, Riverside 92501", "s2_phone": "951-555-0111", "s2_comments": "Follow-up"}
+    d.update(kw)
+    return d
+
+
+def test_movement_plan_itineraries(client, app):
+    token = _acct_setup(client, app, "")                                 # Ivy=1, Sue=4 monitor, Cal=5 CM
+    client.post("/admin/locations/1", data={"name": "Main Site", "code": "main", "active": "on", "count_times": "",
+                                            "address": "1 Center Rd, Riverside 92509", "phone": "951-555-4840",
+                                            "csrf": token})
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/movement/itineraries")
+    html = cal.get("/movement/itineraries/new?resident=1").get_data(as_text=True)
+    assert "Conditions statement" in html and "Job Search-JS" in html
+
+    # validation: order of times, stop details, approval needs the acknowledgement
+    html = cal.post("/movement/itineraries/new", data={**it_form(s2_arrive="15:00", s2_phone=""), "csrf": ct}
+                    ).get_data(as_text=True)
+    assert "must run in order" in html and "Stop 2: enter the area code" in html
+    html = cal.post("/movement/itineraries/new", data={**it_form(status="APPROVED"), "csrf": ct}).get_data(as_text=True)
+    assert "must acknowledge the conditions" in html
+    # work then community time needs a program director exception
+    ct_stop = {"s2_purpose": "CT", "s2_name": "Mall", "s2_comments": ""}
+    html = cal.post("/movement/itineraries/new", data={**it_form(**ct_stop), "csrf": ct}).get_data(as_text=True)
+    assert "return to the facility after work" in html
+    r = cal.post("/movement/itineraries/new", data={**it_form(**ct_stop, pd_exception="1", pd_name="Dr. Gray",
+                                                              pd_reason="Store on the way home"), "csrf": ct})
+    assert r.status_code == 302
+
+    r = cal.post("/movement/itineraries/new", data={**it_form(resident_ack="1", status="APPROVED"), "csrf": ct})
+    assert r.headers["Location"].endswith("/movement/itineraries/2")
+    with app.app_context():
+        db = get_db()
+        it = db.execute("SELECT * FROM itineraries WHERE id = 2").fetchone()
+        plan = db.execute("SELECT * FROM movement_plans WHERE id = ?", (it["plan_id"],)).fetchone()
+        stops = db.execute("SELECT * FROM itinerary_stops WHERE itinerary_id = 2 ORDER BY seq").fetchall()
+    assert it["approved_by"] == "Cal" and it["ack_recorded_by"] == "Cal"
+    assert plan["status"] == "APPROVED" and plan["depart_time"] == "07:00" and plan["return_time"] == "17:30"
+    assert plan["destination"] == "Acme Roofing + 1 more stop" and plan["purpose"] == "Employment"
+    assert [s["name"] for s in stops] == ["Acme Roofing", "Valley Clinic"]
+    assert cal.get(f"/movement/{plan['id']}").headers["Location"].endswith("/movement/itineraries/2")
+
+    # changing an approved itinerary sends it back for acknowledgement and approval
+    html = cal.post("/movement/itineraries/2", data={**it_form(resident_ack="1", status="APPROVED", s2_comments="Labs"),
+                                                     "csrf": ct}, follow_redirects=True).get_data(as_text=True)
+    assert "needs the resident" in html
+    with app.app_context():
+        it = get_db().execute("SELECT * FROM itineraries WHERE id = 2").fetchone()
+    assert it["approved_by"] is None and it["resident_ack"] == 0
+
+    # monitors view and record call-ins, but can't change the request
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/movement/itineraries/2")
+    assert sue.post("/movement/itineraries/2", data={**it_form(), "csrf": st}).status_code == 403
+    assert "add a note" in sue.post("/movement/itineraries/2/call", data={"location": "Gas station", "on_plan": "0",
+                                    "csrf": st}, follow_redirects=True).get_data(as_text=True)
+    sue.post("/movement/itineraries/2/call", data={"location": "Leaving Acme for the clinic", "on_plan": "1", "csrf": st})
+    with app.app_context():
+        with pytest.raises(Exception):
+            get_db().execute("DELETE FROM itinerary_calls")
+        with pytest.raises(Exception):
+            get_db().execute("DELETE FROM itineraries")
+        acts = {r["action"] for r in get_db().execute("SELECT action FROM audit_log")}
+    assert {"itinerary_created", "itinerary_updated", "itinerary_call"} <= acts
+
+    html = sue.get("/movement/itineraries/2/print").get_data(as_text=True)
+    assert "MOVEMENT PLAN – REQUEST AND APPROVAL" in html and "1 Center Rd" in html and "951-555-4840" in html
+    assert "Valley Clinic" in html and "CONDITIONS STATEMENT" in html
+    html = sue.get("/movement/itineraries").get_data(as_text=True)
+    assert "Acme Roofing" in html and "PD exception" in html
+    # copy to another day keeps the stops, pending and unacknowledged
+    html = cal.get("/movement/itineraries/new?copy=2").get_data(as_text=True)
+    assert 'value="Valley Clinic"' in html and 'value="55501-112"' in html

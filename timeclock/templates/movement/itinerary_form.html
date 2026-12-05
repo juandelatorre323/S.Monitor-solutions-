@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Movement plan request' if it else 'New movement plan request' }}{% endblock %}
+{% block main_class %}page wide{% endblock %}
+{% block content %}
+{% set tm = '([01][0-9]|2[0-3]):[0-5][0-9]' %}
+<p class="no-print"><a href="{{ url_for('itinerary_log') }}">← Movement Plan Requests</a></p>
+<div class="row space-between">
+  <h1>Movement plan – request and approval{% if it %} · {{ it.name }}{% endif %}</h1>
+  {% if it %}<div class="row"><a class="btn" href="{{ url_for('itinerary_print', iid=it.id) }}" target="_blank">Print form</a>
+    {% if can_copy %}<a class="btn" href="{{ url_for('itinerary_new', copy=it.id) }}">Copy to another day</a>{% endif %}</div>{% endif %}
+</div>
+{% if it %}<p><span class="tag status-{{ it.status|lower }}">{{ statuses[it.status] }}</span>
+  {% if it.approved_by %}<span class="muted">Approved by {{ it.approved_by }} on {{ it.approved_at|dt('hm') }}</span>{% endif %}
+  · <span class="muted">Requested {{ it.created_at|dt('hm') }} by {{ it.created_by }}</span></p>{% endif %}
+{% if over %}<p class="muted">This trip is over, so the request can't be changed.</p>
+{% elif not editable %}<p class="muted">View only. Only Case Managers and the admin can change or approve requests.</p>{% endif %}
+
+<form method="post" action="{{ url_for('itinerary_view', iid=it.id) if it else url_for('itinerary_new') }}" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <fieldset {% if not editable %}disabled{% endif %} style="border:0;padding:0;margin:0">
+  <div class="grid-fields">
+    <label>Resident
+      <select name="employee_id" required><option value="">Choose a resident…</option>
+        {% for r in residents %}<option value="{{ r.id }}" {{ 'selected' if v.employee_id == r.id }}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+      </select></label>
+    <label>Reg. # <input name="reg_no" value="{{ v.reg_no or '' }}" required maxlength="20" placeholder="e.g. 12345-678"></label>
+    <label>Date <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required></label>
+    <fieldset class="radio-row span2"><legend>Mode of transportation</legend>
+      {% for m in modes %}<label class="check"><input type="radio" name="transport" value="{{ m }}" required {{ 'checked' if v.transport == m }}>
+        {{ m }}{% if m in mode_help %} <small class="muted">({{ mode_help[m] }})</small>{% endif %}</label>{% endfor %}
+    </fieldset>
+  </div>
+
+  <h2>Itinerary</h2>
+  <p class="muted">Purpose: {% for k, p in purposes.items() %}{{ p[0] }}-{{ k }}{{ ' · ' if not loop.last }}{% endfor %}.
+    Leave unused rows blank.</p>
+  <div class="table-scroll">
+  <table class="itinerary">
+    <tr><th>Arrive</th><th>Depart</th><th>Purpose</th><th>Name and address (include city, ZIP)</th><th>Area code and phone #</th><th>Comments</th></tr>
+    <tr class="facility"><td class="blocked"></td>
+      <td><input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric" aria-label="Depart the facility"></td>
+      <td></td><td><strong>{{ facility.name if facility else 'Facility' }}</strong>{% if facility and facility.address %}<br><small>{{ facility.address }}</small>{% endif %}</td>
+      <td>{{ facility.phone if facility else '' }}</td><td class="muted">Depart</td></tr>
+    {% for s in rows %}{% set i = loop.index %}
+    <tr>
+      <td><input name="s{{ i }}_arrive" value="{{ s.arrive or '' }}" placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric" aria-label="Stop {{ i }} arrive"></td>
+      <td><input name="s{{ i }}_depart" value="{{ s.depart or '' }}" placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric" aria-label="Stop {{ i }} depart"></td>
+      <td><select name="s{{ i }}_purpose" aria-label="Stop {{ i }} purpose"><option value=""></option>
+        {% for k, p in purposes.items() %}<option value="{{ k }}" {{ 'selected' if s.purpose == k }}>{{ k }} · {{ p[0] }}</option>{% endfor %}</select></td>
+      <td><input name="s{{ i }}_name" value="{{ s.name or '' }}" maxlength="120" placeholder="Name" aria-label="Stop {{ i }} name">
+          <input name="s{{ i }}_address" value="{{ s.address or '' }}" maxlength="200" placeholder="Address, city, ZIP" aria-label="Stop {{ i }} address"></td>
+      <td><input name="s{{ i }}_phone" value="{{ s.phone or '' }}" maxlength="40" inputmode="tel" aria-label="Stop {{ i }} phone"></td>
+      <td><input name="s{{ i }}_comments" value="{{ s.comments or '' }}" maxlength="300" aria-label="Stop {{ i }} comments"></td>
+    </tr>
+    {% endfor %}
+    <tr class="facility">
+      <td><input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric" aria-label="Arrive back at the facility"></td>
+      <td class="blocked"></td><td></td><td><strong>{{ facility.name if facility else 'Facility' }}</strong>{% if facility and facility.address %}<br><small>{{ facility.address }}</small>{% endif %}</td>
+      <td>{{ facility.phone if facility else '' }}</td><td class="muted">Arrive back</td></tr>
+  </table>
+  </div>
+
+  <h2>Conditions statement</h2>
+  <ul class="conditions">{% for c in conditions %}<li>{{ c }}</li>{% endfor %}</ul>
+  <label class="check"><input type="checkbox" name="resident_ack" value="1" {{ 'checked' if v.resident_ack }}>
+    The resident read and acknowledged the conditions statement (signed)</label>
+  {% if it and it.ack_at %}<p class="muted small-print">Acknowledgement recorded {{ it.ack_at|dt('hm') }} by {{ it.ack_recorded_by }}</p>{% endif %}
+
+  <p class="prose"><strong>{{ return_rule }}</strong></p>
+  <details {% if v.pd_exception %}open{% endif %}>
+    <summary class="btn small">Program Director exception</summary>
+    <div class="grid-fields">
+      <label class="check span2"><input type="checkbox" name="pd_exception" value="1" {{ 'checked' if v.pd_exception }}>
+        The Program Director approved community time without returning to the facility after work</label>
+      <label>Program Director <input name="pd_name" value="{{ v.pd_name or '' }}" maxlength="120"></label>
+      <label>Reason <input name="pd_reason" value="{{ v.pd_reason or '' }}" maxlength="500"></label>
+    </div>
+  </details>
+
+  <div class="row" style="margin-top:1rem">
+    <label>Status (Case Manager / APD / PD approval)
+      <select name="status" required>{% for k, label in statuses.items() %}<option value="{{ k }}" {{ 'selected' if v.status == k }}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  </fieldset>
+  {% if editable %}<div class="row"><button class="primary">{{ 'Save changes' if it else 'Add request' }}</button></div>{% endif %}
+  {% if it and it.updated_by %}<p class="muted small-print">Last edited by {{ it.updated_by }} on {{ it.updated_at|dt }}</p>{% endif %}
+</form>
+
+{% if it %}
+<section class="card" id="calls">
+  <h2>Call-ins ({{ calls|length }})</h2>
+  <p class="muted">The resident must call the facility before every move in the community and before returning.</p>
+  <form method="post" action="{{ url_for('itinerary_call', iid=it.id) }}" class="row no-print" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow">Where they are or are going <input name="location" required maxlength="200"></label>
+    <label>On the itinerary? <select name="on_plan" required><option value="1">Yes</option><option value="0">No</option></select></label>
+    <label class="grow">Note <input name="note" maxlength="500" placeholder="Required if not on the itinerary"></label>
+    <button class="primary">Record call</button>
+  </form>
+  <table>
+    <tr><th>Time</th><th>Location</th><th>On itinerary</th><th>Note</th><th>Taken by</th></tr>
+    {% for c in calls %}
+    <tr><td>{{ c.called_at|dt('hm') }}</td><td>{{ c.location }}</td>
+      <td>{% if c.on_plan %}Yes{% else %}<span class="tag status-denied">No</span>{% endif %}</td><td>{{ c.note }}</td><td>{{ c.by_name }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No calls recorded.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

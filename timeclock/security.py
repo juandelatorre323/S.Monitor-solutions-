@@ -63,6 +63,8 @@ ACTIONS = {
     "med_viewed": "Medication record viewed",
     "mar_recorded": "Medication dose recorded", "mar_voided": "Medication dose voided",
     "med_count_recorded": "Controlled substance count",
+    "itinerary_created": "Movement plan request added", "itinerary_updated": "Movement plan request changed",
+    "itinerary_call": "Resident call-in recorded",
     "religious_created": "Religious service request added",
     "religious_updated": "Religious service request changed",
     "religious_verified": "Religious service verified",

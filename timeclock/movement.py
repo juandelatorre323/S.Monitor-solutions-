@@ -12,6 +12,13 @@ approves it (the program manager approval on the paper form). Each request creat
 movement plan, so the ETA Log tracks the trip like any other. On return, staff verify the
 service: whether the resident brought back the service bulletin / program, by whom and when.
 A verified request can't be changed (a database trigger enforces it).
+
+Movement plan requests (itineraries): the paper "Movement Plan - Request and Approval" form.
+Leave the facility, a list of stops (arrive, depart, purpose code, name and address, phone,
+comments), then arrive back. The resident acknowledges the conditions statement and a Case
+Manager / APD / PD approves. Work followed by community time in the same trip needs a program
+director exception. Each itinerary creates its own movement plan for the ETA Log. Calls from
+the resident while out are logged (append-only).
 """
 import re
 from datetime import datetime, timedelta
@@ -24,7 +31,7 @@ from .db import RESIDENT_CATEGORIES, fmt, get_db, now
 
 PURPOSES = ["Employment", "Job search", "Medical", "Treatment / counseling", "Court / legal",
             "Probation / parole office", "Education", "Religious services", "Family / personal",
-            "Shopping / errands", "Other"]
+            "Shopping / errands", "Volunteering", "Community time", "Programming", "Other"]
 STATUSES = {"PENDING": "Pending", "APPROVED": "Approved", "DENIED": "Denied", "CANCELLED": "Cancelled"}
 EDITOR_CATEGORIES = ("case_manager",)
 FIELDS = ("employee_id", "plan_date", "depart_time", "return_time", "destination", "address",
@@ -32,6 +39,26 @@ FIELDS = ("employee_id", "plan_date", "depart_time", "return_time", "destination
 TRANSPORT_MODES = ["POV", "T/P", "Bus", "Walk", "Taxi", "Bike", "Uber/Lyft"]
 TRANSPORT_HELP = {"POV": "Privately owned vehicle", "T/P": "Third-party ride"}
 RELIGIOUS = "Religious services"
+STOP_PURPOSES = {"JS": ("Job Search", "Job search"), "W": ("Work", "Employment"), "S": ("School", "Education"),
+                 "V": ("Volunteering", "Volunteering"), "CT": ("Community Time", "Community time"),
+                 "M": ("Medical", "Medical"), "P": ("Programming", "Programming")}
+MAX_STOPS = 6
+STOP_FIELDS = ("arrive", "depart", "purpose", "name", "address", "phone", "comments")
+CONDITIONS = [
+    "I will not deviate from the itinerary as indicated above.",
+    "I will call the facility by telephone and notify staff of all location changes prior to all movement in "
+    "the community and prior to returning to the facility.",
+    "I will not associate with any other RRC resident, ex-residents, or known convicted felon while in the "
+    "community, unless authorized by the Program Director.",
+    "I will not possess or consume any product containing alcohol.",
+    "I will not possess or use any narcotic, marijuana, illegal or non-prescribed drugs.",
+    "I understand that I am subject to other applicable center rules and regulations and Bureau of Prisons "
+    "prohibited acts while I am in the community.",
+]
+RETURN_RULE = ("Residents are required to return to the facility after work, prior to checking out for any "
+               "community or social time. The Program Director is the approving authority for any exceptions "
+               "allowing residents to not return to the facility prior to any community or social time.")
+IT_FIELDS = ("reg_no", "transport", "resident_ack", "pd_exception", "pd_name", "pd_reason")
 RR_FIELDS = ("reg_no", "church", "phone", "address", "city_state_zip", "transport", "with_whom", "service_start",
              "resident_signed", "notes")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -182,6 +209,9 @@ def register(app, staff_required, current_staff):
         linked = get_db().execute("SELECT id FROM religious_requests WHERE plan_id = ?", (plan_id,)).fetchone()
         if linked:                       # kept in step with its religious service request
             return redirect(url_for("religious_view", rid=linked["id"]))
+        linked = get_db().execute("SELECT id FROM itineraries WHERE plan_id = ?", (plan_id,)).fetchone()
+        if linked:                       # kept in step with its itinerary
+            return redirect(url_for("itinerary_view", iid=linked["id"]))
         if request.method == "POST":
             if not can_edit():
                 abort(403)
@@ -418,3 +448,283 @@ def register(app, staff_required, current_staff):
     @staff_required
     def religious_print(rid):
         return render_template("movement/religious_print.html", rr=get_request(rid), modes=TRANSPORT_MODES)
+
+    # ---------------------------------------------------------------- movement plan requests (itineraries)
+
+    def get_itinerary(iid):
+        it = get_db().execute(
+            """SELECT i.*, m.plan_date, m.depart_time, m.return_time, m.status, e.name, e.category, e.location_id
+               FROM itineraries i JOIN movement_plans m ON m.id = i.plan_id
+               JOIN employees e ON e.id = i.employee_id WHERE i.id = ?""", (iid,)).fetchone()
+        if it is None:
+            abort(404)
+        sites.require(it["location_id"])
+        return it
+
+    def stops_of(iid):
+        return [dict(r) for r in get_db().execute(
+            "SELECT * FROM itinerary_stops WHERE itinerary_id = ? ORDER BY seq", (iid,))]
+
+    def read_itinerary():
+        f = request.form
+        v = {k: f.get(k, "").strip() for k in ("employee_id", "plan_date", "depart_time", "return_time", "status",
+                                                 "reg_no", "transport", "pd_name", "pd_reason")}
+        v["resident_ack"] = 1 if f.get("resident_ack") else 0
+        v["pd_exception"] = 1 if f.get("pd_exception") else 0
+        errors = []
+        try:
+            v["employee_id"] = int(v["employee_id"])
+        except ValueError:
+            v["employee_id"] = None
+        emp = get_db().execute("SELECT category, location_id FROM employees WHERE id = ?",
+                               (v["employee_id"],)).fetchone() if v["employee_id"] else None
+        if emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
+            errors.append("Pick an In House or Home Detention Resident.")
+        if not v["reg_no"]:
+            errors.append("Enter the resident's register number.")
+        if v["transport"] not in TRANSPORT_MODES:
+            errors.append("Pick the mode of transportation.")
+        try:
+            datetime.strptime(v["plan_date"], "%Y-%m-%d")
+        except ValueError:
+            errors.append("Pick the date.")
+        for key, label in (("depart_time", "Depart the facility"), ("return_time", "Arrive back")):
+            if not _HHMM.match(v[key]):
+                errors.append(f"{label} time must be 24-hour HH:MM.")
+        if v["status"] not in STATUSES:
+            errors.append("Pick a status.")
+        stops = []
+        for i in range(1, MAX_STOPS + 1):
+            row = {k: f.get(f"s{i}_{k}", "").strip() for k in STOP_FIELDS}
+            if not any(row.values()):
+                continue
+            n = len(stops) + 1
+            for key, limit in (("name", 120), ("address", 200), ("phone", 40), ("comments", 300)):
+                row[key] = row[key][:limit]
+            if not (_HHMM.match(row["arrive"]) and _HHMM.match(row["depart"])):
+                errors.append(f"Stop {n}: arrive and depart must be 24-hour HH:MM.")
+            elif row["depart"] < row["arrive"]:
+                errors.append(f"Stop {n}: departs before it arrives.")
+            if row["purpose"] not in STOP_PURPOSES:
+                errors.append(f"Stop {n}: pick a purpose.")
+            if not row["name"] or not row["address"]:
+                errors.append(f"Stop {n}: enter the name and the address, including city and ZIP.")
+            if not row["phone"]:
+                errors.append(f"Stop {n}: enter the area code and phone number.")
+            stops.append(row)
+        if not stops:
+            errors.append("Add at least one stop.")
+        times_ok = not errors or all(_HHMM.match(x) for x in (v["depart_time"], v["return_time"],
+                                                              *[t for st in stops for t in (st["arrive"], st["depart"])]))
+        if stops and times_ok:
+            seq = [v["depart_time"]] + [t for st in stops for t in (st["arrive"], st["depart"])] + [v["return_time"]]
+            if any(b < a for a, b in zip(seq, seq[1:])) or v["return_time"] <= v["depart_time"]:
+                errors.append("The times must run in order: depart the facility, each stop in turn, then arrive back.")
+        codes = [st["purpose"] for st in stops]
+        if "W" in codes and "CT" in codes[codes.index("W") + 1:]:
+            if not v["pd_exception"] or not v["pd_name"] or not v["pd_reason"]:
+                errors.append("Residents must return to the facility after work before any community time. Remove "
+                              "the community time, or record the Program Director's exception with their name and "
+                              "the reason.")
+        else:
+            v.update(pd_exception=0, pd_name="", pd_reason="")
+        if v["status"] == "APPROVED" and not v["resident_ack"]:
+            errors.append("The resident must acknowledge the conditions statement before it's approved.")
+        v["reg_no"] = v["reg_no"][:20]
+        v["pd_name"], v["pd_reason"] = v["pd_name"][:120], v["pd_reason"][:500]
+        return v, stops, errors
+
+    def itinerary_plan(v, stops):
+        first = stops[0]
+        more = len(stops) - 1
+        lines = [f"{st['arrive']}-{st['depart']} {STOP_PURPOSES[st['purpose']][0]}: {st['name']}, {st['address']}"
+                 for st in stops]
+        return {"employee_id": v["employee_id"], "plan_date": v["plan_date"], "depart_time": v["depart_time"],
+                "return_time": v["return_time"],
+                "destination": first["name"] + (f" + {more} more stop{'s' if more > 1 else ''}" if more else ""),
+                "address": first["address"], "purpose": STOP_PURPOSES[first["purpose"]][1],
+                "transport": v["transport"], "contact_phone": first["phone"],
+                "notes": "Itinerary: " + "; ".join(lines), "status": v["status"]}
+
+    def save_stops(iid, stops):
+        db = get_db()
+        db.execute("DELETE FROM itinerary_stops WHERE itinerary_id = ?", (iid,))
+        for n, st in enumerate(stops, 1):
+            db.execute(f"""INSERT INTO itinerary_stops (itinerary_id, seq, {", ".join(STOP_FIELDS)})
+                           VALUES (?, ?, {", ".join("?" * len(STOP_FIELDS))})""",
+                       (iid, n, *(st[k] for k in STOP_FIELDS)))
+
+    def facility_for(emp_id):
+        loc = sites.employee_site(emp_id) if emp_id else None
+        return sites.get_site(loc) if loc else None
+
+    def it_over(it):
+        return f"{it['plan_date']} {it['return_time']}" <= now().strftime("%Y-%m-%d %H:%M")
+
+    def render_itinerary(it=None, v=None, stops=None):
+        v = v or {}
+        rows = list(stops or []) + [{} for _ in range(MAX_STOPS - len(stops or []))]
+        calls = get_db().execute("SELECT * FROM itinerary_calls WHERE itinerary_id = ? ORDER BY called_at DESC",
+                                 (it["id"],)).fetchall() if it else []
+        return render_template(
+            "movement/itinerary_form.html", it=it, v=v, rows=rows, calls=calls,
+            residents=residents(include_id=v.get("employee_id")), statuses=STATUSES, modes=TRANSPORT_MODES,
+            mode_help=TRANSPORT_HELP, purposes=STOP_PURPOSES, conditions=CONDITIONS, return_rule=RETURN_RULE,
+            facility=facility_for(v.get("employee_id") or (it["employee_id"] if it else None)),
+            editable=can_edit() and not (it and it_over(it)), over=bool(it) and it_over(it), can_copy=can_edit())
+
+    @app.get("/movement/itineraries")
+    @staff_required
+    def itinerary_log():
+        emp_id = request.args.get("employee", type=int)
+        start = request.args.get("start", "")
+        end = request.args.get("end", "")
+        if not any(k in request.args for k in ("employee", "start", "end")):
+            start = (now() - timedelta(days=7)).strftime("%Y-%m-%d")
+            end = (now() + timedelta(days=14)).strftime("%Y-%m-%d")
+        where, args = sites.scope("e.location_id")
+        sql = ["""SELECT i.*, m.plan_date, m.depart_time, m.return_time, m.status, e.name, e.location_id,
+                         (SELECT COUNT(*) FROM itinerary_stops s WHERE s.itinerary_id = i.id) AS stops,
+                         (SELECT name FROM itinerary_stops s WHERE s.itinerary_id = i.id ORDER BY seq LIMIT 1) AS first_stop,
+                         (SELECT group_concat(purpose, ', ') FROM (SELECT purpose FROM itinerary_stops s
+                            WHERE s.itinerary_id = i.id ORDER BY seq)) AS codes,
+                         (SELECT COUNT(*) FROM itinerary_calls c WHERE c.itinerary_id = i.id) AS calls
+                  FROM itineraries i JOIN movement_plans m ON m.id = i.plan_id
+                  JOIN employees e ON e.id = i.employee_id WHERE 1=1""" + where]
+        params = list(args)
+        for cond, val in (("i.employee_id = ?", emp_id), ("m.plan_date >= ?", start), ("m.plan_date <= ?", end)):
+            if val:
+                sql.append("AND " + cond)
+                params.append(val)
+        sql.append("ORDER BY m.plan_date DESC, m.depart_time DESC LIMIT 2000")
+        rows = get_db().execute(" ".join(sql), params).fetchall()
+        return render_template("movement/itinerary_log.html", rows=rows, residents=residents(), statuses=STATUSES,
+                               editable=can_edit(), f={"employee": emp_id, "start": start, "end": end})
+
+    @app.route("/movement/itineraries/new", methods=["GET", "POST"])
+    @staff_required
+    def itinerary_new():
+        if not can_edit():
+            abort(403)
+        if request.method == "POST":
+            v, stops, errors = read_itinerary()
+            if errors:
+                for e in errors:
+                    flash(e, "error")
+                return render_itinerary(v=v, stops=stops)
+            db, at, by = get_db(), fmt(now()), who()
+            pv = itinerary_plan(v, stops)
+            plan_id = db.execute(
+                f"""INSERT INTO movement_plans ({", ".join(FIELDS)}, created_by, created_at)
+                    VALUES ({", ".join("?" * len(FIELDS))}, ?, ?)""", (*(pv[k] for k in FIELDS), by, at)).lastrowid
+            ack = (by, at) if v["resident_ack"] else (None, None)
+            approved = (by, at) if v["status"] == "APPROVED" else (None, None)
+            iid = db.execute(
+                f"""INSERT INTO itineraries (plan_id, employee_id, {", ".join(IT_FIELDS)}, ack_recorded_by, ack_at,
+                    approved_by, approved_at, created_by, created_at)
+                    VALUES (?, ?, {", ".join("?" * len(IT_FIELDS))}, ?, ?, ?, ?, ?, ?)""",
+                (plan_id, v["employee_id"], *(v[k] for k in IT_FIELDS), *ack, *approved, by, at)).lastrowid
+            save_stops(iid, stops)
+            db.commit()
+            audit("itinerary_created", "itineraries", iid, {**v, "stops": stops, "plan_id": plan_id},
+                  site_id=sites.employee_site(v["employee_id"]))
+            flash("Movement plan request added. It also shows in Movement Plans and the ETA Log.", "ok")
+            return redirect(url_for("itinerary_view", iid=iid))
+        emp_id = request.args.get("resident", type=int)
+        v = {"employee_id": emp_id, "plan_date": now().strftime("%Y-%m-%d"), "status": "PENDING"}
+        stops = []
+        copy_id = request.args.get("copy", type=int)
+        if copy_id:                      # the same itinerary on another day
+            src = get_itinerary(copy_id)
+            v = {k: src[k] for k in ("employee_id", "depart_time", "return_time", "reg_no", "transport")}
+            v.update(plan_date=(now() + timedelta(days=1)).strftime("%Y-%m-%d"), status="PENDING")
+            stops = stops_of(copy_id)
+        elif emp_id:                     # carry the register number from the resident's last request
+            last = get_db().execute(
+                """SELECT reg_no FROM (SELECT reg_no, created_at FROM itineraries WHERE employee_id = :e
+                   UNION ALL SELECT reg_no, created_at FROM religious_requests WHERE employee_id = :e)
+                   ORDER BY created_at DESC LIMIT 1""", {"e": emp_id}).fetchone()
+            if last:
+                v["reg_no"] = last["reg_no"]
+        return render_itinerary(v=v, stops=stops)
+
+    @app.route("/movement/itineraries/<int:iid>", methods=["GET", "POST"])
+    @staff_required
+    def itinerary_view(iid):
+        it = get_itinerary(iid)
+        old_stops = stops_of(iid)
+        if request.method == "GET":
+            return render_itinerary(it=it, v=dict(it), stops=old_stops)
+        if not can_edit():
+            abort(403)
+        if it_over(it):
+            flash("This trip is over, so the request can't be changed.", "error")
+            return redirect(url_for("itinerary_view", iid=iid))
+        v, stops, errors = read_itinerary()
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_itinerary(it=it, v=v, stops=stops)
+        keys = ("employee_id", "plan_date", "depart_time", "return_time", "reg_no", "transport", "pd_exception",
+                "pd_name", "pd_reason")
+        trimmed = [{k: st[k] for k in STOP_FIELDS} for st in old_stops]
+        changed_content = trimmed != stops or any(it[k] != v[k] for k in keys)
+        if it["status"] == "APPROVED" and changed_content:
+            # The resident agreed to, and the case manager approved, the old itinerary.
+            v.update(status="PENDING", resident_ack=0)
+            flash("The itinerary changed, so it needs the resident's acknowledgement and approval again.", "error")
+        db, at, by = get_db(), fmt(now()), who()
+        pv = itinerary_plan(v, stops)
+        db.execute(f"""UPDATE movement_plans SET {", ".join(k + " = ?" for k in FIELDS)}, updated_by = ?,
+                       updated_at = ? WHERE id = ?""", (*(pv[k] for k in FIELDS), by, at, it["plan_id"]))
+        ack = ((it["ack_recorded_by"], it["ack_at"]) if it["resident_ack"] else (by, at)) if v["resident_ack"] \
+            else (None, None)
+        approved = ((it["approved_by"], it["approved_at"]) if it["status"] == "APPROVED" else (by, at)) \
+            if v["status"] == "APPROVED" else (None, None)
+        db.execute(f"""UPDATE itineraries SET {", ".join(k + " = ?" for k in IT_FIELDS)}, ack_recorded_by = ?,
+                       ack_at = ?, approved_by = ?, approved_at = ?, updated_by = ?, updated_at = ? WHERE id = ?""",
+                   (*(v[k] for k in IT_FIELDS), *ack, *approved, by, at, iid))
+        save_stops(iid, stops)
+        db.commit()
+        changes = {k: [it[k], v[k]] for k in (*keys, "status", "resident_ack") if it[k] != v[k]}
+        if trimmed != stops:
+            changes["stops"] = [trimmed, stops]
+        if changes:
+            audit("itinerary_updated", "itineraries", iid, changes, site_id=it["location_id"])
+        flash("Request saved.", "ok")
+        return redirect(url_for("itinerary_view", iid=iid))
+
+    @app.post("/movement/itineraries/<int:iid>/call")
+    @staff_required
+    def itinerary_call(iid):
+        it = get_itinerary(iid)
+        location = request.form.get("location", "").strip()[:200]
+        on_plan = request.form.get("on_plan", "")
+        note = request.form.get("note", "").strip()[:500]
+        if not location:
+            flash("Enter where the resident said they are, or are going.", "error")
+        elif on_plan not in ("1", "0"):
+            flash("Say whether that's on the approved itinerary.", "error")
+        elif on_plan == "0" and not note:
+            flash("Not on the itinerary: add a note saying what was done.", "error")
+        else:
+            at, by = fmt(now()), who()
+            cid = get_db().execute("""INSERT INTO itinerary_calls (itinerary_id, called_at, location, on_plan, note,
+                                      by_name, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                   (iid, at, location, int(on_plan), note, by, at)).lastrowid
+            get_db().commit()
+            audit("itinerary_call", "itinerary_calls", cid, {"resident": it["name"], "location": location,
+                                                             "on_plan": on_plan == "1", "note": note},
+                  site_id=it["location_id"])
+            flash("Call recorded." if on_plan == "1" else "Call recorded as off the itinerary.",
+                  "ok" if on_plan == "1" else "error")
+        return redirect(url_for("itinerary_view", iid=iid) + "#calls")
+
+    @app.get("/movement/itineraries/<int:iid>/print")
+    @staff_required
+    def itinerary_print(iid):
+        it = get_itinerary(iid)
+        stops = stops_of(iid)
+        return render_template("movement/itinerary_print.html", it=it, stops=stops,
+                               blanks=max(0, MAX_STOPS - len(stops)), modes=TRANSPORT_MODES, purposes=STOP_PURPOSES,
+                               conditions=CONDITIONS, return_rule=RETURN_RULE, facility=sites.get_site(it["location_id"]))

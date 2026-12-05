@@ -43,6 +43,14 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Deleting:** plans are never deleted. A plan that won't happen is set to Cancelled.
   - **Audit trail:** each plan records who created it and who last edited it, with time stamps.
   - **Customising:** to change the purpose choices, edit `PURPOSES` in `timeclock/movement.py`.
+  - **Plan requests (itineraries)** (`/movement/itineraries`, the *Plan requests* tab): the paper *Movement Plan – Request and Approval* form, kept online.
+    - **The request:** resident, register number, date, mode of transportation, then the itinerary. The first row is leaving the facility and the last is arriving back. Each row uses the site's name, address and phone from the Sites page. In between are up to six stops, each with arrive and depart times, a purpose code (JS Job Search, W Work, S School, V Volunteering, CT Community Time, M Medical, P Programming), name and address, phone and comments. The times must run in order.
+    - **Conditions statement:** the six conditions from the paper form are shown, and the resident's acknowledgement is recorded with who recorded it and when. A request can't be approved without it.
+    - **Approval:** a Case Manager or the admin (Case Manager / APD / PD on the paper form) approves it, which records their name and the time. If an approved itinerary is changed, it goes back to Pending and needs the resident's acknowledgement and approval again.
+    - **Returning after work:** an itinerary with community time after work is refused unless a Program Director exception is recorded with the director's name and the reason.
+    - **Linked movement plan:** each request creates a movement plan (leave = departing the facility, return = arriving back), so the ETA Log tracks the trip. The plan is changed only through the request, and a request can't be changed after the trip is over.
+    - **Call-ins:** any staff member records each call from the resident while they're out: where they are or are going, whether it's on the itinerary (a note is required if not), and who took the call. Call-ins can't be edited or deleted.
+    - **Print form** prints the request in the paper form's layout. **Copy to another day** starts a new pending request with the same stops.
   - **Religious services** (`/movement/religious`, the *Religious services* tab): the paper *Request to Attend Religious Services* form, kept online.
     - **The request:** resident and register number, name of church, phone, address, city/state/ZIP, mode of transportation (POV, T/P, Bus, Walk, Taxi, Bike, Uber/Lyft), with whom, date of service, time the service starts, depart RRC and return times, and whether the resident signed the request.
     - **Approval:** a Case Manager or the admin sets the status. Approving it records their name and the time, in place of the program manager's signature.

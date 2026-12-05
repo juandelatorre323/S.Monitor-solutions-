@@ -141,6 +141,63 @@ CREATE TRIGGER IF NOT EXISTS religious_verified_once BEFORE UPDATE ON religious_
     WHEN OLD.verified_at IS NOT NULL
     BEGIN SELECT RAISE(ABORT, 'A verified religious service request can''t be changed.'); END;
 
+-- Multi-stop movement plans: the paper "Movement Plan - Request and Approval" form. Each
+-- itinerary has its own movement plan (leave = departing the facility, return = arriving
+-- back), so the ETA Log tracks it. Stops are listed in order between the two facility rows.
+CREATE TABLE IF NOT EXISTS itineraries (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id             INTEGER NOT NULL UNIQUE REFERENCES movement_plans(id),
+    employee_id         INTEGER NOT NULL REFERENCES employees(id),
+    reg_no              TEXT NOT NULL DEFAULT '',
+    transport           TEXT NOT NULL,
+    resident_ack        INTEGER NOT NULL DEFAULT 0,   -- conditions statement acknowledged
+    ack_recorded_by     TEXT,
+    ack_at              TEXT,
+    pd_exception        INTEGER NOT NULL DEFAULT 0,   -- community time without returning after work
+    pd_name             TEXT NOT NULL DEFAULT '',
+    pd_reason           TEXT NOT NULL DEFAULT '',
+    approved_by         TEXT,
+    approved_at         TEXT,
+    created_by          TEXT NOT NULL,
+    created_at          TEXT NOT NULL,
+    updated_by          TEXT,
+    updated_at          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_itineraries_emp ON itineraries(employee_id);
+CREATE TRIGGER IF NOT EXISTS itineraries_no_delete BEFORE DELETE ON itineraries
+    BEGIN SELECT RAISE(ABORT, 'Movement plan requests are cancelled, never deleted.'); END;
+
+CREATE TABLE IF NOT EXISTS itinerary_stops (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    itinerary_id  INTEGER NOT NULL REFERENCES itineraries(id),
+    seq           INTEGER NOT NULL,
+    arrive        TEXT NOT NULL,          -- HH:MM
+    depart        TEXT NOT NULL,          -- HH:MM
+    purpose       TEXT NOT NULL,          -- JS / W / S / V / CT / M / P
+    name          TEXT NOT NULL,
+    address       TEXT NOT NULL DEFAULT '',
+    phone         TEXT NOT NULL DEFAULT '',
+    comments      TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_itinerary_stops ON itinerary_stops(itinerary_id, seq);
+
+-- Calls from the resident while out ("I will call the facility and notify staff of all
+-- location changes"). Append-only.
+CREATE TABLE IF NOT EXISTS itinerary_calls (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    itinerary_id  INTEGER NOT NULL REFERENCES itineraries(id),
+    called_at     TEXT NOT NULL,
+    location      TEXT NOT NULL,
+    on_plan       INTEGER NOT NULL DEFAULT 1,
+    note          TEXT NOT NULL DEFAULT '',
+    by_name       TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS itinerary_calls_no_update BEFORE UPDATE ON itinerary_calls
+    BEGIN SELECT RAISE(ABORT, 'Call-ins are append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS itinerary_calls_no_delete BEFORE DELETE ON itinerary_calls
+    BEGIN SELECT RAISE(ABORT, 'Call-ins are append-only.'); END;
+
 -- One row per resident departure (their Offsite punch). Opened automatically, closed
 -- when they scan Onsite again. eta is NULL when no approved movement plan matched.
 CREATE TABLE IF NOT EXISTS eta_log (

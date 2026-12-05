@@ -367,3 +367,16 @@ table.checklist input[type=radio] { width: auto; }
 fieldset.radio-row { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; }
 fieldset.radio-row legend { width: 100%; margin-bottom: .3rem; }
 fieldset.radio-row input { width: auto; }
+.table-scroll { overflow-x: auto; }
+table.itinerary { min-width: 860px; }
+table.itinerary td { vertical-align: top; }
+table.itinerary { table-layout: fixed; width: 100%; }
+table.itinerary th:nth-child(1), table.itinerary th:nth-child(2) { width: 6.5rem; }
+table.itinerary th:nth-child(3) { width: 10rem; }
+table.itinerary th:nth-child(5) { width: 10rem; }
+table.itinerary td input + input { margin-top: .3rem; }
+table.itinerary tr.facility td { background: var(--panel-alt, rgba(127,127,127,.08)); }
+table.itinerary td.blocked { background: var(--text) !important; }
+ul.conditions { margin: .3rem 0 .8rem; padding-left: 1.2rem; }
+form fieldset { min-width: 0; }
+table.itinerary input, table.itinerary select { width: 100%; min-width: 0; box-sizing: border-box; }
