@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
-from . import eta, sites
+from . import eta, homedetention, sites
 from .security import actor_name, audit
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
@@ -64,6 +64,7 @@ def system_events(start, end, employee_id=None, site_id=None):
         events.append({"ts": x["at"], "kind": "eta", "label": "ETA extended" if x["old_eta"] else "ETA set",
                        "name": x["name"], "category": x["category"], "details": f"to {new} · {x['reason']}",
                        "by": x["by_name"], "flag": False})
+    events += homedetention.system_events(lo, hi, emp_sql, emp_arg)
     return events
 
 

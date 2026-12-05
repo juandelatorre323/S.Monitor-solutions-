@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_tests.html" import test_cells with context %}
+{% from "_secondary_form.html" import secondary_form, secondary_table with context %}
+{% block title %}{{ p.name }} · Check-in{% endblock %}
+{% block body_class %}{{ 'embed' if embed }}{% endblock %}
+{% block nav %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
+{% block checkin_alerts %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
+{% block content %}
+<div class="checkin-head">
+  <div>
+    <h1>{{ p.name }} {{ 'scanned in' if p.direction == 'IN' else 'scanned out' }}</h1>
+    <p class="muted"><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span>
+      · {{ p.ts|dt }}{% if site and sites_list|length > 1 %} · {{ site.name }}{% endif %}
+      {% if p.voided_at %} · <strong>VOID</strong>{% endif %}</p>
+  </div>
+  {% if embed %}
+  <button type="button" class="primary checkin-done" id="checkin-done">Done</button>
+  {% else %}
+  <a class="btn" href="{{ url_for('staff_log') }}">Staff Log</a>
+  {% endif %}
+</div>
+
+<section class="card">
+  <h2>Breathalyzer (BA) and Urinalysis (UA)</h2>
+  <p class="muted">Results for this scan. Each tick saves straight away.</p>
+  <table>
+    <tr><th>BA</th><th>UA</th><th>Recorded by</th></tr>
+    <tr>{{ test_cells(p) }}</tr>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Secondary Log</h2>
+  {{ secondary_form(today, now_hm, resident={"id": p.employee_id}) }}
+  <h3>{{ p.name }}'s entries that day</h3>
+  {{ secondary_table(entries) }}
+</section>
+
+<script src="{{ url_for('static', filename='tests.js') }}"></script>
+<script src="{{ url_for('static', filename='secondary-form.js') }}"></script>
+{% if embed %}
+<script>
+  // Shown over the kiosk: "Done" closes this panel there.
+  document.getElementById("checkin-done").addEventListener("click", () =>
+    window.parent.postMessage({ type: "checkin-done" }, window.location.origin));
+</script>
+{% endif %}
+{% endblock %}

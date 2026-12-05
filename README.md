@@ -28,12 +28,21 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - The scans CSV includes the BA and UA results, who recorded them and when.
 - **Secondary Log** (`/secondary`): a separate log of **Vehicle Searches**, **Pat Downs**, **Bag Checks** and **Official Calls** for In House and Home Detention Residents.
   - **Each entry** has its own date and 24-hour time stamp, an optional note (for example the vehicle plate or who was called) and result check boxes.
+  - **Several types at once:** tick one or more types when adding. Each ticked type is saved as its own entry with the same time and note, and its own result.
   - **Results:** Vehicle Search, Pat Down and Bag Check are each *Clear* or *Contraband found*, and Official Call is *Verified* or *Not verified*. Ticking one unticks the other.
   - **Saving:** results can be set when the entry is added or ticked later, and each tick saves straight away.
   - **Highlighting:** *Contraband found* and *Not verified* are highlighted in red.
   - **Audit trail:** the log shows who logged each entry and who last set its result, each with a time stamp.
   - **Who can use it:** the admin and all staff can add entries and set results. Only the admin can delete entries or export the log to CSV.
   - **Customising:** to change the types or their result labels, edit `SECONDARY_TYPES` in `timeclock/db.py`.
+- **Resident check-in** (`/checkin/<scan>`): when an In House or Home Detention Resident scans in, their BA/UA boxes and the Secondary Log form come up automatically.
+  - **On the kiosk:** if a staff member or the admin is signed in on the kiosk, the check-in opens over it. Tick results and log entries there, then press **Done**. Scans keep working while it's open, and the bar at the top shows the latest one. An unattended kiosk opens nothing, so residents can't record their own results.
+  - **On staff and admin pages:** a notice pops up in the corner (with a chime) for each resident who scanned in at your site. Click it to open their check-in. It goes away once a BA or UA result is recorded, when you dismiss it, or after `CHECKIN_ALERT_MINUTES` (default 30).
+- **Home Detention** (`/home-detention`): a call log for Home Detention Residents, with location checks.
+  - **Resident call-ins:** when a resident calls in, log where they say they are and how you checked it: caller ID matches their approved phone, called back on the approved phone, GPS, video call or other. Then tick **Location verified** or **Location not verified**.
+  - **Monitor check-ins:** a secondary log for security monitors who check on residents by phone call, home visit, GPS or video call. Tick **Reached resident** or **No contact**, plus the location result. No contact always counts as not verified.
+  - **Last contact:** a table at the top lists each active resident's latest call-in and check-in. It flags anyone not reached in `HD_CONTACT_HOURS` (default 4), and anyone whose last call or check didn't verify their location. The *Log call-in* and *Check in* buttons fill in the form for that resident.
+  - **Records:** entries can't be edited. The admin can void one with a reason, and it stays listed, struck through. Entries also appear in the Log Book timeline and the Audit Log.
 - **Movement Plans** (`/movement`): a form for each In House or Home Detention Resident that says where they may go, when they leave and when they must be back.
   - **What's on the form:** date, 24-hour leave and return-by times, destination, address, purpose, transportation, contact phone, notes or conditions, and status (Pending, Approved, Denied or Cancelled).
   - **Residents overview:** lists every resident with their upcoming approved and pending plans, their next time out, and buttons to view or add plans.
@@ -47,6 +56,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Offsite now:** lists **Overdue** residents first, highlighted red, then those with no ETA, then everyone else by soonest ETA. A live countdown shows "due in 25 min" or "40 min late", and the page refreshes every minute.
   - **Verified:** a check box that saves immediately and records who ticked it and when.
   - **Extend / Set ETA:** sets a new date and 24-hour time, and needs a reason. An extension must be later than the current ETA. Every extension is listed under the resident with who made it, when, and the old and new times.
+  - **Follows the movement plan:** while the resident is out, the ETA stays matched to their plan's return-by time. A plan approved, edited, cancelled or denied after they left updates the entry the next time the log is viewed or checked, and each change is recorded in the Audit Log as *ETA matched to movement plan*. Once staff extend an ETA by hand, their time is kept. Entries for residents who are already back are not changed.
   - **Closing:** the entry closes when the resident scans **Onsite** again. The **Returned** list then shows whether they were on time or how many minutes late, with the original ETA if it was extended. It can be filtered by resident and date.
   - **Dashboard:** the admin dashboard shows a **residents overdue** count that links to the log.
   - **Kiosk overdue alert (Security Monitors and Case Managers):** the public kiosk never shows resident names. Two ways a Security Monitor or Case Manager sees overdue residents there:
@@ -157,6 +167,7 @@ Set these as environment variables:
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
 | `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
+| `HD_CONTACT_HOURS` | `4` | Flag Home Detention Residents not reached within this many hours |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
 
 Accountability and security settings (see [Resident accountability](#resident-accountability) and [Security and audit](#security-and-audit)):
@@ -297,8 +308,6 @@ The app can't do these by itself. They are usually checked in a BOP or contract 
 - **Account reviews.** Review the **Admins** and **Employees** lists regularly and deactivate people who have left.
 
 ## Running for real
-
-To give the app a permanent address on your own domain, with only invited people able to reach it, see [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md).
 
 `python run.py` uses Flask's built-in server, which is fine for a single kiosk on a small network. For something sturdier, use a production server:
 

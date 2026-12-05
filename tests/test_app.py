@@ -381,6 +381,77 @@ def test_secondary_pat_down_and_bag_check(client, app):
     assert "Pat Down,2026-12-01T18:20:00,Clear" in csv_text and "Bag Check,2026-12-01T18:20:00,Contraband found" in csv_text
 
 
+def test_resident_scan_in_opens_checkin(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+                           ("Cal", "C1", "case_manager")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
+                                           "password": STAFF_PW, "csrf": token})
+    staff, _ = staff_login(app, "cal", STAFF_PW)
+
+    # Unattended kiosk: a resident's scan-in opens nothing.
+    r = app.test_client().post("/api/scan", json={"uid": "H1"}).get_json()
+    assert r["status"] == "in" and "checkin_url" not in r and "punch_id" not in r
+    # Staff signed in at the kiosk: the resident's check-in opens; not for staff or for scan-outs.
+    r = staff.post("/api/scan", json={"uid": "I1"}).get_json()
+    assert r["status"] == "in" and r["checkin_url"] == "/checkin/2?embed=1"
+    assert "checkin_url" not in staff.post("/api/scan", json={"uid": "C1"}).get_json()
+
+    # The embedded page may be framed by this app only; the normal page not at all.
+    page = staff.get("/checkin/2?embed=1")
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200 and page.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in page.headers["Content-Security-Policy"]
+    assert "Ivy scanned in" in html and 'name="ba"' in html and 'name="kind"' in html
+    assert 'id="checkin-done"' in html and 'class="topbar"' not in html
+    full = staff.get("/checkin/2")
+    assert full.headers["X-Frame-Options"] == "DENY" and 'class="topbar"' in full.get_data(as_text=True)
+    assert staff.get("/checkin/3").status_code == 404                # Cal's own scan: not a resident
+    assert app.test_client().get("/checkin/2").status_code == 302    # signed out
+
+    # Pop-up notices: both residents' scan-ins until their BA/UA is recorded.
+    names = lambda: [c["name"] for c in staff.get("/api/checkins").get_json()]
+    assert sorted(names()) == ["Hal", "Ivy"]
+    st = csrf_from(staff, "/checkin/2")
+    assert staff.post("/punches/2/tests", data={"ba": "NEG", "ua": "", "csrf": st},
+                      headers={"X-Requested-With": "fetch"}).get_json()["ok"]
+    assert names() == ["Hal"]
+
+    # Secondary Log from the check-in page goes back to it.
+    r = staff.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bag_check"],
+                                       "result_pat_down": "CLEAR", "date": "2026-12-01", "time": "18:20",
+                                       "csrf": st}, headers={"Referer": "http://localhost/checkin/2?embed=1"})
+    assert r.headers["Location"].endswith("/checkin/2?embed=1")
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM secondary_log WHERE employee_id = 1").fetchone()[0] == 2
+
+
+def test_secondary_multiple_types_at_once(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    r = client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bag_check", "official_call"],
+                                        "result_pat_down": "CLEAR", "result_bag_check": "FOUND",
+                                        "date": "2026-12-01", "time": "18:20", "note": "shift check",
+                                        "csrf": token}, follow_redirects=True)
+    assert "Pat Down, Bag Check, Official Call logged for Ivy" in r.get_data(as_text=True)
+    with app.app_context():
+        rows = [tuple(r) for r in get_db().execute("SELECT kind, result, ts, note FROM secondary_log ORDER BY id")]
+    assert rows == [("pat_down", "CLEAR", "2026-12-01T18:20:00", "shift check"),
+                    ("bag_check", "FOUND", "2026-12-01T18:20:00", "shift check"),
+                    ("official_call", None, "2026-12-01T18:20:00", "shift check")]
+    # No type ticked, or an unknown type / a result from another type: nothing is logged.
+    client.post("/secondary", data={"employee_id": 1, "date": "2026-12-01", "time": "18:30", "csrf": token})
+    client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bogus"], "date": "2026-12-01",
+                                    "time": "18:30", "csrf": token})
+    client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "official_call"],
+                                    "result_official_call": "CLEAR", "date": "2026-12-01", "time": "18:30",
+                                    "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 3
+
+
 def test_staff_log_positive_filter(client, app):
     token = login(client)
     for name, uid in [("Ivy", "I1"), ("Hal", "H1"), ("Rex", "R1")]:
@@ -580,6 +651,56 @@ def test_eta_log(client, app):
     sm.post(f"/eta/{ivy}/extend", data={"date": "2026-01-05", "time": "20:00", "reason": "x", "csrf": st})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM eta_extensions").fetchone()[0] == 2
+
+
+def test_eta_follows_plan_changes_after_departure(client, app):
+    token = login(client)
+    for name, uid in [("Ivy", "I1"), ("Hal", "H1")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": "in_house_resident",
+                                              "csrf": token})
+    with app.app_context():
+        db = get_db()
+        # Ivy left with no plan; Hal left and is already back.
+        for emp, d, ts in [(1, "OUT", "2026-01-05T08:00:00"), (2, "OUT", "2026-01-05T08:00:00"),
+                           (2, "IN", "2026-01-05T09:00:00")]:
+            db.execute("INSERT INTO punches (employee_id, direction, ts) VALUES (?, ?, ?)", (emp, d, ts))
+        db.commit()
+
+    def entry(emp):
+        client.get("/eta")                                      # viewing the log brings it up to date
+        with app.app_context():
+            return dict(get_db().execute("SELECT plan_id, original_eta, eta FROM eta_log WHERE employee_id = ?",
+                                         (emp,)).fetchone())
+
+    def plan(emp, ret, status="APPROVED", plan_id=None):
+        url = f"/movement/{plan_id}" if plan_id else "/movement/new"
+        client.post(url, data={"employee_id": emp, "plan_date": "2026-01-05", "depart_time": "07:30",
+                               "return_time": ret, "destination": "Work", "purpose": "Employment",
+                               "status": status, "csrf": token})
+
+    assert entry(1)["eta"] is None
+    plan(1, "16:00")                                            # approved after she left
+    assert entry(1) == {"plan_id": 1, "original_eta": "2026-01-05T16:00:00", "eta": "2026-01-05T16:00:00"}
+    plan(1, "17:30", plan_id=1)                                 # return time changed
+    assert entry(1)["eta"] == "2026-01-05T17:30:00"
+    plan(1, "17:30", status="CANCELLED", plan_id=1)             # plan cancelled: no ETA
+    assert entry(1) == {"plan_id": None, "original_eta": None, "eta": None}
+    plan(1, "17:30", plan_id=1)
+
+    # Hal's trip is over: a plan made afterwards doesn't rewrite it.
+    plan(2, "12:00")
+    assert entry(2)["eta"] is None
+
+    # Once staff extend the ETA by hand, plan edits no longer move it.
+    client.post("/eta/1/extend", data={"date": "2026-01-05", "time": "19:00", "reason": "Overtime",
+                                       "csrf": token})
+    plan(1, "18:00", plan_id=1)
+    assert entry(1)["eta"] == "2026-01-05T19:00:00"
+
+    with app.app_context():
+        acts = [r[0] for r in get_db().execute(
+            "SELECT actor_name FROM audit_log WHERE action = 'eta_plan_matched' AND entity_id = '1'")]
+    assert len(acts) == 4 and set(acts) == {"System (movement plan)"}
 
 
 def test_eta_uses_plan_for_rfid_scan(client, app):
@@ -1543,3 +1664,82 @@ def test_controlled_substance_counts(client, app):
                 db.execute(sql)
         db.rollback()
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'med_count_recorded'").fetchone()[0] == 1
+
+
+def test_home_detention_call_log_and_monitor_checkins(client, app):
+    from timeclock.db import now as real_now
+    token = login(client)
+    for name, uid, cat in [("Hank", "HD1", "home_detention_resident"), ("Dora", "HD2", "home_detention_resident"),
+                           ("Ivy", "I1", "in_house_resident")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    t = real_now() - timedelta(minutes=1)
+    when = {"date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M")}
+
+    def post(**kw):
+        return client.post("/home-detention", data={**when, "csrf": token, **kw}, follow_redirects=True)
+
+    # Before any contact, everyone is flagged as never reached.
+    html = client.get("/home-detention").get_data(as_text=True)
+    assert "Never reached" in html and "Hank" in html and "<strong>Ivy</strong>" not in html
+
+    r = post(kind="call_in", employee_id=1, method="Caller ID matches approved phone", location="Home, 12 Oak St",
+             phone="555-0100", location_result="VERIFIED")
+    assert "Resident call-in logged for Hank" in r.get_data(as_text=True)
+    r = post(kind="check_in", employee_id=2, method="Phone call to resident", contact_result="NO_CONTACT")
+    assert "Monitor check-in logged for Dora" in r.get_data(as_text=True)
+    post(kind="check_in", employee_id=1, method="Home visit", contact_result="REACHED", location="Home",
+         location_result="UNVERIFIED", note="Not at the door at first")
+
+    # Rejected: in-house resident, check-in without a contact result, nothing ticked,
+    # verified with no contact, a method from the other list.
+    for bad in [dict(kind="call_in", employee_id=3, method="Video call", location_result="VERIFIED"),
+                dict(kind="check_in", employee_id=1, method="Home visit", location_result="VERIFIED"),
+                dict(kind="call_in", employee_id=1, method="Video call"),
+                dict(kind="check_in", employee_id=1, method="Home visit", contact_result="NO_CONTACT",
+                     location_result="VERIFIED"),
+                dict(kind="call_in", employee_id=1, method="Home visit", location_result="VERIFIED")]:
+        post(**bad)
+    with app.app_context():
+        rows = [tuple(r) for r in get_db().execute(
+            "SELECT kind, employee_id, location, location_result, contact_result FROM hd_calls ORDER BY id")]
+    assert rows == [("call_in", 1, "Home, 12 Oak St", "VERIFIED", None),
+                    ("check_in", 2, "", "UNVERIFIED", "NO_CONTACT"),       # no contact: not verified
+                    ("check_in", 1, "Home", "UNVERIFIED", "REACHED")]
+
+    html = client.get("/home-detention").get_data(as_text=True)
+    assert "Last check: location not verified" in html          # Hank: reached, location not verified
+    assert "Never reached" in html                               # Dora: only a no-contact check
+    assert "Entries (3)" in html
+    # Shows in the Log Book timeline and the audit log.
+    book = client.get(f"/logbook?start={when['date']}&system=1").get_data(as_text=True)
+    assert "Resident call-in" in book and "Monitor check-in" in book and "at Home, 12 Oak St" in book
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'hd_call_added'").fetchone()[0] == 3
+
+    # A fresh verified call-in clears Hank's flag; the admin can void, and voided entries stay listed.
+    post(kind="call_in", employee_id=1, method="Video call", location="Home", location_result="VERIFIED")
+    html = client.get("/home-detention").get_data(as_text=True)
+    hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
+    assert ">OK<" in hank
+    client.post("/home-detention/4/void", data={"reason": "Wrong resident", "csrf": token})
+    html = client.get("/home-detention").get_data(as_text=True)
+    assert "VOID" in html and "Wrong resident" in html
+    hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
+    assert "Last check: location not verified" in hank
+
+    # Staff can log too, but can't void; other categories need staff login.
+    with app.app_context():
+        from werkzeug.security import generate_password_hash
+        get_db().execute("INSERT INTO employees (name, tag_uid, category, username, password_hash, created_at) "
+                         "VALUES ('Mo', 'M1', 'security_monitor', 'mo', ?, '2026-01-01T00:00:00')",
+                         (generate_password_hash("monitor-pass-123"),))
+        get_db().commit()
+    staff, _ = staff_login(app, "mo", "monitor-pass-123")
+    stoken = csrf_from(staff, "/home-detention")
+    r = staff.post("/home-detention", data={**when, "csrf": stoken, "kind": "check_in", "employee_id": 2,
+                                            "method": "GPS / electronic monitoring", "contact_result": "REACHED",
+                                            "location": "Approved job site", "location_result": "VERIFIED"},
+                   follow_redirects=True)
+    assert "Monitor check-in logged for Dora" in r.get_data(as_text=True)
+    assert staff.post("/home-detention/5/void", data={"reason": "x", "csrf": stoken}).status_code == 403
+    assert app.test_client().get("/home-detention").status_code in (302, 401, 403)

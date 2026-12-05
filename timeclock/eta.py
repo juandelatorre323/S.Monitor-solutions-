@@ -1,7 +1,9 @@
 """ETA log: when each resident who is offsite is expected back.
 
 An entry opens for every resident Offsite punch. Its ETA comes from the resident's approved
-movement plan for that day (the return-by time), if one matches. Security Monitors and Case
+movement plan for that day (the return-by time), if one matches. While the resident is out, the
+ETA keeps following the plan: a plan approved, changed, cancelled or denied after they left
+updates the entry, unless staff have extended the ETA by hand. Security Monitors and Case
 Managers (and the admin) can mark an entry Verified and extend the ETA with a reason. The
 entry closes when the resident scans Onsite again.
 """
@@ -9,7 +11,8 @@ import re
 from datetime import datetime, timedelta
 from functools import wraps
 
-from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import (abort, flash, has_request_context, jsonify, redirect, render_template, request, session,
+                   url_for)
 
 # Who sees the overdue alert on the kiosk (plus the admin).
 ALERT_CATEGORIES = ("security_monitor", "case_manager")
@@ -66,6 +69,38 @@ def sync():
         if back:
             db.execute("UPDATE eta_log SET returned_at = ? WHERE id = ?", (back["ts"], r["id"]))
     db.commit()
+    match_plans()
+
+
+def match_plans():
+    """Keep each open entry's ETA equal to the return-by time of the resident's approved movement
+    plan, so plans approved, edited, cancelled or denied after the resident left are picked up.
+    Entries that staff extended by hand keep their ETA; returned entries are history and stay."""
+    db = get_db()
+    open_rows = db.execute(
+        f"""SELECT l.*, e.location_id FROM eta_log l JOIN employees e ON e.id = l.employee_id
+            WHERE l.returned_at IS NULL AND {_NOT_VOIDED}
+              AND NOT EXISTS (SELECT 1 FROM eta_extensions x WHERE x.eta_id = l.id)""").fetchall()
+    changed = []
+    for r in open_rows:
+        plan = find_plan(r["employee_id"], r["left_at"])
+        if plan is None and r["plan_id"] is None:
+            continue                                   # never had a plan: nothing to follow
+        eta = f"{plan['plan_date']}T{plan['return_time']}:00" if plan else None
+        plan_id = plan["id"] if plan else None
+        if (plan_id, eta) == (r["plan_id"], r["eta"]):
+            continue
+        db.execute("UPDATE eta_log SET plan_id = ?, original_eta = ?, eta = ? WHERE id = ?",
+                   (plan_id, eta, eta, r["id"]))
+        changed.append((r, plan_id, eta))
+    if not changed:
+        return
+    db.commit()
+    if has_request_context():
+        for r, plan_id, eta in changed:
+            audit("eta_plan_matched", "eta_log", r["id"],
+                  {"plan_id": plan_id, "eta": eta, "before": {"plan_id": r["plan_id"], "eta": r["eta"]}},
+                  site_id=r["location_id"], who=("system", None, "System (movement plan)"))
 
 
 def overdue_list(site_id=None):

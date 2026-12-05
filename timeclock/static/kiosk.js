@@ -48,10 +48,38 @@
     }
   }
 
+  // Check-in panel: a resident who scans in while staff are signed in here gets their BA/UA and
+  // Secondary Log page over the kiosk. Scans keep working while it's open; the bar shows the latest.
+  const panel = document.getElementById("checkin-panel");
+  const frame = document.getElementById("checkin-frame");
+  const status = document.getElementById("checkin-status");
+  function openCheckin(url) {
+    frame.src = url;
+    panel.hidden = false;
+  }
+  function closeCheckin() {
+    panel.hidden = true;
+    frame.removeAttribute("src");
+    refocus();
+  }
+  document.getElementById("checkin-close").addEventListener("click", closeCheckin);
+  window.addEventListener("message", (e) => {
+    if (e.origin === window.location.origin && e.data && e.data.type === "checkin-done") closeCheckin();
+  });
+  // Staff typing in the panel (note, time) keep the keyboard; otherwise the scan field gets it.
+  function typingInPanel() {
+    if (panel.hidden) return false;
+    try {
+      const el = frame.contentDocument && frame.contentDocument.activeElement;
+      return !!el && el.matches("input:not([type=checkbox]), select, textarea");
+    } catch (e) { return false; }
+  }
+
   function show(state, t, s, r, holdMs) {
     card.className = "scan-card " + state;
     title.textContent = t;
     sub.textContent = s;
+    if (state !== "idle") { status.textContent = `${t} · ${s}`; status.className = "checkin-status " + state; }
     // Category label for the person who scanned (hidden when there's no person).
     cat.hidden = !(r && r.category_label);
     cat.className = "scan-cat cat" + (r && r.category ? " cat-" + r.category : "");
@@ -83,7 +111,9 @@
       const r = await res.json();
       switch (r.status) {
         case "in":
-          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
+          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r, hold(r)); beep(true);
+          if (r.checkin_url) openCheckin(r.checkin_url);
+          break;
         case "out":
           show("out", `Goodbye, ${r.name}`, `Offsite at ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
         case "duplicate":
@@ -167,8 +197,12 @@
   // Keep focus on the input so reader keystrokes are never lost. On a phone or tablet that would
   // keep popping up the on-screen keyboard, so there the field only takes focus when tapped.
   const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-  function refocus() { if (!touch && document.activeElement !== input) input.focus(); }
+  function refocus() { if (!touch && document.activeElement !== input && !typingInPanel()) input.focus(); }
   document.addEventListener("click", (e) => { if (!e.target.closest("a")) refocus(); });
+  // Ticking a box in the panel hands the keyboard straight back to the scan field.
+  frame.addEventListener("load", () => {
+    try { frame.contentDocument.addEventListener("click", () => setTimeout(refocus, 0)); } catch (e) { /* not loaded */ }
+  });
   setInterval(refocus, 1000);
 
   tick(); setInterval(tick, 1000);

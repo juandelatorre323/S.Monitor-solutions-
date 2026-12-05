@@ -146,6 +146,36 @@ body.kiosk { min-height: 100vh; }
 .result-pick legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: .25rem; }
 .result-opts { display: flex; gap: .8rem; padding: .5rem 0; }
 .result-opts[hidden] { display: none; }
+.type-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.type-row .type-tick { min-width: 9rem; margin-top: 0; }
+.type-row .result-opts { padding: .2rem 0; }
+.type-row.off .result-opts { opacity: .4; }
+
+/* Resident check-in: page, kiosk panel and pop-up notices */
+body.embed .page { max-width: none; padding: 1rem; }
+body.embed .acct-bar { display: none; }
+.checkin-head { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-start; justify-content: space-between; }
+.checkin-head h1 { margin-bottom: .25rem; }
+.checkin-done { font-size: 1.05rem; padding: .6rem 1.6rem; }
+.checkin-panel { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column;
+  background: var(--bg); }
+.checkin-panel[hidden] { display: none; }
+.checkin-bar { display: flex; gap: 1rem; align-items: center; justify-content: space-between;
+  padding: .5rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+.checkin-status { font-weight: 600; }
+.checkin-status.in { color: var(--in); }
+.checkin-status.out { color: var(--out); }
+.checkin-status.warn { color: var(--warn); }
+.checkin-status.error { color: var(--err); }
+.checkin-panel iframe { flex: 1; width: 100%; border: 0; }
+.checkin-toasts { position: fixed; right: 1rem; bottom: 1rem; z-index: 40; display: flex; flex-direction: column;
+  gap: .5rem; max-width: min(380px, calc(100vw - 2rem)); }
+.checkin-toast { display: flex; align-items: flex-start; gap: .5rem; padding: .7rem .8rem; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--in); border-left-width: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.checkin-toast a { flex: 1; text-decoration: none; color: var(--text); display: flex; flex-wrap: wrap; gap: .2rem .4rem; align-items: center; }
+.checkin-toast a span { flex-basis: 100%; font-size: .85rem; color: var(--accent); }
+.checkin-toast button { font-size: 1.2rem; line-height: 1; padding: 0 .2rem; }
+@media print { .checkin-toasts { display: none; } }
 .result-opts .tick + .tick { margin-top: 0; }
 label.grow { flex: 1 1 220px; }
 
