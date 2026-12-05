@@ -52,6 +52,8 @@ ACTIONS = {
     "tests_recorded": "BA/UA recorded", "secondary_added": "Secondary Log entry", "secondary_result": "Secondary result",
     "secondary_voided": "Secondary entry voided", "plan_created": "Movement plan created",
     "plan_updated": "Movement plan updated", "eta_verified": "ETA verified", "eta_extended": "ETA extended",
+    "eta_plan_matched": "ETA matched to movement plan",
+    "hd_call_added": "Home Detention call / check-in", "hd_call_voided": "Home Detention entry voided",
     "logbook_added": "Log Book entry", "logbook_result": "Log Book result", "logbook_voided": "Log Book entry voided",
     "incident_filed": "Incident filed", "incident_addendum": "Incident addendum", "incident_reviewed": "Incident reviewed",
     "site_created": "Site created", "site_updated": "Site updated", "site_deleted": "Site deleted",

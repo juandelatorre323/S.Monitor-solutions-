@@ -328,6 +328,28 @@ CREATE TABLE IF NOT EXISTS logbook (
 );
 CREATE INDEX IF NOT EXISTS idx_logbook_ts ON logbook(ts);
 
+-- Home Detention: resident call-ins and security monitor check-ins, with location verification.
+CREATE TABLE IF NOT EXISTS hd_calls (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind            TEXT NOT NULL CHECK (kind IN ('call_in', 'check_in')),
+    employee_id     INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+    ts              TEXT NOT NULL,              -- when the call / check happened
+    method          TEXT NOT NULL,              -- how the location was verified / how they checked
+    phone           TEXT NOT NULL DEFAULT '',
+    location        TEXT NOT NULL DEFAULT '',   -- where the resident said / was found to be
+    location_result TEXT,                       -- VERIFIED / UNVERIFIED
+    contact_result  TEXT,                       -- check-ins only: REACHED / NO_CONTACT
+    note            TEXT NOT NULL DEFAULT '',
+    created_by      TEXT NOT NULL,
+    created_at      TEXT NOT NULL,
+    location_id     INTEGER REFERENCES locations(id),
+    voided_by       TEXT,
+    voided_at       TEXT,
+    void_reason     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hd_calls_emp_ts ON hd_calls(employee_id, ts);
+CREATE INDEX IF NOT EXISTS idx_hd_calls_ts ON hd_calls(ts);
+
 -- Incident reports, filed from the Log Book. The original report is never edited;
 -- later information goes in addenda, and reviewers set the status.
 CREATE TABLE IF NOT EXISTS incidents (

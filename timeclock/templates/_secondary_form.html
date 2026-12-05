@@ -1,0 +1,91 @@
+{# "Add an entry" form for the Secondary Log. Tick one or more types; each becomes its own entry.
+   With `resident` set, the form is for that one person (the check-in page); otherwise it has a
+   resident picker. secondary-form.js handles the type and result boxes.
+   Import it `with context` so csrf_token and secondary_types are available. #}
+{% macro secondary_form(today, now_hm, residents=None, resident=None, selected=None, kind=None) -%}
+  <form method="post" action="{{ url_for('add_secondary') }}" class="row secondary-form" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    {% if resident %}
+    <input type="hidden" name="employee_id" value="{{ resident.id }}">
+    {% else %}
+    <label>Resident
+      <select name="employee_id" required>
+        {% for r in residents %}<option value="{{ r.id }}" {% if selected == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+    <label>Time (24h)
+      <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
+             pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
+    </label>
+    <fieldset class="result-pick secondary-types">
+      <legend>Type and result (tick one or more types)</legend>
+      {% for key, t in secondary_types.items() %}
+      <div class="type-row" data-kind="{{ key }}">
+        <label class="tick type-tick"><input type="checkbox" name="kind" value="{{ key }}" {% if kind == key %}checked{% endif %}>
+          <strong>{{ t.label }}</strong></label>
+        <span class="result-opts">
+          {% for rkey, rlabel in t.results.items() %}
+          <label class="tick {{ 'pos' if rkey == t.flag else 'neg' }}"><input type="checkbox" name="result_{{ key }}" value="{{ rkey }}"> {{ rlabel }}</label>
+          {% endfor %}
+        </span>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <label class="grow">Note (optional) <input name="note" maxlength="500" placeholder="e.g. who was called, vehicle plate"></label>
+    <button class="primary">Log entry</button>
+  </form>
+{%- endmacro %}
+
+
+{# Secondary Log entries with tick-to-save result boxes (tests.js) and, for the admin, Void. #}
+{% macro secondary_table(entries) -%}
+  <table>
+    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
+        <th>Logged by</th><th>Result set by</th>{% if is_admin %}<th></th>{% endif %}</tr>
+    {% for e in entries %}
+    {% set t = secondary_types.get(e.kind) %}
+    <tr class="{{ 'voided' if e.voided_at }}">
+      <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
+      <td>{{ e.name }}</td>
+      <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
+      <td><strong>{{ t.label if t else e.kind }}</strong></td>
+      <td class="tests-cell {{ 'positive' if t and e.result == t.flag }}">
+        <form id="sec-{{ e.id }}" method="post" action="{{ url_for('set_secondary_result', entry_id=e.id) }}"
+              class="tests-form" data-meta="sec-meta-{{ e.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        </form>
+        {% if t and e.voided_at %}{{ t.results.get(e.result, '—') }}
+        {% elif t %}{% for rkey, rlabel in t.results.items() %}
+        <label class="tick {{ 'pos' if rkey == t.flag else 'neg' }}"><input type="checkbox" form="sec-{{ e.id }}" name="result"
+               value="{{ rkey }}" {% if rkey == t.flag %}data-flag{% endif %} {% if e.result == rkey %}checked{% endif %}
+               aria-label="{{ rlabel }} for {{ e.name }}"> {{ rlabel }}</label>
+        {% endfor %}{% endif %}
+        <noscript><button class="small" form="sec-{{ e.id }}">Save</button></noscript>
+      </td>
+      <td>{{ e.note }}</td>
+      <td class="tests-meta">{{ e.created_by }}<br><small class="muted">{{ e.created_at|dt }}</small></td>
+      <td class="muted tests-meta" id="sec-meta-{{ e.id }}">
+        {%- if e.updated_by %}{{ e.updated_by }}<br><small>{{ e.updated_at|dt }}</small>{% endif -%}
+      </td>
+      {% if is_admin %}
+      <td>
+        {% if not e.voided_at %}
+        <details class="extend no-print">
+          <summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('void_secondary', entry_id=e.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Logged for the wrong resident"></label>
+            <button class="danger small">Void</button>
+          </form>
+        </details>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">No entries in this range.</td></tr>
+    {% endfor %}
+  </table>
+{%- endmacro %}

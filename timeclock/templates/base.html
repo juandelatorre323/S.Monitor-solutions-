@@ -23,6 +23,7 @@
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
       <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('logbook') }}">Log Book</a>
+      <a href="{{ url_for('home_detention') }}">Home Detention</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       <a href="{{ url_for('accountability') }}">Accountability</a>
       <a href="{{ url_for('medications') }}">Medications</a>
@@ -50,6 +51,7 @@
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
       <a href="{{ url_for('secondary_log') }}">Secondary Log</a>
       <a href="{{ url_for('logbook') }}">Log Book</a>
+      <a href="{{ url_for('home_detention') }}">Home Detention</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       <a href="{{ url_for('eta_log') }}">ETA Log</a>
       <a href="{{ url_for('accountability') }}">Accountability</a>
@@ -107,5 +109,12 @@
     {% block content %}{% endblock %}
   </main>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  {% block checkin_alerts %}
+  {% if staff_user or is_admin %}
+  {# Pop-up notice when a resident scans in (see checkins.js). #}
+  <div id="checkin-toasts" class="checkin-toasts no-print" aria-live="polite" data-url="{{ url_for('api_checkins') }}"></div>
+  <script src="{{ url_for('static', filename='checkins.js') }}"></script>
+  {% endif %}
+  {% endblock %}
 </body>
 </html>

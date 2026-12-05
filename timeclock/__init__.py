@@ -9,11 +9,11 @@ import time
 from datetime import timedelta
 from functools import wraps
 
-from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
-                   request, session, url_for)
+from flask import (Flask, Response, abort, current_app, flash, jsonify, make_response, redirect,
+                   render_template, request, session, url_for)
 from werkzeug.security import generate_password_hash
 
-from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, native, reports, security, sites, verifications
+from . import accountability, clock, eta, homedetention, incidents, logbook, mar, medications, movement, native, reports, security, sites, verifications
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
 from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -49,6 +49,10 @@ def create_app(test_config=None):
         IOS_APP_ID=os.environ.get("IOS_APP_ID", ""),
         HOME_INSPECT_DAYS=int(os.environ.get("HOME_INSPECT_DAYS", "30")),
         EMPLOYMENT_VERIFY_DAYS=int(os.environ.get("EMPLOYMENT_VERIFY_DAYS", "30")),
+        # A resident's scan-in pops up on staff pages for this long, until BA/UA is recorded.
+        CHECKIN_ALERT_MINUTES=int(os.environ.get("CHECKIN_ALERT_MINUTES", "30")),
+        # Home Detention Residents not reached within this many hours are flagged.
+        HD_CONTACT_HOURS=int(os.environ.get("HD_CONTACT_HOURS", "4")),
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
         LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
         SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
@@ -156,6 +160,12 @@ def create_app(test_config=None):
         # site they scanned at.
         if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
             result["overdue"] = eta.overdue_list(site["id"] if site else result["location_id"])
+        # A resident scanning in while staff (or the admin) are signed in at this kiosk: open their
+        # check-in page (BA/UA and Secondary Log) on the kiosk. Never for an unattended kiosk.
+        punch_id = result.pop("punch_id", None)
+        if (result["status"] == "in" and result.get("category") in RESIDENT_CATEGORIES
+                and (session.get("admin") or _current_staff()) and sites.in_scope(result["location_id"])):
+            result["checkin_url"] = url_for("checkin", punch_id=punch_id, embed=1)
         result.pop("location_id", None)
         # A signed-in monitor badging in at this kiosk counts as activity for their session.
         if result.pop("employee_id", None) == session.get("staff_id") and result["status"] in ("in", "out", "duplicate"):
@@ -253,6 +263,52 @@ def create_app(test_config=None):
         flash("Test results saved.", "ok")
         return redirect(request.referrer or url_for("staff_log"))
 
+    # ---------------------------------------------------------------- resident check-in
+
+    @app.get("/checkin/<int:punch_id>")
+    @staff_required
+    def checkin(punch_id):
+        """A resident's scan-in with its BA/UA boxes and a Secondary Log form for them.
+        ?embed=1 is the version shown over the kiosk."""
+        p = get_db().execute("""SELECT p.*, e.name, e.category, e.location_id AS home_site FROM punches p
+                                JOIN employees e ON e.id = p.employee_id WHERE p.id = ?""", (punch_id,)).fetchone()
+        if p is None or p["category"] not in RESIDENT_CATEGORIES:
+            abort(404)
+        sites.require(p["home_site"])
+        day = p["ts"][:10]
+        embed = request.args.get("embed") == "1"
+        resp = make_response(render_template(
+            "checkin.html", p=p, embed=embed,
+            entries=_query_secondary(p["employee_id"], day, day),
+            today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
+            site=sites.get_site(p["location_id"]) if p["location_id"] else None))
+        if embed:
+            # The kiosk (same app) shows this page in a frame; every other page stays unframeable.
+            resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+            resp.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; form-action 'self'; "
+                "base-uri 'self'; object-src 'none'")
+        return resp
+
+    @app.get("/api/checkins")
+    @staff_required
+    def api_checkins():
+        """Residents who scanned in recently at the current site and have no BA/UA result yet,
+        for the pop-up notice on staff and admin pages."""
+        since = fmt(now() - timedelta(minutes=app.config["CHECKIN_ALERT_MINUTES"]))
+        where, args = sites.scope("e.location_id")
+        cats = tuple(RESIDENT_CATEGORIES)
+        rows = get_db().execute(
+            f"""SELECT p.id, p.ts, e.name, e.category FROM punches p JOIN employees e ON e.id = p.employee_id
+                WHERE p.direction = 'IN' AND p.voided_at IS NULL AND p.ts >= ?
+                  AND p.ba_result IS NULL AND p.ua_result IS NULL
+                  AND e.category IN ({",".join("?" * len(cats))}){where}
+                ORDER BY p.ts DESC, p.id DESC LIMIT 20""", (since, *cats, *args)).fetchall()
+        return jsonify([{"id": r["id"], "name": r["name"], "time": r["ts"],
+                         "category": r["category"], "category_label": CATEGORY_LABELS.get(r["category"], r["category"]),
+                         "url": url_for("checkin", punch_id=r["id"])} for r in rows])
+
     # ---------------------------------------------------------------- secondary log
 
     _who = actor_name
@@ -303,30 +359,36 @@ def create_app(test_config=None):
     @staff_required
     def add_secondary():
         emp_id = request.form.get("employee_id", type=int)
-        kind = request.form.get("kind", "")
-        result = request.form.get("result", "") or None
+        # Several types can be ticked at once; each becomes its own entry with the same time and note.
+        kinds = list(dict.fromkeys(request.form.getlist("kind")))
+        # Each type's result comes from "result_<kind>"; a single type may also send plain "result".
+        results = {k: (request.form.get(f"result_{k}", "")
+                       or (request.form.get("result", "") if len(kinds) == 1 else "")) or None for k in kinds}
         note = request.form.get("note", "").strip()[:500]
         try:
             ts = fmt(parse(f"{request.form.get('date', '')}T{request.form.get('time', '').strip()}:00"))
         except ValueError:
             ts = None
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
-        if kind not in SECONDARY_TYPES or not ts:
-            flash("Pick a type, a date and a 24-hour time (HH:MM).", "error")
+        if not kinds or any(k not in SECONDARY_TYPES for k in kinds) or not ts:
+            flash("Tick at least one type, and enter a date and a 24-hour time (HH:MM).", "error")
         elif emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
             flash("Pick an In House or Home Detention Resident.", "error")
-        elif result and result not in SECONDARY_TYPES[kind]["results"]:
+        elif any(r and r not in SECONDARY_TYPES[k]["results"] for k, r in results.items()):
             flash("Invalid result.", "error")
         else:
             by, at = _who(), fmt(now())
-            cur = get_db().execute(
-                """INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at,
-                                              updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None))
-            get_db().commit()
-            audit("secondary_added", "secondary_log", cur.lastrowid,
-                  {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result}, site_id=emp["location_id"])
-            flash(f"{SECONDARY_TYPES[kind]['label']} logged for {emp['name']}.", "ok")
+            for kind in kinds:
+                result = results[kind]
+                cur = get_db().execute(
+                    """INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at,
+                                                  updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None))
+                get_db().commit()
+                audit("secondary_added", "secondary_log", cur.lastrowid,
+                      {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result}, site_id=emp["location_id"])
+            labels = ", ".join(SECONDARY_TYPES[k]["label"] for k in kinds)
+            flash(f"{labels} logged for {emp['name']}.", "ok")
         return redirect(request.referrer or url_for("secondary_log"))
 
     @app.post("/secondary/<int:entry_id>/result")
@@ -741,6 +803,7 @@ def create_app(test_config=None):
     movement.register(app, staff_required, _current_staff)
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
+    homedetention.register(app, staff_required, _current_staff)
     incidents.register(app, staff_required, _current_staff)
     accountability.register(app, staff_required, _current_staff)
     reports.register(app, _current_staff)
