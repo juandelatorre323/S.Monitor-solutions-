@@ -1127,3 +1127,138 @@ def register(app, staff_required, current_staff):
         stops = hd_stops(hid)
         return render_template("movement/hd_print.html", hd=hd, stops=stops, blanks=max(0, HD_MAX_STOPS - len(stops)),
                                modes=TRANSPORT_MODES, chosen=hd["transport"].split(", "), rules=HD_RULES)
+
+    # ---------------------------------------------------------------- resident daily travel log
+
+    def travel_day(day_text):
+        try:
+            return datetime.strptime(day_text or "", "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            return now().strftime("%Y-%m-%d")
+
+    def travel_resident(emp_id):
+        emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
+        if emp is None or emp["category"] not in RESIDENT_CATEGORIES:
+            return None
+        sites.require(emp["location_id"])
+        return emp
+
+    def approved_windows(emp_id, day):
+        """[(depart, return, destination)] of the resident's approved movement plans on a day."""
+        return [(r["depart_time"], r["return_time"], r["destination"]) for r in get_db().execute(
+            """SELECT depart_time, return_time, destination FROM movement_plans WHERE employee_id = ?
+               AND plan_date = ? AND status = 'APPROVED' ORDER BY depart_time""", (emp_id, day))]
+
+    def on_plan(entry, windows_by_day):
+        """True when the entry's time falls inside one of that day's approved plans."""
+        day, hm = entry["entry_at"][:10], entry["entry_at"][11:16]
+        return any(d <= hm <= r for d, r, _ in windows_by_day.get(day, []))
+
+    def travel_sheet(emp, day, **kw):
+        db = get_db()
+        entries = db.execute("SELECT * FROM travel_log WHERE employee_id = ? AND log_date = ? ORDER BY entry_at, id",
+                             (emp["id"], day)).fetchall()
+        next_day = (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        windows = {day: approved_windows(emp["id"], day), next_day: approved_windows(emp["id"], next_day)}
+        rows = [(e, on_plan(e, windows)) for e in entries]
+        return dict(emp=emp, rows=rows, windows=windows[day], **kw)
+
+    @app.get("/movement/travel")
+    @staff_required
+    def travel_log():
+        day = travel_day(request.args.get("date"))
+        emp = travel_resident(request.args.get("employee", type=int))
+        # Every resident with entries that day, with a count of entries outside an approved plan.
+        where, args = sites.scope("e.location_id")
+        summary = []
+        for r in get_db().execute(
+                f"""SELECT e.id, e.name, e.category, e.reg_no, COUNT(t.id) AS entries,
+                           MIN(t.entry_at) AS first_at, MAX(t.entry_at) AS last_at
+                    FROM travel_log t JOIN employees e ON e.id = t.employee_id
+                    WHERE t.log_date = ? AND t.voided_at IS NULL{where}
+                    GROUP BY e.id ORDER BY e.name COLLATE NOCASE""", (day, *args)):
+            sheet = travel_sheet(r, day)
+            off = sum(1 for e, ok in sheet["rows"] if not ok and not e["voided_at"])
+            summary.append({"r": r, "off": off})
+        ctx = travel_sheet(emp, day) if emp else {"emp": None}
+        current = now()
+        return render_template("movement/travel.html", day=day, summary=summary, residents=residents(
+            include_id=emp["id"] if emp else None), today=current.strftime("%Y-%m-%d"),
+            e={"date": day, "time": current.strftime("%H:%M") if day == current.strftime("%Y-%m-%d") else ""},
+            **ctx)
+
+    @app.post("/movement/travel")
+    @staff_required
+    def travel_add():
+        f = request.form
+        day = travel_day(f.get("log_date"))
+        emp = travel_resident(f.get("employee_id", type=int))
+        if emp is None:
+            abort(404)
+        e = {k: f.get(k, "").strip() for k in ("date", "time", "place", "address", "phone", "note")}
+        errors = []
+        try:
+            entry_at = datetime.strptime(f"{e['date']} {e['time']}", "%Y-%m-%d %H:%M")
+            if not (day <= e["date"] <= (datetime.strptime(day, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")):
+                errors.append("The entry's date must be the log's date or the day after (for trips past midnight).")
+            if entry_at > now() + timedelta(minutes=5):
+                errors.append("The time can't be in the future.")
+        except ValueError:
+            errors.append("Enter the date and a 24-hour time, e.g. 14:30.")
+        if not e["place"] or not e["address"]:
+            errors.append("Enter the location and its address.")
+        if not e["phone"]:
+            errors.append("Enter the telephone number.")
+        if errors:
+            for msg in errors:
+                flash(msg, "error")
+            current = now()
+            return render_template("movement/travel.html", day=day, summary=[], residents=residents(emp["id"]),
+                                   today=current.strftime("%Y-%m-%d"), e=e, **travel_sheet(emp, day))
+        db, at, by = get_db(), fmt(now()), who()
+        tid = db.execute(
+            """INSERT INTO travel_log (employee_id, location_id, log_date, entry_at, place, address, phone, note, by_name,
+               recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (emp["id"], emp["location_id"], day, fmt(entry_at), e["place"][:120], e["address"][:200], e["phone"][:40],
+             e["note"][:500], by, at)).lastrowid
+        db.commit()
+        windows = {e["date"]: approved_windows(emp["id"], e["date"])}
+        ok = on_plan({"entry_at": fmt(entry_at)}, windows)
+        audit("travel_logged", "travel_log", tid, {"resident": emp["name"], "at": fmt(entry_at), "place": e["place"],
+                                                   "address": e["address"], "on_plan": ok}, site_id=emp["location_id"])
+        flash("Entry added." if ok else "Entry added. It's outside the resident's approved movement plans for that "
+              "time; follow up if needed.", "ok" if ok else "error")
+        return redirect(url_for("travel_log", employee=emp["id"], date=day) + "#add")
+
+    @app.post("/movement/travel/<int:tid>/void")
+    @staff_required
+    def travel_void(tid):
+        row = get_db().execute("SELECT * FROM travel_log WHERE id = ?", (tid,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(row["location_id"])
+        reason = request.form.get("reason", "").strip()[:300]
+        if row["voided_at"]:
+            flash("Already voided.", "error")
+        elif not reason:
+            flash("Give the reason for voiding the entry.", "error")
+        else:
+            get_db().execute("UPDATE travel_log SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
+                             (fmt(now()), who(), reason, tid))
+            get_db().commit()
+            audit("travel_voided", "travel_log", tid, {"reason": reason, "place": row["place"]},
+                  site_id=row["location_id"])
+            flash("Entry voided. It stays on the log, struck through.", "ok")
+        return redirect(url_for("travel_log", employee=row["employee_id"], date=row["log_date"]))
+
+    @app.get("/movement/travel/print")
+    @staff_required
+    def travel_print():
+        day = travel_day(request.args.get("date"))
+        emp = travel_resident(request.args.get("employee", type=int))
+        if emp is None:
+            abort(404)
+        ctx = travel_sheet(emp, day)
+        live = [e for e, _ in ctx["rows"] if not e["voided_at"]]
+        return render_template("movement/travel_print.html", emp=emp, day=day, entries=live,
+                               blanks=max(0, 16 - len(live)))

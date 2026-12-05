@@ -548,7 +548,8 @@ def create_app(test_config=None):
                             + (SELECT COUNT(*) FROM vf_records WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM religious_requests WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM itineraries WHERE employee_id = :e)
-                            + (SELECT COUNT(*) FROM hd_plans WHERE employee_id = :e)""",
+                            + (SELECT COUNT(*) FROM hd_plans WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM travel_log WHERE employee_id = :e)""",
                     {"e": emp_id}).fetchone()[0]
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "

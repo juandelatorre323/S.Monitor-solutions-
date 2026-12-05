@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Resident Daily Travel Log{% endblock %}
+{% block content %}
+{% include "movement/_tabs.html" %}
+<div class="row space-between">
+  <h1>Resident Daily Travel Log</h1>
+  {% if emp %}<a class="btn" href="{{ url_for('travel_print', employee=emp.id, date=day) }}" target="_blank">Print log</a>{% endif %}
+</div>
+<p class="muted">Where each resident actually went: every stop with the date, time, location, address and phone number.
+  Each entry is checked against the resident's approved movement plans for that day, and anything outside them is
+  flagged. Entries can't be edited or deleted; a wrong one is voided with a reason.</p>
+
+<form method="get" class="card row">
+  <label class="grow">Resident <select name="employee" onchange="this.form.submit()"><option value="">Choose a resident…</option>
+    {% for p in residents %}<option value="{{ p.id }}" {{ 'selected' if emp and emp.id == p.id }}>{{ p.name }} ({{ p.category|category }})</option>{% endfor %}</select></label>
+  <label>Date <input type="date" name="date" value="{{ day }}" max="{{ today }}" onchange="this.form.submit()"></label>
+  <button class="primary">Show</button>
+</form>
+
+{% if emp %}
+<section class="card">
+  <div class="row space-between">
+    <h2>{{ emp.name }} · {{ (day ~ 'T00:00:00')|dt('date') }}</h2>
+    <span>Reg. # {% if emp.reg_no %}<strong>{{ emp.reg_no }}</strong>{% else %}<span class="tag pending">Missing</span>{% endif %}</span>
+  </div>
+  <p class="muted">Approved movement plans this day:
+    {% for d, r, dest in windows %}<strong>{{ d }}–{{ r }}</strong> {{ dest }}{{ '; ' if not loop.last }}{% else %}<strong class="bad">none</strong>{% endfor %}</p>
+  <table>
+    <tr><th>Date</th><th>Time</th><th>Location / address</th><th>Telephone number</th><th>Plan</th><th>Recorded by</th><th class="no-print"></th></tr>
+    {% for t, ok in rows %}
+    <tr class="{{ 'mar-voided' if t.voided_at }}">
+      <td>{{ t.entry_at|dt('date') }}</td><td>{{ t.entry_at[11:16] }}</td>
+      <td><strong>{{ t.place }}</strong><br><small>{{ t.address }}</small>{% if t.note %}<br><small class="muted">{{ t.note }}</small>{% endif %}
+        {% if t.voided_at %}<div class="void-note">VOID {{ t.voided_at|dt('hm') }} · {{ t.voided_by }}: {{ t.void_reason }}</div>{% endif %}</td>
+      <td>{{ t.phone }}</td>
+      <td>{% if t.voided_at %}—{% elif ok %}<span class="tag status-approved">On plan</span>{% else %}<span class="tag status-denied">Outside approved plan</span>{% endif %}</td>
+      <td>{{ t.by_name }}<br><small class="muted">{{ t.recorded_at|dt('hm') }}</small></td>
+      <td class="no-print">{% if not t.voided_at %}
+        <details><summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('travel_void', tid=t.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <input name="reason" required maxlength="300" placeholder="Reason">
+            <button class="small">Void entry</button>
+          </form></details>{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" class="muted">No entries for this day yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<section class="card no-print" id="add">
+  <h2>Add entry</h2>
+  <form method="post" action="{{ url_for('travel_add') }}" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="employee_id" value="{{ emp.id }}">
+    <input type="hidden" name="log_date" value="{{ day }}">
+    <div class="grid-fields">
+      <label>Date <input type="date" name="date" value="{{ e.date }}" required></label>
+      <label>Time (24h) <input name="time" value="{{ e.time }}" required placeholder="HH:MM" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" inputmode="numeric"></label>
+      <label>Location <input name="place" value="{{ e.place or '' }}" required maxlength="120"></label>
+      <label>Address <input name="address" value="{{ e.address or '' }}" required maxlength="200"></label>
+      <label>Telephone number <input name="phone" value="{{ e.phone or '' }}" required maxlength="40" inputmode="tel"></label>
+      <label>Note <input name="note" value="{{ e.note or '' }}" maxlength="500" placeholder="e.g. Verified by phone with the front desk"></label>
+    </div>
+    <div><button class="primary">Add entry</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Logs for {{ (day ~ 'T00:00:00')|dt('date') }} ({{ summary|length }})</h2>
+  <table>
+    <tr><th>Resident</th><th>Reg. #</th><th>Entries</th><th>First / last</th><th>Outside plan</th></tr>
+    {% for x in summary %}
+    <tr><td><a href="{{ url_for('travel_log', employee=x.r.id, date=day) }}"><strong>{{ x.r.name }}</strong></a></td>
+      <td>{{ x.r.reg_no or '—' }}</td><td>{{ x.r.entries }}</td>
+      <td>{{ x.r.first_at[11:16] }} – {{ x.r.last_at[11:16] }}</td>
+      <td>{% if x.off %}<span class="tag status-denied">{{ x.off }}</span>{% else %}0{% endif %}</td></tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No travel logged for this day.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -63,6 +63,7 @@ ACTIONS = {
     "med_viewed": "Medication record viewed",
     "mar_recorded": "Medication dose recorded", "mar_voided": "Medication dose voided",
     "med_count_recorded": "Controlled substance count",
+    "travel_logged": "Travel log entry", "travel_voided": "Travel log entry voided",
     "hd_created": "Home detention plan added", "hd_updated": "Home detention plan changed",
     "hd_change_approved": "Home detention plan change approved by phone",
     "itinerary_created": "Movement plan request added", "itinerary_updated": "Movement plan request changed",

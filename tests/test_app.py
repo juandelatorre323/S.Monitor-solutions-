@@ -1934,3 +1934,58 @@ def test_home_detention_movement_plans(client, app):
     with app.app_context():
         acts = {r["action"] for r in get_db().execute("SELECT action FROM audit_log")}
     assert {"hd_created", "hd_change_approved", "hd_updated"} <= acts
+
+
+def test_resident_daily_travel_log(client, app):
+    from timeclock.db import fmt, now
+    token = _acct_setup(client, app, "")                                 # Ivy=1, Sue=4 monitor
+    today = now().strftime("%Y-%m-%d")
+    with app.app_context():                                              # an approved plan covering the whole day
+        get_db().execute("""INSERT INTO movement_plans (employee_id, plan_date, depart_time, return_time, destination,
+                            purpose, status, created_by, created_at) VALUES (1, ?, '00:00', '23:59', 'Acme Roofing',
+                            'Employment', 'APPROVED', 'x', ?)""", (today, fmt(now())))
+        get_db().execute("UPDATE employees SET reg_no = '12345-678' WHERE id = 1")
+        get_db().commit()
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/movement/travel")
+    html = sue.get(f"/movement/travel?employee=1&date={today}").get_data(as_text=True)
+    assert "12345-678" in html and "00:00–23:59" in html
+
+    base = {"employee_id": "1", "log_date": today, "date": today, "place": "Acme Roofing",
+            "address": "12 Main St", "phone": "951-555-0100", "csrf": st}
+    html = sue.post("/movement/travel", data={**base, "time": "25:00", "place": ""}).get_data(as_text=True)
+    assert "24-hour time" in html and "location and its address" in html
+    later = (now() + timedelta(hours=2))
+    if later.date() == now().date():
+        assert "in the future" in sue.post("/movement/travel", data={**base, "time": later.strftime("%H:%M")}
+                                           ).get_data(as_text=True)
+    hm = now().strftime("%H:%M")
+    r = sue.post("/movement/travel", data={**base, "time": hm}, follow_redirects=True)
+    assert "Entry added." in r.get_data(as_text=True)
+    # outside any approved plan (the next day has none)
+    with app.app_context():
+        get_db().execute("UPDATE movement_plans SET status = 'CANCELLED'")
+        get_db().commit()
+    r = sue.post("/movement/travel", data={**base, "time": hm, "place": "Gas station"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "outside the resident" in html and "Outside approved plan" in html
+
+    # void with a reason; entries can't be edited or deleted
+    assert "Give the reason" in sue.post("/movement/travel/1/void", data={"reason": "", "csrf": st},
+                                         follow_redirects=True).get_data(as_text=True)
+    sue.post("/movement/travel/1/void", data={"reason": "Wrong resident", "csrf": st})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT void_reason FROM travel_log WHERE id = 1").fetchone()[0] == "Wrong resident"
+        for sql in ("DELETE FROM travel_log", "UPDATE travel_log SET place = 'x' WHERE id = 2"):
+            with pytest.raises(Exception):
+                db.execute(sql)
+        acts = {r["action"] for r in db.execute("SELECT action FROM audit_log")}
+    assert {"travel_logged", "travel_voided"} <= acts
+    html = sue.get(f"/movement/travel?date={today}").get_data(as_text=True)
+    assert "Logs for" in html and "Ivy" in html
+    html = sue.get(f"/movement/travel/print?employee=1&date={today}").get_data(as_text=True)
+    assert "RESIDENT DAILY TRAVEL LOG" in html and "Gas station" in html and "Acme Roofing" not in html
+    assert "12345-678" in html
+    # staff in another category can't log for non-residents
+    assert sue.get(f"/movement/travel/print?employee=4&date={today}").status_code == 404

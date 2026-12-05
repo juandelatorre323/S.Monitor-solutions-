@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily travel log · {{ emp.name }}</title>
+<style>
+  body { font-family: "Times New Roman", serif; max-width: 7.5in; margin: .4in auto; padding: 0 16px; color: #000; background: #fff; font-size: 15px; }
+  h1 { text-align: center; text-decoration: underline; font-size: 19px; margin: 0 0 1.2rem; }
+  .f { display: flex; gap: .5rem; font-weight: bold; margin: .5rem 0; }
+  .f span { display: flex; gap: .4rem; flex: 1; } .f b { flex: 1; border-bottom: 1px solid #000; font-weight: normal; padding-left: .3rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+  th { text-align: left; padding: .2rem; }
+  td { border-bottom: 1px solid #000; padding: .3rem .2rem; height: 1.3rem; }
+  td.d { width: 6.5rem; } td.t { width: 3.5rem; } td.p { width: 9rem; }
+  @media print { button { display: none; } body { margin: 0 auto; } }
+</style>
+</head>
+<body>
+<p><button onclick="window.print()">Print</button></p>
+<h1>RESIDENT DAILY TRAVEL LOG</h1>
+<div class="f"><span>RESIDENT: <b>{{ emp.name }}</b></span><span>DATE: <b>{{ (day ~ 'T00:00:00')|dt('date') }}</b></span></div>
+<div class="f"><span>REG#: <b>{{ emp.reg_no or '' }}</b></span><span></span></div>
+<table>
+  <tr><th colspan="2">DATE/TIME</th><th>LOCATION/ADDRESS</th><th>TELEPHONE NUMBER</th></tr>
+  {% for t in entries %}<tr><td class="d">{{ t.entry_at[5:7] }}/{{ t.entry_at[8:10] }}/{{ t.entry_at[:4] }}</td><td class="t">{{ t.entry_at[11:16] }}</td>
+    <td>{{ t.place }} – {{ t.address }}</td><td class="p">{{ t.phone }}</td></tr>{% endfor %}
+  {% for _ in range(blanks) %}<tr><td class="d"></td><td class="t"></td><td></td><td class="p"></td></tr>{% endfor %}
+</table>
+</body>
+</html>

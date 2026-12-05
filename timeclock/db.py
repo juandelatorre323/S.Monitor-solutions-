@@ -251,6 +251,35 @@ CREATE TRIGGER IF NOT EXISTS hd_changes_no_update BEFORE UPDATE ON hd_changes
 CREATE TRIGGER IF NOT EXISTS hd_changes_no_delete BEFORE DELETE ON hd_changes
     BEGIN SELECT RAISE(ABORT, 'Approved changes are append-only.'); END;
 
+-- Resident Daily Travel Log: where the resident actually was, entry by entry. Never edited or
+-- deleted; a wrong entry is voided with a reason (only the void columns can be set, once).
+CREATE TABLE IF NOT EXISTS travel_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id   INTEGER NOT NULL REFERENCES employees(id),
+    location_id   INTEGER REFERENCES locations(id),
+    log_date      TEXT NOT NULL,      -- the sheet's date
+    entry_at      TEXT NOT NULL,      -- date and time of the entry
+    place         TEXT NOT NULL,
+    address       TEXT NOT NULL DEFAULT '',
+    phone         TEXT NOT NULL DEFAULT '',
+    note          TEXT NOT NULL DEFAULT '',
+    by_name       TEXT NOT NULL,
+    recorded_at   TEXT NOT NULL,
+    voided_at     TEXT,
+    voided_by     TEXT,
+    void_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_travel_log ON travel_log(employee_id, log_date);
+CREATE TRIGGER IF NOT EXISTS travel_log_no_delete BEFORE DELETE ON travel_log
+    BEGIN SELECT RAISE(ABORT, 'Travel log entries are voided, never deleted.'); END;
+CREATE TRIGGER IF NOT EXISTS travel_log_only_void BEFORE UPDATE ON travel_log
+    WHEN OLD.voided_at IS NOT NULL OR NEW.voided_at IS NULL
+      OR NEW.employee_id IS NOT OLD.employee_id OR NEW.location_id IS NOT OLD.location_id
+      OR NEW.log_date IS NOT OLD.log_date OR NEW.entry_at IS NOT OLD.entry_at OR NEW.place IS NOT OLD.place
+      OR NEW.address IS NOT OLD.address OR NEW.phone IS NOT OLD.phone OR NEW.note IS NOT OLD.note
+      OR NEW.by_name IS NOT OLD.by_name OR NEW.recorded_at IS NOT OLD.recorded_at
+    BEGIN SELECT RAISE(ABORT, 'Travel log entries can only be voided, once.'); END;
+
 -- One row per resident departure (their Offsite punch). Opened automatically, closed
 -- when they scan Onsite again. eta is NULL when no approved movement plan matched.
 CREATE TABLE IF NOT EXISTS eta_log (
