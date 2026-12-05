@@ -33,3 +33,24 @@
     }
   });
 })();
+
+// Alert bar: on phones, fold the non-urgent alerts behind one button. The choice to show them
+// lasts for this browser tab, so it doesn't fold again on every page.
+(function () {
+  var bar = document.getElementById("acct-bar");
+  if (!bar || !bar.classList.contains("foldable")) return;
+  var button = bar.querySelector(".acct-toggle");
+  var open = false;
+  try { open = sessionStorage.getItem("acctBarOpen") === "1"; } catch (e) {}
+  function apply() {
+    bar.classList.toggle("folded", !open);
+    button.setAttribute("aria-expanded", open ? "true" : "false");
+    button.textContent = open ? "Show fewer ▴" : button.getAttribute("data-more");
+  }
+  button.addEventListener("click", function () {
+    open = !open;
+    try { sessionStorage.setItem("acctBarOpen", open ? "1" : "0"); } catch (e) {}
+    apply();
+  });
+  apply();
+})();

@@ -386,3 +386,12 @@ table.itinerary.hd th:nth-child(4) { width: 12rem; }
 /* Inside the iOS app */
 .in-app .browser-only { display: none; }
 .app-update { margin: 0; border-radius: 0; text-align: center; }
+
+/* Alert bar on phones: urgent alerts stay, the rest fold behind one button. */
+.acct-toggle { display: none; }
+@media (max-width: 760px) {
+  .acct-bar.foldable .acct-toggle { display: inline-flex; align-items: center; font: inherit; font-weight: 600;
+    font-size: .9rem; padding: .2rem .8rem; border-radius: 99px; border: 1px solid var(--err); color: var(--err);
+    background: var(--panel); cursor: pointer; min-height: 0; line-height: 1.5; }
+  .acct-bar.foldable.folded .acct:not(.urgent) { display: none; }
+}
