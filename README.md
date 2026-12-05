@@ -360,6 +360,11 @@ waitress-serve --listen=0.0.0.0:5000 --call timeclock:create_app
 
 Back up `instance/timeclock.db` regularly. It holds all your records.
 
+
+### iPhone and iPad app (TestFlight)
+
+`ios/` holds a small iOS app that opens the web app full screen. A GitHub workflow builds it on a GitHub-hosted Mac and uploads it to TestFlight, so you don't need a Mac. [docs/testflight.md](docs/testflight.md) covers the setup: an Apple Developer account, an App Store Connect API key, the GitHub settings, and inviting testers.
+
 ## Tests
 
 ```bash
