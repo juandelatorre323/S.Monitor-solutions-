@@ -27,7 +27,7 @@ from flask import abort, flash, redirect, render_template, request, session, url
 
 from . import sites
 from .security import actor_name, audit
-from .db import RESIDENT_CATEGORIES, fmt, get_db, now
+from .db import RESIDENT_CATEGORIES, check_reg, fmt, get_db, now
 
 PURPOSES = ["Employment", "Job search", "Medical", "Treatment / counseling", "Court / legal",
             "Probation / parole office", "Education", "Religious services", "Family / personal",
@@ -72,6 +72,49 @@ def register(app, staff_required, current_staff):
         return bool(session.get("admin")) or bool(staff and staff["category"] in EDITOR_CATEGORIES)
 
     who = actor_name
+
+    def reg_for(v, errors):
+        """Check the form's register number against the resident's record. Blank uses the record's;
+        a resident without one gets the number entered here (saved by assign_reg after the save)."""
+        emp = get_db().execute("SELECT reg_no FROM employees WHERE id = ?", (v["employee_id"],)).fetchone() \
+            if v.get("employee_id") else None
+        if emp is None:
+            return
+        if emp["reg_no"]:
+            reg, err = check_reg(v["reg_no"], v["employee_id"]) if v["reg_no"] else (emp["reg_no"], None)
+            if not err and reg != emp["reg_no"]:
+                err = f"That register number doesn't match the resident's record ({emp['reg_no']})."
+            if err:
+                errors.append(err)
+            v["reg_no"] = emp["reg_no"]
+            return
+        reg, err = check_reg(v["reg_no"], v["employee_id"])
+        if err:
+            errors.append(err)
+        elif not reg:
+            errors.append("Enter the resident's register number. It will be saved to their record.")
+        else:
+            v["reg_no"] = reg
+
+    def assign_reg(emp_id, reg):
+        """Save the register number to a resident who doesn't have one yet."""
+        row = get_db().execute("SELECT reg_no, location_id FROM employees WHERE id = ?", (emp_id,)).fetchone()
+        if row and not row["reg_no"] and reg:
+            get_db().execute("UPDATE employees SET reg_no = ? WHERE id = ?", (reg, emp_id))
+            audit("employee_updated", "employees", emp_id, {"reg_no": [None, reg]}, site_id=row["location_id"])
+
+    def resident_reg(emp_id):
+        """The register number to pre-fill: the resident's record, else their last request."""
+        if not emp_id:
+            return ""
+        row = get_db().execute("SELECT reg_no FROM employees WHERE id = ?", (emp_id,)).fetchone()
+        if row and row["reg_no"]:
+            return row["reg_no"]
+        last = get_db().execute(
+            """SELECT reg_no FROM (SELECT reg_no, created_at FROM itineraries WHERE employee_id = :e
+               UNION ALL SELECT reg_no, created_at FROM religious_requests WHERE employee_id = :e)
+               ORDER BY created_at DESC LIMIT 1""", {"e": emp_id}).fetchone()
+        return last["reg_no"] if last else ""
 
     def residents(include_id=None):
         """Active residents, plus a specific (possibly deactivated) one being edited."""
@@ -264,8 +307,8 @@ def register(app, staff_required, current_staff):
                                (v["employee_id"],)).fetchone() if v["employee_id"] else None
         if emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
             errors.append("Pick an In House or Home Detention Resident.")
-        if not v["reg_no"]:
-            errors.append("Enter the resident's register number.")
+        else:
+            reg_for(v, errors)
         for key, label in (("church", "the name of the church"), ("address", "the church's address"),
                            ("city_state_zip", "the city, state and ZIP"), ("phone", "the church's phone number")):
             if not v[key]:
@@ -358,6 +401,7 @@ def register(app, staff_required, current_staff):
                 f"""INSERT INTO religious_requests (plan_id, employee_id, {", ".join(RR_FIELDS)}, approved_by,
                     approved_at, created_by, created_at) VALUES (?, ?, {", ".join("?" * len(RR_FIELDS))}, ?, ?, ?, ?)""",
                 (plan_id, v["employee_id"], *(v[k] for k in RR_FIELDS), *approved, by, at)).lastrowid
+            assign_reg(v["employee_id"], v["reg_no"])
             db.commit()
             audit("religious_created", "religious_requests", rid,
                   {k: v[k] for k in v if k != "notes"} | {"plan_id": plan_id},
@@ -372,11 +416,8 @@ def register(app, staff_required, current_staff):
             v = {k: src[k] for k in ("employee_id", "depart_time", "return_time", *RR_FIELDS)}
             v.update(plan_date=(datetime.strptime(src["plan_date"], "%Y-%m-%d") + timedelta(days=7)).strftime("%Y-%m-%d"),
                      status="PENDING", resident_signed=0)
-        elif emp_id:                     # carry the register number from the resident's last request
-            last = get_db().execute("SELECT reg_no FROM religious_requests WHERE employee_id = ? ORDER BY id DESC",
-                                    (emp_id,)).fetchone()
-            if last:
-                v["reg_no"] = last["reg_no"]
+        elif emp_id:
+            v["reg_no"] = resident_reg(emp_id)
         return render_religious(v=v)
 
     @app.route("/movement/religious/<int:rid>", methods=["GET", "POST"])
@@ -408,6 +449,7 @@ def register(app, staff_required, current_staff):
         db.execute(f"""UPDATE religious_requests SET {", ".join(k + " = ?" for k in RR_FIELDS)}, approved_by = ?,
                        approved_at = ?, updated_by = ?, updated_at = ? WHERE id = ?""",
                    (*(v[k] for k in RR_FIELDS), *approved, by, at, rid))
+        assign_reg(v["employee_id"], v["reg_no"])
         db.commit()
         changes = {k: [rr[k], v[k]] for k in ("plan_date", "depart_time", "return_time", "status", *RR_FIELDS)
                    if rr[k] != v[k]}
@@ -480,8 +522,8 @@ def register(app, staff_required, current_staff):
                                (v["employee_id"],)).fetchone() if v["employee_id"] else None
         if emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
             errors.append("Pick an In House or Home Detention Resident.")
-        if not v["reg_no"]:
-            errors.append("Enter the resident's register number.")
+        else:
+            reg_for(v, errors)
         if v["transport"] not in TRANSPORT_MODES:
             errors.append("Pick the mode of transportation.")
         try:
@@ -625,6 +667,7 @@ def register(app, staff_required, current_staff):
                     VALUES (?, ?, {", ".join("?" * len(IT_FIELDS))}, ?, ?, ?, ?, ?, ?)""",
                 (plan_id, v["employee_id"], *(v[k] for k in IT_FIELDS), *ack, *approved, by, at)).lastrowid
             save_stops(iid, stops)
+            assign_reg(v["employee_id"], v["reg_no"])
             db.commit()
             audit("itinerary_created", "itineraries", iid, {**v, "stops": stops, "plan_id": plan_id},
                   site_id=sites.employee_site(v["employee_id"]))
@@ -639,13 +682,8 @@ def register(app, staff_required, current_staff):
             v = {k: src[k] for k in ("employee_id", "depart_time", "return_time", "reg_no", "transport")}
             v.update(plan_date=(now() + timedelta(days=1)).strftime("%Y-%m-%d"), status="PENDING")
             stops = stops_of(copy_id)
-        elif emp_id:                     # carry the register number from the resident's last request
-            last = get_db().execute(
-                """SELECT reg_no FROM (SELECT reg_no, created_at FROM itineraries WHERE employee_id = :e
-                   UNION ALL SELECT reg_no, created_at FROM religious_requests WHERE employee_id = :e)
-                   ORDER BY created_at DESC LIMIT 1""", {"e": emp_id}).fetchone()
-            if last:
-                v["reg_no"] = last["reg_no"]
+        elif emp_id:
+            v["reg_no"] = resident_reg(emp_id)
         return render_itinerary(v=v, stops=stops)
 
     @app.route("/movement/itineraries/<int:iid>", methods=["GET", "POST"])
@@ -685,6 +723,7 @@ def register(app, staff_required, current_staff):
                        ack_at = ?, approved_by = ?, approved_at = ?, updated_by = ?, updated_at = ? WHERE id = ?""",
                    (*(v[k] for k in IT_FIELDS), *ack, *approved, by, at, iid))
         save_stops(iid, stops)
+        assign_reg(v["employee_id"], v["reg_no"])
         db.commit()
         changes = {k: [it[k], v[k]] for k in (*keys, "status", "resident_ack") if it[k] != v[k]}
         if trimmed != stops:

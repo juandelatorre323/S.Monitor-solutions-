@@ -15,6 +15,10 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
+  <label>Register number (Reg. #) <small class="muted">— residents only</small>
+    <input name="reg_no" value="{{ emp.reg_no or '' }}" maxlength="12" placeholder="12345-678" inputmode="numeric">
+    {% if emp.category in resident_categories and not emp.reg_no %}<small class="bad">Missing. Add it when you have it.</small>{% endif %}
+  </label>
   {% if sites_list|length > 1 %}
   <label>Site
     <select name="location_id" required>

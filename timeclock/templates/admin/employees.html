@@ -17,6 +17,8 @@
         {% for key, label in categories %}<option value="{{ key }}" {% if cat_filter == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
+    <label>Reg. # <small class="muted">(residents)</small>
+      <input name="reg_no" maxlength="12" placeholder="12345-678" inputmode="numeric" size="10"></label>
     {% if sites_list|length > 1 %}
     <label>Site
       <select name="location_id" required>
@@ -29,6 +31,27 @@
   <p class="muted">Tip: click the Tag ID box and tap the badge on a USB reader to fill it in.</p>
 </section>
 
+{% if missing_reg %}
+<section class="card danger" id="reg-numbers">
+  <h2>Residents without a register number ({{ missing_reg|length }})</h2>
+  <p class="muted">Enter each resident's federal register number (5 digits, a dash, then 3 digits, e.g. 12345-678).
+    Leave a box blank to skip that resident for now. Every number is checked so no two residents share one, and each
+    assignment goes in the audit log.</p>
+  <form method="post" action="{{ url_for('assign_reg_numbers') }}" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <table>
+      <tr><th>Resident</th><th>Category</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}<th>Reg. #</th></tr>
+      {% for r in missing_reg %}
+      <tr><td><strong>{{ r.name }}</strong></td><td><span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></td>
+        {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+        <td><input name="reg_{{ r.id }}" maxlength="12" placeholder="12345-678" inputmode="numeric" aria-label="Register number for {{ r.name }}" style="max-width:12rem"></td></tr>
+      {% endfor %}
+    </table>
+    <div class="row"><button class="primary">Save register numbers</button></div>
+  </form>
+</section>
+{% endif %}
+
 <nav class="chips" aria-label="Filter by category">
   <a class="chip {{ 'on' if not cat_filter }}" href="{{ url_for('employees') }}">All <span>{{ counts.values()|sum }}</span></a>
   {% for key, label in categories %}
@@ -39,13 +62,14 @@
 <section class="card">
   <table>
     {% set show_site = sites_list|length > 1 and not current_site %}
-    <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}<th>Tag ID</th><th>Status</th><th>Last scan</th><th></th></tr>
+    <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}<th>Tag ID</th><th>Reg. #</th><th>Status</th><th>Last scan</th><th></th></tr>
     {% for e in employees %}
     <tr class="{{ '' if e.active else 'inactive' }}">
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       {% if show_site %}<td>{{ site_names[e.location_id] }}</td>{% endif %}
       <td><code>{{ e.tag_uid }}</code></td>
+      <td>{% if e.reg_no %}{{ e.reg_no }}{% elif e.category in resident_categories %}<a class="tag pending" href="#reg-numbers">Missing</a>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>
         {% if not e.active %}<span class="tag off">Deactivated</span>
         {% elif e.last_dir == 'IN' %}<span class="tag in">Onsite</span>
@@ -58,7 +82,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="6" class="muted">{% if cat_filter %}No one in {{ cat_filter|category }} yet.{% else %}No employees yet. Add one above.{% endif %}</td></tr>
+    <tr><td colspan="8" class="muted">{% if cat_filter %}No one in {{ cat_filter|category }} yet.{% else %}No employees yet. Add one above.{% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>

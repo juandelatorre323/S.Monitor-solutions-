@@ -35,6 +35,7 @@
   <div class="stat"><span>{{ employee_count }}</span>active employees</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
   <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>residents overdue</a>
+  {% if missing_reg %}<a class="stat alert" href="{{ url_for('employees') }}#reg-numbers"><span>{{ missing_reg }}</span>residents without a Reg. #</a>{% endif %}
 </div>
 
 {% if unknown %}

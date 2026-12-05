@@ -1784,3 +1784,53 @@ def test_movement_plan_itineraries(client, app):
     # copy to another day keeps the stops, pending and unacknowledged
     html = cal.get("/movement/itineraries/new?copy=2").get_data(as_text=True)
     assert 'value="Valley Clinic"' in html and 'value="55501-112"' in html
+
+
+def test_register_numbers(client, app):
+    from timeclock.db import normalize_reg
+    assert normalize_reg("12345678") == normalize_reg(" 12345 678") == "12345-678"
+    assert normalize_reg("1234-5678") is None and normalize_reg("123456789") is None
+    token = _acct_setup(client, app, "")                                 # Ivy=1, Rex=2, Hal=3 residents
+    html = client.get("/admin/employees").get_data(as_text=True)
+    assert "Residents without a register number (3)" in html
+    assert "3</span>residents without a Reg. #" in client.get("/admin").get_data(as_text=True)
+
+    # bulk assignment: format, duplicates, blanks skipped
+    r = client.post("/admin/employees/reg-numbers", data={"reg_1": "11111222", "reg_2": "11111-222", "reg_3": "12-34",
+                                                          "csrf": token}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    assert "Ivy (11111-222)" in html and "already belongs to Ivy" in html and "isn" in html
+    assert "Residents without a register number (2)" in html
+    client.post("/admin/employees/reg-numbers", data={"reg_2": "22222-333", "csrf": token})
+
+    # new resident with a number; staff can't have one; numbers are corrected, not removed
+    client.post("/admin/employees", data={"name": "Zed", "tag_uid": "Z1", "category": "in_house_resident",
+                                          "reg_no": "33333 444", "csrf": token})
+    assert "Only residents" in client.post("/admin/employees", data={
+        "name": "Amy", "tag_uid": "A9", "category": "case_manager", "reg_no": "44444-555", "csrf": token},
+        follow_redirects=True).get_data(as_text=True)
+    edit = {"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "active": "on", "csrf": token}
+    assert "corrected but not removed" in client.post("/admin/employees/1", data={**edit, "reg_no": ""},
+                                                      follow_redirects=True).get_data(as_text=True)
+    client.post("/admin/employees/1", data={**edit, "reg_no": "11111-223"})
+    with app.app_context():
+        regs = dict(get_db().execute("SELECT name, reg_no FROM employees WHERE reg_no IS NOT NULL").fetchall())
+        audits = [r["details"] for r in get_db().execute(
+            "SELECT details FROM audit_log WHERE action = 'employee_updated'")]
+        with pytest.raises(Exception):
+            get_db().execute("UPDATE employees SET reg_no = '11111-223' WHERE id = 2")
+    assert regs == {"Ivy": "11111-223", "Rex": "22222-333", "Zed": "33333-444"}
+    assert any("11111-222" in a and "11111-223" in a for a in audits)
+
+    # request forms: filled from the record, must match it, and a missing one is saved to the record
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/movement/religious")
+    assert 'value="11111-223"' in cal.get("/movement/religious/new?resident=1").get_data(as_text=True)
+    html = cal.post("/movement/religious/new", data={**rel_form(reg_no="99999-000"), "csrf": ct}).get_data(as_text=True)
+    assert "match the resident" in html
+    assert cal.post("/movement/religious/new", data={**rel_form(reg_no=""), "csrf": ct}).status_code == 302
+    cal.post("/movement/itineraries/new", data={**it_form(employee_id="3", reg_no="55555666"), "csrf": ct})
+    with app.app_context():
+        assert get_db().execute("SELECT reg_no FROM employees WHERE id = 3").fetchone()[0] == "55555-666"
+        assert get_db().execute("SELECT reg_no FROM religious_requests").fetchone()[0] == "11111-223"
+    assert "Residents without a register number" not in client.get("/admin/employees").get_data(as_text=True)

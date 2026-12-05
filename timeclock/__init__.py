@@ -16,7 +16,7 @@ from werkzeug.security import generate_password_hash
 from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, reports, security, sites, verifications
 from .security import audit, actor_name
 from .sites import current_staff as _current_staff
-from .db import (CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
+from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
 
@@ -416,6 +416,7 @@ def create_app(test_config=None):
                                       args).fetchone()[0],
             overdue=eta.overdue_count(sid),
             site_summary=None if sid else _site_summary(),
+            missing_reg=_missing_reg_count(),
         )
 
     def _site_summary():
@@ -429,6 +430,43 @@ def create_app(test_config=None):
                                                     "location_id = ?", (site["id"],)).fetchone()[0],
                          "overdue": eta.overdue_count(site["id"])})
         return rows
+
+    def _missing_reg(limit=None):
+        """Active residents with no register number, in the current site scope."""
+        where, args = sites.scope("location_id")
+        marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+        return get_db().execute(
+            f"""SELECT id, name, category, location_id FROM employees WHERE active = 1 AND reg_no IS NULL
+                AND category IN ({marks}){where} ORDER BY name COLLATE NOCASE""",
+            (*RESIDENT_CATEGORIES, *args)).fetchall()
+
+    def _missing_reg_count():
+        return len(_missing_reg())
+
+    @app.post("/admin/employees/reg-numbers")
+    @admin_required
+    def assign_reg_numbers():
+        """Assign register numbers to several residents at once. Blank rows are skipped."""
+        db = get_db()
+        saved, errors = [], []
+        for emp in _missing_reg():
+            raw = request.form.get(f"reg_{emp['id']}", "")
+            reg, err = check_reg(raw, emp["id"])
+            if err:
+                errors.append(f"{emp['name']}: {err}")
+            elif reg:
+                db.execute("UPDATE employees SET reg_no = ? WHERE id = ?", (reg, emp["id"]))
+                db.commit()
+                audit("employee_updated", "employees", emp["id"], {"reg_no": [None, reg]},
+                      site_id=emp["location_id"])
+                saved.append(f"{emp['name']} ({reg})")
+        for e in errors:
+            flash(e, "error")
+        if saved:
+            flash("Register numbers saved: " + ", ".join(saved) + ".", "ok")
+        elif not errors:
+            flash("Nothing to save. Enter a register number next to a resident.", "error")
+        return redirect(url_for("employees") + "#reg-numbers")
 
     @app.get("/admin/employees")
     @admin_required
@@ -446,7 +484,8 @@ def create_app(test_config=None):
         if cat:
             rows = [r for r in rows if r["category"] == cat]
         return render_template("admin/employees.html", employees=rows, counts=counts,
-                               cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")))
+                               cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")),
+                               missing_reg=_missing_reg())
 
     @app.post("/admin/employees")
     @admin_required
@@ -464,15 +503,23 @@ def create_app(test_config=None):
         if sites.get_site(site_id) is None:
             flash("Pick a site.", "error")
             return redirect(url_for("employees", uid=uid))
+        reg, err = check_reg(request.form.get("reg_no"))
+        if reg and category not in RESIDENT_CATEGORIES:
+            err = "Only residents have a register number."
+        if err:
+            flash(err, "error")
+            return redirect(url_for("employees", uid=uid))
         db = get_db()
         try:
-            cur = db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id) "
-                             "VALUES (?, ?, ?, ?, ?)", (name, uid, category, fmt(now()), site_id))
+            cur = db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id, reg_no) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", (name, uid, category, fmt(now()), site_id, reg))
             db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
             db.commit()
             audit("employee_created", "employees", cur.lastrowid,
-                  {"name": name, "tag_uid": uid, "category": category}, site_id=site_id)
-            flash(f"Added {name} ({CATEGORY_LABELS[category]}) with tag {uid}.", "ok")
+                  {"name": name, "tag_uid": uid, "category": category, "reg_no": reg}, site_id=site_id)
+            flash(f"Added {name} ({CATEGORY_LABELS[category]}) with tag {uid}." + (
+                " Add their register number when you have it." if category in RESIDENT_CATEGORIES and not reg else ""),
+                "ok")
         except sqlite3.IntegrityError:
             flash(f"Tag {uid} is already assigned to someone else.", "error")
         return redirect(url_for("employees"))
@@ -532,7 +579,14 @@ def create_app(test_config=None):
             active = 1 if request.form.get("active") else 0
             category = request.form.get("category", "")
             site_id = request.form.get("location_id", type=int) or emp["location_id"]
-            if not name or not uid:
+            reg, reg_err = check_reg(request.form.get("reg_no"), emp_id)
+            if reg and category not in RESIDENT_CATEGORIES:
+                reg_err = "Only residents have a register number."
+            if emp["reg_no"] and not reg and not reg_err and category in RESIDENT_CATEGORIES:
+                reg_err = "A register number can be corrected but not removed."
+            if reg_err:
+                flash(reg_err, "error")
+            elif not name or not uid:
                 flash("Name and tag are both required.", "error")
             elif category not in CATEGORY_LABELS:
                 flash("Pick a valid category.", "error")
@@ -541,10 +595,12 @@ def create_app(test_config=None):
             else:
                 try:
                     db.execute("UPDATE employees SET name = ?, tag_uid = ?, category = ?, active = ?, "
-                               "location_id = ? WHERE id = ?", (name, uid, category, active, site_id, emp_id))
+                               "location_id = ?, reg_no = ? WHERE id = ?",
+                               (name, uid, category, active, site_id, reg, emp_id))
                     db.execute("DELETE FROM unknown_scans WHERE tag_uid = ?", (uid,))
                     db.commit()
-                    new = {"name": name, "tag_uid": uid, "category": category, "active": active, "location_id": site_id}
+                    new = {"name": name, "tag_uid": uid, "category": category, "active": active, "location_id": site_id,
+                           "reg_no": reg}
                     changes = {k: [emp[k], v] for k, v in new.items() if emp[k] != v}
                     if changes:
                         audit("employee_updated", "employees", emp_id, changes, site_id=site_id)

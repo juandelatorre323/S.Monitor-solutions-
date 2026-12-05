@@ -662,6 +662,7 @@ def init_db(app):
         # Headcount schedule per site: comma-separated HH:MM; blank uses COUNT_TIMES.
         if "count_times" not in {r["name"] for r in db.execute("PRAGMA table_info(locations)")}:
             db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")
+        _migrate_reg_numbers(db)
         db.commit()
     app.teardown_appcontext(close_db)
 
@@ -718,6 +719,46 @@ def _migrate_security(db):
         for col in cols:
             if col.split()[0] not in have:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+
+
+def normalize_reg(raw):
+    """A federal register number as NNNNN-NNN, or None if it isn't one. Accepts 12345678,
+    12345-678 or 12345 678."""
+    import re
+    m = re.fullmatch(r"(\d{5})[-\s]?(\d{3})", str(raw or "").strip())
+    return f"{m.group(1)}-{m.group(2)}" if m else None
+
+
+def check_reg(raw, emp_id=None):
+    """(register number, error). Blank gives (None, None)."""
+    if not str(raw or "").strip():
+        return None, None
+    reg = normalize_reg(raw)
+    if reg is None:
+        return None, f"“{str(raw).strip()[:20]}” isn't a register number. Use 5 digits, a dash, then 3 digits, e.g. 12345-678."
+    other = get_db().execute("SELECT name FROM employees WHERE reg_no = ? AND id IS NOT ?", (reg, emp_id)).fetchone()
+    if other:
+        return None, f"Register number {reg} already belongs to {other['name']}."
+    return reg, None
+
+
+def _migrate_reg_numbers(db):
+    """Register numbers on the resident's own record. Residents without one get the number
+    from their latest religious service or movement plan request, when it's valid and no one
+    else has it."""
+    if "reg_no" not in {r["name"] for r in db.execute("PRAGMA table_info(employees)")}:
+        db.execute("ALTER TABLE employees ADD COLUMN reg_no TEXT")
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_employees_reg ON employees(reg_no) WHERE reg_no IS NOT NULL")
+    marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+    rows = db.execute(
+        f"""SELECT e.id, (SELECT reg_no FROM (SELECT reg_no, created_at FROM religious_requests WHERE employee_id = e.id
+                          UNION ALL SELECT reg_no, created_at FROM itineraries WHERE employee_id = e.id)
+                          ORDER BY created_at DESC LIMIT 1) AS reg
+            FROM employees e WHERE e.reg_no IS NULL AND e.category IN ({marks})""", RESIDENT_CATEGORIES).fetchall()
+    for r in rows:
+        reg = normalize_reg(r["reg"])
+        if reg and not db.execute("SELECT 1 FROM employees WHERE reg_no = ?", (reg,)).fetchone():
+            db.execute("UPDATE employees SET reg_no = ? WHERE id = ?", (reg, r["id"]))
 
 
 def normalize_uid(raw):
