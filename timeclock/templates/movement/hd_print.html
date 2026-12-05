@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home detention plan · {{ hd.name }}</title>
+<style>
+  body { font-family: "Times New Roman", serif; max-width: 7.5in; margin: .4in auto; padding: 0 16px; color: #000; background: #fff; font-size: 15px; }
+  h1 { text-align: center; font-size: 19px; margin: 0 0 1rem; }
+  .f { display: flex; gap: .5rem; margin: .5rem 0; width: 60%; font-weight: bold; }
+  .f b { flex: 1; border-bottom: 1px solid #000; font-weight: normal; padding-left: .3rem; }
+  .modes { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; align-items: center; margin: .8rem 0; }
+  .modes .on { border: 2px solid #000; border-radius: 50%; padding: 0 .5rem; }
+  table { width: 100%; border-collapse: collapse; margin-top: .6rem; }
+  th { text-align: left; border-bottom: 1px solid #000; font-weight: normal; padding: .2rem; }
+  td { padding: .25rem .2rem; border-bottom: 1px solid #000; height: 1.3rem; }
+  td.t { width: 4.5rem; text-align: center; }
+  .sign { display: flex; gap: 2rem; margin-top: 1.6rem; }
+  .sign span { flex: 2; display: flex; gap: .4rem; } .sign span.d { flex: 1; }
+  .sign b { flex: 1; border-bottom: 1px solid #000; font-weight: normal; font-size: 12px; }
+  ul { margin-top: 1.4rem; }
+  @media print { button { display: none; } body { margin: 0 auto; } }
+</style>
+</head>
+<body>
+<p><button onclick="window.print()">Print</button></p>
+<h1>HOME DETENTION ACCOUNTABILITY MOVEMENT PLAN</h1>
+<div class="f">Name: <b>{{ hd.name }}</b></div>
+<div class="f">REG#: <b>{{ hd.reg_no }}</b></div>
+<div class="f">Date: <b>{{ (hd.plan_date ~ 'T00:00:00')|dt('date') }}</b></div>
+<div class="modes">Mode of Transportation: <small>(circle ALL that apply)</small>
+  {% for m in modes %}<span class="{{ 'on' if m in chosen }}">{{ m|upper }}</span>{% endfor %}</div>
+<table>
+  <tr><th colspan="2">TIME<br>Arrival / Departure</th><th>LOCATION &amp; ADDRESS</th><th>TELEPHONE NUMBER</th></tr>
+  <tr><td class="t"></td><td class="t">{{ hd.depart_time }}</td><td>Home – {{ hd.home_address }}</td><td>{{ hd.home_phone }}</td></tr>
+  {% for s in stops %}<tr><td class="t">{{ s.arrive }}</td><td class="t">{{ s.depart }}</td><td>{{ s.location }} – {{ s.address }}</td><td>{{ s.phone }}</td></tr>{% endfor %}
+  {% for _ in range(blanks) %}<tr><td class="t"></td><td class="t"></td><td></td><td></td></tr>{% endfor %}
+  <tr><td class="t">{{ hd.return_time }}</td><td class="t"></td><td>Home – {{ hd.home_address }}</td><td>{{ hd.home_phone }}</td></tr>
+</table>
+<div class="sign"><span>Resident Signature: <b>{% if hd.resident_signed %}Signature recorded in the system by {{ hd.signed_recorded_by }}{% endif %}</b></span>
+  <span class="d">Date: <b>{{ hd.signed_at|dt('date') if hd.signed_at else '' }}</b></span></div>
+<div class="sign"><span>Approval (Case Manager): <b>{% if hd.approved_by %}Approved in the system by {{ hd.approved_by }}{% endif %}</b></span>
+  <span class="d">Date: <b>{{ hd.approved_at|dt('date') if hd.approved_at else '' }}</b></span></div>
+<ul>{% for r in rules %}<li>{{ r }}</li>{% endfor %}</ul>
+</body>
+</html>

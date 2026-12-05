@@ -198,6 +198,59 @@ CREATE TRIGGER IF NOT EXISTS itinerary_calls_no_update BEFORE UPDATE ON itinerar
 CREATE TRIGGER IF NOT EXISTS itinerary_calls_no_delete BEFORE DELETE ON itinerary_calls
     BEGIN SELECT RAISE(ABORT, 'Call-ins are append-only.'); END;
 
+-- Home Detention Accountability Movement Plans: leave home, up to 12 stops, back home. Each
+-- has its own movement plan. It must be approved before the resident leaves; after that,
+-- changes are only made when the resident calls for approval before moving, and each one is
+-- kept in hd_changes with the plan before and after.
+CREATE TABLE IF NOT EXISTS hd_plans (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id             INTEGER NOT NULL UNIQUE REFERENCES movement_plans(id),
+    employee_id         INTEGER NOT NULL REFERENCES employees(id),
+    reg_no              TEXT NOT NULL DEFAULT '',
+    transport           TEXT NOT NULL,            -- comma-separated, all that apply
+    home_address        TEXT NOT NULL,
+    home_phone          TEXT NOT NULL DEFAULT '',
+    resident_signed     INTEGER NOT NULL DEFAULT 0,
+    signed_recorded_by  TEXT,
+    signed_at           TEXT,
+    approved_by         TEXT,
+    approved_at         TEXT,
+    created_by          TEXT NOT NULL,
+    created_at          TEXT NOT NULL,
+    updated_by          TEXT,
+    updated_at          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_hd_plans_emp ON hd_plans(employee_id);
+CREATE TRIGGER IF NOT EXISTS hd_plans_no_delete BEFORE DELETE ON hd_plans
+    BEGIN SELECT RAISE(ABORT, 'Home detention plans are cancelled, never deleted.'); END;
+
+CREATE TABLE IF NOT EXISTS hd_stops (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    hd_id     INTEGER NOT NULL REFERENCES hd_plans(id),
+    seq       INTEGER NOT NULL,
+    arrive    TEXT NOT NULL,
+    depart    TEXT NOT NULL,
+    location  TEXT NOT NULL,
+    address   TEXT NOT NULL DEFAULT '',
+    phone     TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_hd_stops ON hd_stops(hd_id, seq);
+
+CREATE TABLE IF NOT EXISTS hd_changes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    hd_id        INTEGER NOT NULL REFERENCES hd_plans(id),
+    called_at    TEXT NOT NULL,      -- when the resident called the RRC
+    reason       TEXT NOT NULL,
+    before       TEXT NOT NULL,      -- JSON: times, transport and stops before the change
+    after        TEXT NOT NULL,
+    approved_by  TEXT NOT NULL,
+    recorded_at  TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS hd_changes_no_update BEFORE UPDATE ON hd_changes
+    BEGIN SELECT RAISE(ABORT, 'Approved changes are append-only.'); END;
+CREATE TRIGGER IF NOT EXISTS hd_changes_no_delete BEFORE DELETE ON hd_changes
+    BEGIN SELECT RAISE(ABORT, 'Approved changes are append-only.'); END;
+
 -- One row per resident departure (their Offsite punch). Opened automatically, closed
 -- when they scan Onsite again. eta is NULL when no approved movement plan matched.
 CREATE TABLE IF NOT EXISTS eta_log (

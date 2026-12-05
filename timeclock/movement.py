@@ -19,7 +19,16 @@ comments), then arrive back. The resident acknowledges the conditions statement 
 Manager / APD / PD approves. Work followed by community time in the same trip needs a program
 director exception. Each itinerary creates its own movement plan for the ETA Log. Calls from
 the resident while out are logged (append-only).
+
+Home Detention Accountability Movement Plans: the paper form for Home Detention Residents.
+Leave home, up to 12 stops (arrive, depart, location and address, phone), back home, with
+every mode of transportation that applies. The resident signs and a Case Manager approves,
+and it must be approved before the resident leaves. After approval the plan is only changed
+when the resident calls the RRC for approval before the location change: any staff member on
+duty records the call, the reason and the new plan, and each change is kept (append-only)
+with the plan before and after. Stops already made can't be changed.
 """
+import json
 import re
 from datetime import datetime, timedelta
 
@@ -58,6 +67,11 @@ CONDITIONS = [
 RETURN_RULE = ("Residents are required to return to the facility after work, prior to checking out for any "
                "community or social time. The Program Director is the approving authority for any exceptions "
                "allowing residents to not return to the facility prior to any community or social time.")
+HD_MAX_STOPS = 12
+HD_RULES = ["The resident MUST have an approved itinerary prior to date or movement.",
+            "The resident MUST call the RRC for approval of any changes to this approved Accountability "
+            "Movement Plan PRIOR to location change."]
+HD_CATEGORY = "home_detention_resident"
 IT_FIELDS = ("reg_no", "transport", "resident_ack", "pd_exception", "pd_name", "pd_reason")
 RR_FIELDS = ("reg_no", "church", "phone", "address", "city_state_zip", "transport", "with_whom", "service_start",
              "resident_signed", "notes")
@@ -255,6 +269,9 @@ def register(app, staff_required, current_staff):
         linked = get_db().execute("SELECT id FROM itineraries WHERE plan_id = ?", (plan_id,)).fetchone()
         if linked:                       # kept in step with its itinerary
             return redirect(url_for("itinerary_view", iid=linked["id"]))
+        linked = get_db().execute("SELECT id FROM hd_plans WHERE plan_id = ?", (plan_id,)).fetchone()
+        if linked:                       # kept in step with its home detention plan
+            return redirect(url_for("hd_view", hid=linked["id"]))
         if request.method == "POST":
             if not can_edit():
                 abort(403)
@@ -767,3 +784,346 @@ def register(app, staff_required, current_staff):
         return render_template("movement/itinerary_print.html", it=it, stops=stops,
                                blanks=max(0, MAX_STOPS - len(stops)), modes=TRANSPORT_MODES, purposes=STOP_PURPOSES,
                                conditions=CONDITIONS, return_rule=RETURN_RULE, facility=sites.get_site(it["location_id"]))
+
+    # ---------------------------------------------------------------- home detention movement plans
+
+    def hd_residents(include_id=None):
+        where, args = sites.scope("location_id")
+        return get_db().execute(
+            f"""SELECT id, name, category FROM employees WHERE category = ? AND (active = 1 OR id = ?){where}
+                ORDER BY name COLLATE NOCASE""", (HD_CATEGORY, include_id or 0, *args)).fetchall()
+
+    def get_hd(hid):
+        hd = get_db().execute(
+            """SELECT h.*, m.plan_date, m.depart_time, m.return_time, m.status, e.name, e.category, e.location_id
+               FROM hd_plans h JOIN movement_plans m ON m.id = h.plan_id
+               JOIN employees e ON e.id = h.employee_id WHERE h.id = ?""", (hid,)).fetchone()
+        if hd is None:
+            abort(404)
+        sites.require(hd["location_id"])
+        return hd
+
+    def hd_stops(hid):
+        return [{k: r[k] for k in ("arrive", "depart", "location", "address", "phone")} for r in get_db().execute(
+            "SELECT * FROM hd_stops WHERE hd_id = ? ORDER BY seq", (hid,))]
+
+    def approved_home(emp_id):
+        """The resident's approved residence from Verifications, if there is one."""
+        return get_db().execute(
+            """SELECT address, phone FROM vf_records WHERE employee_id = ? AND kind = 'home' AND status = 'APPROVED'
+               ORDER BY id DESC LIMIT 1""", (emp_id,)).fetchone() if emp_id else None
+
+    def hm_now():
+        return now().strftime("%Y-%m-%d %H:%M")
+
+    def hd_started(hd):
+        return f"{hd['plan_date']} {hd['depart_time']}" <= hm_now()
+
+    def hd_over(hd):
+        return f"{hd['plan_date']} {hd['return_time']}" <= hm_now()
+
+    def read_hd(fixed=None):
+        """Validate the form. `fixed` (an approved plan) keeps the resident, date and Reg. # as they are."""
+        f = request.form
+        v = {k: f.get(k, "").strip() for k in ("employee_id", "plan_date", "depart_time", "return_time", "status",
+                                                 "reg_no", "home_address", "home_phone")}
+        v["transport"] = ", ".join(m for m in TRANSPORT_MODES if m in f.getlist("transport"))
+        v["resident_signed"] = 1 if f.get("resident_signed") else 0
+        errors = []
+        if fixed:
+            v.update({k: fixed[k] for k in ("employee_id", "plan_date", "reg_no", "status", "resident_signed")})
+        else:
+            try:
+                v["employee_id"] = int(v["employee_id"])
+            except ValueError:
+                v["employee_id"] = None
+            emp = get_db().execute("SELECT category, location_id FROM employees WHERE id = ?",
+                                   (v["employee_id"],)).fetchone() if v["employee_id"] else None
+            if emp is None or emp["category"] != HD_CATEGORY or not sites.in_scope(emp["location_id"]):
+                errors.append("Pick a Home Detention Resident.")
+            else:
+                reg_for(v, errors)
+            try:
+                datetime.strptime(v["plan_date"], "%Y-%m-%d")
+            except ValueError:
+                errors.append("Pick the date.")
+            if v["status"] not in STATUSES:
+                errors.append("Pick a status.")
+        if not v["transport"]:
+            errors.append("Circle at least one mode of transportation.")
+        if not v["home_address"]:
+            errors.append("Enter the home address.")
+        for key, label in (("depart_time", "Leave home"), ("return_time", "Arrive back home")):
+            if not _HHMM.match(v[key]):
+                errors.append(f"{label} time must be 24-hour HH:MM.")
+        stops = []
+        for i in range(1, HD_MAX_STOPS + 1):
+            row = {k: f.get(f"s{i}_{k}", "").strip() for k in ("arrive", "depart", "location", "address", "phone")}
+            if not any(row.values()):
+                continue
+            n = len(stops) + 1
+            for key, limit in (("location", 120), ("address", 200), ("phone", 40)):
+                row[key] = row[key][:limit]
+            if not (_HHMM.match(row["arrive"]) and _HHMM.match(row["depart"])):
+                errors.append(f"Stop {n}: arrival and departure must be 24-hour HH:MM.")
+            if not row["location"] or not row["address"]:
+                errors.append(f"Stop {n}: enter the location and its address.")
+            if not row["phone"]:
+                errors.append(f"Stop {n}: enter the telephone number.")
+            stops.append(row)
+        if not stops:
+            errors.append("Add at least one stop.")
+        times = [v["depart_time"]] + [t for st in stops for t in (st["arrive"], st["depart"])] + [v["return_time"]]
+        if stops and all(_HHMM.match(t) for t in times) and (
+                any(b < a for a, b in zip(times, times[1:])) or v["return_time"] <= v["depart_time"]):
+            errors.append("The times must run in order: leave home, each stop in turn, then back home.")
+        for key, limit in (("home_address", 200), ("home_phone", 40)):
+            v[key] = v[key][:limit]
+        return v, stops, errors
+
+    def hd_plan_values(v, stops):
+        first, more = stops[0], len(stops) - 1
+        return {"employee_id": v["employee_id"], "plan_date": v["plan_date"], "depart_time": v["depart_time"],
+                "return_time": v["return_time"],
+                "destination": first["location"] + (f" + {more} more stop{'s' if more > 1 else ''}" if more else ""),
+                "address": first["address"], "purpose": "Other", "transport": v["transport"][:100],
+                "contact_phone": first["phone"],
+                "notes": "Home detention plan: " + "; ".join(
+                    f"{st['arrive']}-{st['depart']} {st['location']}, {st['address']}" for st in stops),
+                "status": v["status"]}
+
+    def save_hd(hid, plan_id, v, stops, by, at):
+        db = get_db()
+        pv = hd_plan_values(v, stops)
+        db.execute(f"""UPDATE movement_plans SET {", ".join(k + " = ?" for k in FIELDS)}, updated_by = ?,
+                       updated_at = ? WHERE id = ?""", (*(pv[k] for k in FIELDS), by, at, plan_id))
+        db.execute("DELETE FROM hd_stops WHERE hd_id = ?", (hid,))
+        for n, st in enumerate(stops, 1):
+            db.execute("""INSERT INTO hd_stops (hd_id, seq, arrive, depart, location, address, phone)
+                          VALUES (?, ?, ?, ?, ?, ?, ?)""", (hid, n, st["arrive"], st["depart"], st["location"],
+                                                            st["address"], st["phone"]))
+
+    def approval_check(v, errors, was_approved=False):
+        """Approval needs the resident's signature and must come before the resident leaves."""
+        if v["status"] == "APPROVED" and not was_approved:
+            if not v["resident_signed"]:
+                errors.append("The resident must sign the plan before it's approved.")
+            if f"{v['plan_date']} {v['depart_time']}" <= hm_now():
+                errors.append("A plan must be approved before the resident leaves. This one's leave time has "
+                              "passed, so it can't be approved now.")
+
+    def render_hd(hd=None, v=None, stops=None, **kw):
+        v = v or {}
+        rows = list(stops or []) + [{} for _ in range(HD_MAX_STOPS - len(stops or []))]
+        changes = [(c, json.loads(c["before"]), json.loads(c["after"])) for c in get_db().execute(
+            "SELECT * FROM hd_changes WHERE hd_id = ? ORDER BY called_at DESC, id DESC", (hd["id"],))] if hd else []
+        approved = bool(hd) and hd["status"] == "APPROVED"
+        over = bool(hd) and hd_over(hd)
+        return render_template(
+            "movement/hd_form.html", hd=hd, v=v, rows=rows, changes=changes, residents=hd_residents(
+                v.get("employee_id")), statuses=STATUSES, modes=TRANSPORT_MODES, mode_help=TRANSPORT_HELP,
+            rules=HD_RULES, over=over, approved=approved, editor=can_edit(),
+            # Before approval only Case Managers edit; once approved, any staff member can record a
+            # change the resident called in for, until the plan is over.
+            editable=not over and (approved or can_edit()) and (not hd or hd["status"] != "CANCELLED"),
+            home=approved_home(v.get("employee_id")), now_hm=now().strftime("%H:%M"),
+            today=now().strftime("%Y-%m-%d"), **kw)
+
+    @app.get("/movement/home-detention")
+    @staff_required
+    def hd_log():
+        emp_id = request.args.get("employee", type=int)
+        start = request.args.get("start", "")
+        end = request.args.get("end", "")
+        if not any(k in request.args for k in ("employee", "start", "end")):
+            start = (now() - timedelta(days=7)).strftime("%Y-%m-%d")
+            end = (now() + timedelta(days=14)).strftime("%Y-%m-%d")
+        where, args = sites.scope("e.location_id")
+        sql = ["""SELECT h.*, m.plan_date, m.depart_time, m.return_time, m.status, e.name, e.location_id,
+                         (SELECT COUNT(*) FROM hd_stops s WHERE s.hd_id = h.id) AS stops,
+                         (SELECT location FROM hd_stops s WHERE s.hd_id = h.id ORDER BY seq LIMIT 1) AS first_stop,
+                         (SELECT COUNT(*) FROM hd_changes c WHERE c.hd_id = h.id) AS changes
+                  FROM hd_plans h JOIN movement_plans m ON m.id = h.plan_id
+                  JOIN employees e ON e.id = h.employee_id WHERE 1=1""" + where]
+        params = list(args)
+        for cond, val in (("h.employee_id = ?", emp_id), ("m.plan_date >= ?", start), ("m.plan_date <= ?", end)):
+            if val:
+                sql.append("AND " + cond)
+                params.append(val)
+        sql.append("ORDER BY m.plan_date DESC, m.depart_time DESC LIMIT 2000")
+        rows = get_db().execute(" ".join(sql), params).fetchall()
+        # Home detention residents going out today without an approved plan.
+        today = now().strftime("%Y-%m-%d")
+        swhere, sargs = sites.scope("location_id")
+        unapproved = get_db().execute(
+            f"""SELECT e.id, e.name, m.depart_time, h.id AS hid, m.status FROM hd_plans h
+                JOIN movement_plans m ON m.id = h.plan_id JOIN employees e ON e.id = h.employee_id
+                WHERE m.plan_date = ? AND m.status = 'PENDING'{where} ORDER BY m.depart_time""",
+            [today, *args]).fetchall()
+        return render_template("movement/hd_log.html", rows=rows, unapproved=unapproved,
+                               residents=hd_residents(), statuses=STATUSES, editable=can_edit(),
+                               f={"employee": emp_id, "start": start, "end": end})
+
+    @app.route("/movement/home-detention/new", methods=["GET", "POST"])
+    @staff_required
+    def hd_new():
+        if not can_edit():
+            abort(403)
+        if request.method == "POST":
+            v, stops, errors = read_hd()
+            approval_check(v, errors)
+            if errors:
+                for e in errors:
+                    flash(e, "error")
+                return render_hd(v=v, stops=stops)
+            db, at, by = get_db(), fmt(now()), who()
+            pv = hd_plan_values(v, stops)
+            plan_id = db.execute(
+                f"""INSERT INTO movement_plans ({", ".join(FIELDS)}, created_by, created_at)
+                    VALUES ({", ".join("?" * len(FIELDS))}, ?, ?)""", (*(pv[k] for k in FIELDS), by, at)).lastrowid
+            signed = (by, at) if v["resident_signed"] else (None, None)
+            approved = (by, at) if v["status"] == "APPROVED" else (None, None)
+            hid = db.execute(
+                """INSERT INTO hd_plans (plan_id, employee_id, reg_no, transport, home_address, home_phone,
+                   resident_signed, signed_recorded_by, signed_at, approved_by, approved_at, created_by, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (plan_id, v["employee_id"], v["reg_no"], v["transport"], v["home_address"], v["home_phone"],
+                 v["resident_signed"], *signed, *approved, by, at)).lastrowid
+            save_hd(hid, plan_id, v, stops, by, at)
+            assign_reg(v["employee_id"], v["reg_no"])
+            db.commit()
+            audit("hd_created", "hd_plans", hid, {**v, "stops": stops, "plan_id": plan_id},
+                  site_id=sites.employee_site(v["employee_id"]))
+            flash("Home detention plan added. It also shows in Movement Plans.", "ok")
+            return redirect(url_for("hd_view", hid=hid))
+        emp_id = request.args.get("resident", type=int)
+        v = {"employee_id": emp_id, "plan_date": (now() + timedelta(days=1)).strftime("%Y-%m-%d"),
+             "status": "PENDING"}
+        stops = []
+        copy_id = request.args.get("copy", type=int)
+        if copy_id:
+            src = get_hd(copy_id)
+            v.update({k: src[k] for k in ("employee_id", "depart_time", "return_time", "reg_no", "transport",
+                                          "home_address", "home_phone")})
+            stops = hd_stops(copy_id)
+        elif emp_id:
+            v["reg_no"] = resident_reg(emp_id)
+        home = approved_home(v.get("employee_id"))
+        if home and not v.get("home_address"):
+            v.update(home_address=home["address"], home_phone=home["phone"])
+        return render_hd(v=v, stops=stops)
+
+    @app.route("/movement/home-detention/<int:hid>", methods=["GET", "POST"])
+    @staff_required
+    def hd_view(hid):
+        hd = get_hd(hid)
+        old_stops = hd_stops(hid)
+        if request.method == "GET":
+            return render_hd(hd=hd, v=dict(hd), stops=old_stops)
+        if hd_over(hd):
+            flash("This plan is over, so it can't be changed.", "error")
+            return redirect(url_for("hd_view", hid=hid))
+        db, at, by = get_db(), fmt(now()), who()
+        if hd["status"] == "APPROVED":
+            return hd_change(hd, old_stops, at, by)
+        if not can_edit():
+            abort(403)
+        v, stops, errors = read_hd()
+        approval_check(v, errors)
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_hd(hd=hd, v=v, stops=stops)
+        signed = ((hd["signed_recorded_by"], hd["signed_at"]) if hd["resident_signed"] else (by, at)) \
+            if v["resident_signed"] else (None, None)
+        approved = (by, at) if v["status"] == "APPROVED" else (None, None)
+        db.execute("""UPDATE hd_plans SET employee_id = ?, reg_no = ?, transport = ?, home_address = ?, home_phone = ?,
+                      resident_signed = ?, signed_recorded_by = ?, signed_at = ?, approved_by = ?, approved_at = ?,
+                      updated_by = ?, updated_at = ? WHERE id = ?""",
+                   (v["employee_id"], v["reg_no"], v["transport"], v["home_address"], v["home_phone"],
+                    v["resident_signed"], *signed, *approved, by, at, hid))
+        save_hd(hid, hd["plan_id"], v, stops, by, at)
+        assign_reg(v["employee_id"], v["reg_no"])
+        db.commit()
+        changes = {k: [hd[k], v[k]] for k in ("employee_id", "plan_date", "depart_time", "return_time", "status",
+                                               "reg_no", "transport", "home_address", "home_phone",
+                                               "resident_signed") if hd[k] != v[k]}
+        if old_stops != stops:
+            changes["stops"] = [old_stops, stops]
+        if changes:
+            audit("hd_updated", "hd_plans", hid, changes, site_id=hd["location_id"])
+        flash("Plan approved." if v["status"] == "APPROVED" else "Plan saved.", "ok")
+        return redirect(url_for("hd_view", hid=hid))
+
+    def hd_change(hd, old_stops, at, by):
+        """A change to an approved plan, called in by the resident before the location change."""
+        hid = hd["id"]
+        f = request.form
+        if f.get("action") == "cancel":                       # Case Managers can still cancel it
+            if not can_edit():
+                abort(403)
+            reason = f.get("change_reason", "").strip()[:300]
+            if not reason:
+                flash("Give the reason for cancelling.", "error")
+                return redirect(url_for("hd_view", hid=hid))
+            get_db().execute("UPDATE movement_plans SET status = 'CANCELLED', updated_by = ?, updated_at = ? "
+                             "WHERE id = ?", (by, at, hd["plan_id"]))
+            get_db().execute("UPDATE hd_plans SET updated_by = ?, updated_at = ? WHERE id = ?", (by, at, hid))
+            get_db().commit()
+            audit("hd_updated", "hd_plans", hid, {"status": ["APPROVED", "CANCELLED"], "reason": reason},
+                  site_id=hd["location_id"])
+            flash("Plan cancelled.", "ok")
+            return redirect(url_for("hd_view", hid=hid))
+        v, stops, errors = read_hd(fixed=hd)
+        reason = f.get("change_reason", "").strip()[:300]
+        call = f.get("called_at", "").strip()
+        if not reason:
+            errors.append("Say what the resident asked to change and why.")
+        if not _HHMM.match(call):
+            errors.append("Enter the time the resident called, 24-hour HH:MM.")
+        else:
+            called_at = f"{hd['plan_date'] if hd['plan_date'] <= now().strftime('%Y-%m-%d') else now().strftime('%Y-%m-%d')} {call}"
+            if called_at > hm_now():
+                errors.append("The call time can't be in the future.")
+        # Movements already made stay as they were: the call must come before the location change.
+        current = hm_now()
+        if hd_started(hd) and v["depart_time"] != hd["depart_time"]:
+            errors.append("The resident has already left home, so the leave time can't change.")
+        for i, st in enumerate(old_stops):
+            if f"{hd['plan_date']} {st['arrive']}" <= current and (i >= len(stops) or stops[i] != st):
+                errors.append(f"Stop {i + 1} ({st['location']}) has already started, so it can't be changed. "
+                              "Changes must be called in before the location change.")
+        for i, st in enumerate(stops):
+            if (i >= len(old_stops) or old_stops[i] != st) and f"{hd['plan_date']} {st['arrive']}" <= current:
+                errors.append(f"Stop {i + 1} ({st['location']}): a new or changed stop must start later than now.")
+        before = {"depart_time": hd["depart_time"], "return_time": hd["return_time"], "transport": hd["transport"],
+                  "home_address": hd["home_address"], "home_phone": hd["home_phone"], "stops": old_stops}
+        after = {k: v[k] for k in ("depart_time", "return_time", "transport", "home_address", "home_phone")}
+        after["stops"] = stops
+        if not errors and before == after:
+            errors.append("Nothing changed.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            return render_hd(hd=hd, v={**dict(hd), **v}, stops=stops, change_reason=reason, called=call)
+        db = get_db()
+        db.execute("""UPDATE hd_plans SET transport = ?, home_address = ?, home_phone = ?, updated_by = ?,
+                      updated_at = ? WHERE id = ?""", (v["transport"], v["home_address"], v["home_phone"], by, at, hid))
+        save_hd(hid, hd["plan_id"], v, stops, by, at)
+        cid = db.execute("""INSERT INTO hd_changes (hd_id, called_at, reason, before, after, approved_by, recorded_at)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                         (hid, called_at.replace(" ", "T") + ":00", reason, json.dumps(before), json.dumps(after),
+                          by, at)).lastrowid
+        db.commit()
+        audit("hd_change_approved", "hd_changes", cid, {"plan": hid, "called_at": called_at, "reason": reason,
+                                                       "before": before, "after": after}, site_id=hd["location_id"])
+        flash("Change approved and recorded. The plan stays approved.", "ok")
+        return redirect(url_for("hd_view", hid=hid))
+
+    @app.get("/movement/home-detention/<int:hid>/print")
+    @staff_required
+    def hd_print(hid):
+        hd = get_hd(hid)
+        stops = hd_stops(hid)
+        return render_template("movement/hd_print.html", hd=hd, stops=stops, blanks=max(0, HD_MAX_STOPS - len(stops)),
+                               modes=TRANSPORT_MODES, chosen=hd["transport"].split(", "), rules=HD_RULES)

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Home Detention Movement Plans{% endblock %}
+{% block content %}
+{% include "movement/_tabs.html" %}
+{% set show_site = sites_list|length > 1 and not current_site %}
+<div class="row space-between">
+  <h1>Home Detention Accountability Movement Plans</h1>
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('hd_new') }}">+ New plan</a>{% endif %}
+</div>
+<p class="muted">Each Home Detention Resident needs an approved plan before they leave home: every stop with arrival
+  and departure times, the address and phone, and how they're travelling. Changes to an approved plan must be called
+  in to the RRC and approved before the location change; each one is kept with the plan before and after.
+  {% if not editable %}Only Case Managers and the admin can add or approve plans; any staff member can record an approved change.{% endif %}</p>
+
+{% if unapproved %}
+<section class="card danger">
+  <h2>Not approved, going out today ({{ unapproved|length }})</h2>
+  <table>
+    <tr><th>Resident</th><th>Leaves home</th><th></th></tr>
+    {% for u in unapproved %}
+    <tr><td><strong>{{ u.name }}</strong></td><td>{{ u.depart_time }}</td>
+      <td class="actions"><a class="btn small primary" href="{{ url_for('hd_view', hid=u.hid) }}">Review</a></td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<form method="get" class="card row">
+  <label class="grow">Resident <select name="employee"><option value="">All home detention residents</option>
+    {% for p in residents %}<option value="{{ p.id }}" {{ 'selected' if f.employee == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Show</button>
+</form>
+
+<section class="card">
+  <table>
+    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Stops</th><th>Leave / back home</th>
+      <th>Transport</th><th>Status</th><th>Signed</th><th>Changes</th></tr>
+    {% for r in rows %}
+    <tr>
+      <td><a href="{{ url_for('hd_view', hid=r.id) }}">{{ (r.plan_date ~ 'T00:00:00')|dt('date') }}</a></td>
+      <td><strong>{{ r.name }}</strong><br><small class="muted" style="white-space:nowrap">Reg. {{ r.reg_no }}</small></td>
+      {% if show_site %}<td>{{ site_names[r.location_id] }}</td>{% endif %}
+      <td>{{ r.first_stop }}{% if r.stops > 1 %} <small class="muted">+ {{ r.stops - 1 }} more</small>{% endif %}</td>
+      <td>{{ r.depart_time }} – {{ r.return_time }}</td>
+      <td>{{ r.transport }}</td>
+      <td><span class="tag status-{{ r.status|lower }}">{{ statuses[r.status] }}</span></td>
+      <td>{{ 'Yes' if r.resident_signed else 'No' }}</td>
+      <td>{{ r.changes or '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">No plans in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

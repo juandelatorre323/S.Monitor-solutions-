@@ -1834,3 +1834,103 @@ def test_register_numbers(client, app):
         assert get_db().execute("SELECT reg_no FROM employees WHERE id = 3").fetchone()[0] == "55555-666"
         assert get_db().execute("SELECT reg_no FROM religious_requests").fetchone()[0] == "11111-223"
     assert "Residents without a register number" not in client.get("/admin/employees").get_data(as_text=True)
+
+
+def hd_form(**kw):
+    from timeclock.db import now
+    d = {"employee_id": "3", "reg_no": "77777-888", "plan_date": (now() + timedelta(days=1)).strftime("%Y-%m-%d"),
+         "transport": ["Bus", "Walk"], "home_address": "4 Elm Ave, Riverside", "home_phone": "951-555-0123",
+         "depart_time": "08:00", "return_time": "14:00", "status": "PENDING",
+         "s1_arrive": "08:30", "s1_depart": "10:00", "s1_location": "Valley Clinic", "s1_address": "8 Oak Ave",
+         "s1_phone": "951-555-0111",
+         "s2_arrive": "10:30", "s2_depart": "11:00", "s2_location": "Rite Pharmacy", "s2_address": "9 Pine St",
+         "s2_phone": "951-555-0144"}
+    d.update(kw)
+    return d
+
+
+def test_home_detention_movement_plans(client, app):
+    from timeclock.db import fmt, now
+    token = _acct_setup(client, app, "")                                 # Ivy=1 in house, Hal=3 home detention
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/movement/home-detention")
+    html = cal.get("/movement/home-detention/new").get_data(as_text=True)
+    assert "Hal" in html and ">Ivy<" not in html and "MUST call the RRC" in html
+
+    # validation: home detention only, at least one mode, time order, signature before approval
+    html = cal.post("/movement/home-detention/new", data={**hd_form(employee_id="1", transport=[], s2_arrive="09:00"),
+                                                         "csrf": ct}).get_data(as_text=True)
+    assert "Pick a Home Detention Resident" in html and "at least one mode" in html and "must run in order" in html
+    assert "must sign" in cal.post("/movement/home-detention/new", data={**hd_form(status="APPROVED"), "csrf": ct}
+                                   ).get_data(as_text=True)
+    r = cal.post("/movement/home-detention/new", data={**hd_form(status="APPROVED", resident_signed="1"), "csrf": ct})
+    assert r.headers["Location"].endswith("/movement/home-detention/1")
+    with app.app_context():
+        db = get_db()
+        hd = db.execute("SELECT * FROM hd_plans").fetchone()
+        plan = db.execute("SELECT * FROM movement_plans WHERE id = ?", (hd["plan_id"],)).fetchone()
+        assert db.execute("SELECT reg_no FROM employees WHERE id = 3").fetchone()[0] == "77777-888"
+    assert hd["transport"] == "Bus, Walk" and hd["approved_by"] == "Cal" and hd["signed_recorded_by"] == "Cal"
+    assert plan["status"] == "APPROVED" and plan["destination"] == "Valley Clinic + 1 more stop"
+    assert cal.get(f"/movement/{plan['id']}").headers["Location"].endswith("/movement/home-detention/1")
+
+    # a plan whose leave time has passed can't be approved
+    past = hd_form(plan_date=now().strftime("%Y-%m-%d"), depart_time="00:00", s1_arrive="00:00", s1_depart="00:00",
+                   s2_arrive="00:00", s2_depart="00:00", return_time="23:59", status="APPROVED", resident_signed="1")
+    if now().strftime("%H:%M") > "00:00":
+        assert "approved before the resident leaves" in cal.post("/movement/home-detention/new",
+                                                                 data={**past, "csrf": ct}).get_data(as_text=True)
+
+    # an approved plan is changed only through a called-in change, by any staff member
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/movement/home-detention/1")
+    changed = hd_form(s2_location="CVS Pharmacy", s2_address="1 Main St")
+    html = sue.post("/movement/home-detention/1", data={**changed, "csrf": st}).get_data(as_text=True)
+    assert "what the resident asked to change" in html
+    hm = now().strftime("%H:%M")
+    r = sue.post("/movement/home-detention/1", data={**changed, "called_at": hm,
+                                                     "change_reason": "Prescription moved to CVS", "csrf": st})
+    assert r.status_code == 302
+    assert "Nothing changed" in sue.post("/movement/home-detention/1", data={
+        **changed, "called_at": hm, "change_reason": "again", "csrf": st}).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM hd_changes").fetchone()
+        assert c["approved_by"] == "Sue" and "Rite Pharmacy" in c["before"] and "CVS Pharmacy" in c["after"]
+        assert db.execute("SELECT status FROM movement_plans WHERE id = ?", (hd["plan_id"],)).fetchone()[0] == "APPROVED"
+        with pytest.raises(Exception):
+            db.execute("DELETE FROM hd_changes")
+        with pytest.raises(Exception):
+            db.execute("DELETE FROM hd_plans")
+        # the resident has now left home: the leave time and stops already started can't change
+        db.execute("UPDATE movement_plans SET plan_date = ?, depart_time = '00:00' WHERE id = ?",
+                   (now().strftime("%Y-%m-%d"), hd["plan_id"]))
+        db.execute("UPDATE hd_stops SET arrive = '00:01', depart = '00:02' WHERE seq = 1")
+        db.execute("UPDATE hd_stops SET arrive = '23:57', depart = '23:58' WHERE seq = 2")
+        db.execute("UPDATE movement_plans SET return_time = '23:59' WHERE id = ?", (hd["plan_id"],))
+        db.commit()
+    if "00:02" < now().strftime("%H:%M") < "23:57":
+        same = dict(plan_date=now().strftime("%Y-%m-%d"), s1_arrive="00:01", s1_depart="00:02", s2_arrive="23:57",
+                    s2_depart="23:58", return_time="23:59", s2_location="CVS Pharmacy", s2_address="1 Main St")
+        moved = hd_form(**{**same, "depart_time": "00:01", "s1_location": "Other Clinic"})
+        html = sue.post("/movement/home-detention/1", data={**moved, "called_at": hm, "change_reason": "x",
+                                                            "csrf": st}).get_data(as_text=True)
+        assert "already left home" in html and "already started" in html
+        # a later stop that hasn't started can still be changed
+        ok = hd_form(**{**same, "depart_time": "00:00", "s2_location": "Walgreens"})
+        r = sue.post("/movement/home-detention/1", data={**ok, "called_at": hm, "change_reason": "Store closed",
+                                                         "csrf": st})
+        assert r.status_code == 302
+    html = sue.get("/movement/home-detention/1").get_data(as_text=True)
+    assert "Prescription moved to CVS" in html
+    assert "HOME DETENTION ACCOUNTABILITY MOVEMENT PLAN" in sue.get("/movement/home-detention/1/print").get_data(as_text=True)
+    # Case Managers can cancel an approved plan; monitors can't
+    assert sue.post("/movement/home-detention/1", data={"action": "cancel", "change_reason": "x", "csrf": st}
+                    ).status_code == 403
+    cal.post("/movement/home-detention/1", data={"action": "cancel", "change_reason": "Doctor rescheduled", "csrf": ct})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM movement_plans WHERE id = ?", (hd["plan_id"],)).fetchone()[0] == "CANCELLED"
+    acts = None
+    with app.app_context():
+        acts = {r["action"] for r in get_db().execute("SELECT action FROM audit_log")}
+    assert {"hd_created", "hd_change_approved", "hd_updated"} <= acts
