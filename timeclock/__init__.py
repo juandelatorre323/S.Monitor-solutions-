@@ -11,10 +11,9 @@ from functools import wraps
 
 from flask import (Flask, Response, abort, current_app, flash, jsonify, redirect, render_template,
                    request, session, url_for)
-from werkzeug.security import generate_password_hash
 
 from . import accountability, clock, eta, incidents, logbook, mar, medications, movement, native, reports, security, sites, verifications
-from .security import audit, actor_name
+from .security import audit, actor_name, hash_password
 from .sites import current_staff as _current_staff
 from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
@@ -776,7 +775,7 @@ def _set_staff_login(emp):
             # A password set by an admin is temporary: they choose their own at first sign-in.
             db.execute("""UPDATE employees SET username = ?, password_hash = ?, must_change_password = 1,
                           failed_attempts = 0, locked_until = NULL, password_changed_at = ? WHERE id = ?""",
-                       (username, generate_password_hash(password), fmt(now()), emp["id"]))
+                       (username, hash_password(password), fmt(now()), emp["id"]))
         else:
             db.execute("UPDATE employees SET username = ? WHERE id = ?", (username, emp["id"]))
         db.commit()

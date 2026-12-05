@@ -9,6 +9,7 @@
 - Security headers on every response, and no caching of signed-in pages.
 """
 import csv
+import hashlib
 import hmac
 import io
 import json
@@ -24,6 +25,16 @@ from . import sites
 from .native import client_label
 from .db import AUDIT_FIELDS, audit_hash, fmt, get_db, now
 from .sites import current_staff, staff_allowed
+
+# Werkzeug hashes with scrypt by default, but Pythons built against LibreSSL (such as the one in
+# Apple's Command Line Tools) have no hashlib.scrypt. Fall back to PBKDF2 there. Either kind of
+# stored hash is still checked by check_password_hash.
+_HASH_METHOD = "scrypt" if hasattr(hashlib, "scrypt") else "pbkdf2:sha256"
+
+
+def hash_password(password):
+    return generate_password_hash(password, method=_HASH_METHOD)
+
 
 DEFAULT_BANNER = (
     "NOTICE: This system holds sensitive information about individuals under federal custody or "
@@ -338,7 +349,7 @@ def register(app):
         db = get_db()
         cur = db.execute("""INSERT INTO admins (username, name, password_hash, created_by, created_at, password_changed_at)
                             VALUES (?, ?, ?, 'setup', ?, ?)""",
-                         (username, name, generate_password_hash(password), fmt(now()), fmt(now())))
+                         (username, name, hash_password(password), fmt(now()), fmt(now())))
         db.commit()
         session["admin"], session["admin_id"] = True, cur.lastrowid
         _start_session()
@@ -424,7 +435,7 @@ def register(app):
                 else:
                     get_db().execute(f"UPDATE {table} SET password_hash = ?, must_change_password = 0, "
                                      "password_changed_at = ? WHERE id = ?",
-                                     (generate_password_hash(new), fmt(now()), row["id"]))
+                                     (hash_password(new), fmt(now()), row["id"]))
                     get_db().commit()
                     audit("password_changed", table, row["id"])
                     flash("Password changed.", "ok")
@@ -451,7 +462,7 @@ def register(app):
                     cur = get_db().execute(
                         """INSERT INTO admins (username, name, password_hash, must_change_password, created_by,
                                                created_at, password_changed_at) VALUES (?, ?, ?, 1, ?, ?, ?)""",
-                        (username, name, generate_password_hash(password), actor_name(), fmt(now()), fmt(now())))
+                        (username, name, hash_password(password), actor_name(), fmt(now()), fmt(now())))
                     get_db().commit()
                     audit("admin_created", "admins", cur.lastrowid, {"username": username, "name": name})
                     flash(f"Admin account created for {name}. They'll be asked to choose a new password "
@@ -495,7 +506,7 @@ def register(app):
             else:
                 db.execute("""UPDATE admins SET password_hash = ?, must_change_password = 1, failed_attempts = 0,
                               locked_until = NULL, password_changed_at = ? WHERE id = ?""",
-                           (generate_password_hash(password), fmt(now()), admin_id))
+                           (hash_password(password), fmt(now()), admin_id))
                 db.commit()
                 audit("password_set", "admins", admin_id)
                 flash(f"Temporary password set for {row['name']}. They must change it at their next sign-in.", "ok")
