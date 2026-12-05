@@ -65,6 +65,11 @@ tr.inactive td { opacity: .55; }
 .flash { padding: .7rem 1rem; border-radius: 8px; margin-bottom: 1rem; }
 .flash.ok { background: var(--in-bg); color: var(--in); }
 .flash.error { background: var(--err-bg); color: var(--err); }
+/* Live updates held back while someone is filling in a form (app.js). */
+.live-notice { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 60;
+  max-width: calc(100% - 2rem); padding: .6rem .9rem; border-radius: 10px; background: var(--panel);
+  border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); font-size: .9rem; }
+.live-notice button { margin-left: .4rem; }
 
 /* kiosk */
 body.kiosk { min-height: 100vh; }

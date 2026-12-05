@@ -2326,3 +2326,64 @@ def test_resident_description_and_photo(client, app):
     assert client.get("/residents/1/photo").status_code == 404
     with app.app_context():
         assert len(os.listdir(app.config["PHOTO_DIR"])) == 2
+
+
+def live(client):
+    return client.get("/api/changes").json
+
+
+def test_live_changes_move_on_new_entries(client, app):
+    v0 = live(client)                                          # counts only, no sign-in needed
+    assert set(v0) == {"logs", "audit"}
+    add_emp(app, "Ana", "A1")
+    v1 = live(client)
+    assert v1["logs"] > v0["logs"]
+    client.post("/api/scan", json={"uid": "A1"})               # new scan
+    v2 = live(client)
+    assert v2["logs"] > v1["logs"]
+    with app.app_context():                                    # any log table, e.g. the Log Book
+        db = get_db()
+        db.execute("INSERT INTO logbook (ts, kind, category, details, created_by, created_at) "
+                   "VALUES ('2026-11-27T08:00:00', 'onsite', 'Round', 'Headcount', 'Mo', '2026-11-27T08:00:00')")
+        db.commit()
+    v3 = live(client)
+    assert v3["logs"] > v2["logs"]
+    with app.app_context():                                    # sign-in bookkeeping isn't shown anywhere
+        get_db().execute("UPDATE employees SET failed_attempts = 2, last_login_at = 'x'")
+        get_db().commit()
+    assert live(client) == v3
+    login(client)                                              # the audit log has its own counter
+    v4 = live(client)
+    assert v4["audit"] > v3["audit"]
+
+
+def test_live_pages_carry_version_and_viewing_changes_nothing(client, app):
+    """Viewing a page must never move the counters, or open pages would redraw forever."""
+    login(client)
+    add_emp(app, "Ana", "A1")
+    client.post("/api/scan", json={"uid": "A1"})
+    html = client.get("/admin/logs").get_data(as_text=True)
+    assert 'data-live-watch="logs"' in html and "data-live-version=" in html
+    assert 'data-live-watch="logs audit"' in client.get("/admin/audit").get_data(as_text=True)
+    paths = [r.rule for r in app.url_map.iter_rules()
+             if "GET" in r.methods and not r.arguments and not r.rule.startswith(("/static", "/api/"))
+             and not r.rule.endswith(".csv")]
+    before = live(client)
+    for _ in range(2):
+        for p in paths:
+            client.get(p, headers={"X-Live-Refresh": "1"})
+    assert live(client)["logs"] == before["logs"]
+
+
+def test_live_refresh_is_not_activity(client, app):
+    login(client)
+    with client.session_transaction() as s:
+        s["last_seen"] -= 10 * 60
+        seen = s["last_seen"]
+    client.get("/admin/logs", headers={"X-Live-Refresh": "1"})   # a live redraw
+    client.get("/api/changes")
+    with client.session_transaction() as s:
+        assert s["last_seen"] == seen
+    client.get("/admin/logs")                                    # a real page view
+    with client.session_transaction() as s:
+        assert s["last_seen"] > seen

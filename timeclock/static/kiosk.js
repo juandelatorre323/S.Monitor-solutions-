@@ -208,5 +208,15 @@
   tick(); setInterval(tick, 1000);
   loadPresent(); setInterval(loadPresent, 15000);
   loadOverdue(); setInterval(loadOverdue, 30000);
+  // Live updates: a scan at another kiosk, a manual punch or a void shows here within seconds
+  // instead of waiting for the next 15-second refresh.
+  let seen = JSON.parse(document.body.dataset.liveVersion || "{}").logs;
+  setInterval(async () => {
+    if (!document.body.dataset.liveUrl || document.hidden) return;
+    try {
+      const v = (await (await fetch(document.body.dataset.liveUrl, { cache: "no-store" })).json()).logs;
+      if (v !== seen) { seen = v; loadPresent(); loadOverdue(); }
+    } catch (e) { /* retry on next poll */ }
+  }, 3000);
   refocus();
 })();

@@ -13,7 +13,9 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+{# Live updates (app.js): the counters this page shows, and their values when it was drawn. #}
+<body class="{% block body_class %}{% endblock %}" data-live-url="{{ url_for('api_changes') }}"
+      data-live-watch="{% block live_watch %}logs{% endblock %}" data-live-version='{{ live_version()|tojson }}'>
   {% block nav %}
   {% if staff_user and not is_admin %}
   <header class="topbar">

@@ -2,6 +2,10 @@
 // change. Boxes sharing a name are mutually exclusive; unticking all means "not set".
 // The cell is highlighted when a box marked data-flag is ticked.
 (function () {
+  // Live updates run the page's scripts again on new content; this one listens on the whole
+  // document, so it must only be set up once.
+  if (window.testsBoxesReady) return;
+  window.testsBoxesReady = true;
   function fmt(ts) {
     const d = new Date(ts), p = (n) => String(n).padStart(2, "0");
     const day = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "2-digit", year: "numeric" });

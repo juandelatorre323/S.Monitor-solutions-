@@ -249,8 +249,9 @@ def register(app):
                 flash("You were signed out after a period of inactivity. Please sign in again."
                       if idle else "Your session reached its maximum length. Please sign in again.", "error")
             return None
-        # Background polling (kiosk banner, onsite list) doesn't count as activity.
-        if not request.path.startswith("/api/"):
+        # Background polling (kiosk banner, onsite list) and live redraws of an open page (app.js
+        # sends X-Live-Refresh) don't count as activity, so idle sessions still time out.
+        if not request.path.startswith("/api/") and request.headers.get("X-Live-Refresh") != "1":
             session["last_seen"] = t
         # Someone whose password was set by an admin must choose their own before going on.
         row = current_staff() or current_admin()

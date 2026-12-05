@@ -16,7 +16,7 @@ from . import accountability, clock, eta, homedetention, incidents, photos, logb
 from .security import audit, actor_name, hash_password
 from .sites import current_staff as _current_staff
 from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
-from .db import (check_reg, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
+from .db import (check_reg, live_version, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
 
@@ -138,7 +138,7 @@ def create_app(test_config=None):
                 "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
                 "resident_categories": RESIDENT_CATEGORIES, "test_results": TEST_RESULTS,
                 "secondary_types": SECONDARY_TYPES,
-                "staff_user": _current_staff()}
+                "staff_user": _current_staff(), "live_version": live_version}
 
     @app.before_request
     def _csrf_protect():
@@ -218,6 +218,12 @@ def create_app(test_config=None):
         if site:
             result["site"] = site["name"]
         return jsonify(result), (400 if result["status"] == "invalid" else 200)
+
+    @app.get("/api/changes")
+    def api_changes():
+        """Change counters for live updates: a page redraws when one it shows moves (see app.js).
+        Only counts, nothing about the entries themselves, so the kiosk can use it signed out."""
+        return jsonify(live_version())
 
     @app.get("/api/present")
     def api_present():

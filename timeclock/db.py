@@ -774,8 +774,50 @@ def init_db(app):
             db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")
         _migrate_reg_numbers(db)
         _migrate_resident_details(db)
+        _install_live_triggers(db)
         db.commit()
     app.teardown_appcontext(close_db)
+
+
+# Live updates: open pages poll a change counter (see /api/changes and app.js) and redraw
+# themselves when it moves. Triggers bump the counter on every insert, update and delete, so
+# any new or changed entry in any log is picked up without each feature having to remember.
+#   logs  - every table except the ones below
+#   audit - the audit log, which only the audit log page shows
+LIVE_SKIP_TABLES = {"live_changes", "admins"}
+# Sign-in bookkeeping on people's records isn't something any page shows.
+LIVE_SKIP_COLUMNS = {"employees": {"failed_attempts", "locked_until", "last_login_at", "password_hash",
+                                   "password_changed_at", "must_change_password"}}
+
+
+def _install_live_triggers(db):
+    db.execute("CREATE TABLE IF NOT EXISTS live_changes (name TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0)")
+    db.execute("INSERT OR IGNORE INTO live_changes (name) VALUES ('logs'), ('audit')")
+    tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' "
+                                       "AND name NOT LIKE 'sqlite_%'")]
+    # Recreated on every start so tables and columns added by later versions are covered too.
+    for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'live\\_%' "
+                              "ESCAPE '\\'").fetchall():
+        db.execute(f'DROP TRIGGER "{name}"')
+    for table in tables:
+        if table in LIVE_SKIP_TABLES:
+            continue
+        key = "audit" if table == "audit_log" else "logs"
+        bump = f"BEGIN UPDATE live_changes SET n = n + 1 WHERE name = '{key}'; END"
+        cols = ""
+        if table in LIVE_SKIP_COLUMNS:
+            keep = [r["name"] for r in db.execute(f'PRAGMA table_info("{table}")')
+                    if r["name"] not in LIVE_SKIP_COLUMNS[table]]
+            cols = " OF " + ", ".join(f'"{c}"' for c in keep)
+        db.execute(f'CREATE TRIGGER "live_{table}_ins" AFTER INSERT ON "{table}" {bump}')
+        db.execute(f'CREATE TRIGGER "live_{table}_upd" AFTER UPDATE{cols} ON "{table}" {bump}')
+        db.execute(f'CREATE TRIGGER "live_{table}_del" AFTER DELETE ON "{table}" {bump}')
+
+
+def live_version(db=None):
+    """The change counters, e.g. {"logs": 812, "audit": 95}."""
+    db = db or get_db()
+    return {r["name"]: r["n"] for r in db.execute("SELECT name, n FROM live_changes")}
 
 
 DEFAULT_SITE = ("Main Site", "main")

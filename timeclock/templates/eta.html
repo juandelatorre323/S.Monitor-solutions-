@@ -121,7 +121,8 @@
 
 <script src="{{ url_for('static', filename='tests.js') }}"></script>
 <script>
-  // Live "back in 25 min" / "overdue 10 min" countdowns; reload every minute to pick up scans.
+  // Live "back in 25 min" / "overdue 10 min" countdowns. New scans and entries arrive through
+  // live updates (app.js), which run this again on the new rows.
   (function () {
     function update() {
       for (const td of document.querySelectorAll(".countdown[data-eta]")) {
@@ -135,9 +136,8 @@
         td.closest("tr").classList.toggle("overdue", over);
       }
     }
-    update(); setInterval(update, 30000);
-    setTimeout(() => { if (!document.querySelector("details[open]") && !document.activeElement.matches("input"))
-      location.reload(); }, 60000);
+    update();
+    if (!window.etaCountdownTimer) window.etaCountdownTimer = setInterval(update, 30000);
   })();
 </script>
 {% endblock %}
