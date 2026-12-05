@@ -69,6 +69,11 @@ tr.inactive td { opacity: .55; }
 /* kiosk */
 body.kiosk { min-height: 100vh; }
 .kiosk-main { display: grid; grid-template-columns: 1fr 320px; min-height: 100vh; }
+/* Messages sit in a full-width row above the clock and the Onsite list, and that row takes only
+   the height it needs, so the clock and the list keep the rest of the screen. */
+.kiosk-main > .flashes { grid-column: 1 / -1; align-self: start; padding: 1rem 1rem 0; }
+.kiosk-main > .flashes .flash:last-child { margin-bottom: 0; }
+.kiosk-main:has(> .flashes) { grid-template-rows: auto 1fr; }
 .kiosk-left { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2rem 1rem; text-align: center; }
 .kiosk-company { font-size: 1.1rem; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
 .kiosk-clock { font-size: clamp(3rem, 10vw, 6.5rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
