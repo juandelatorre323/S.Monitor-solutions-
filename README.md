@@ -40,9 +40,16 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Residents overview:** lists every resident with their upcoming approved and pending plans, their next time out, and buttons to view or add plans.
   - **Who can change plans:** **Case Managers** and the admin can add, edit and copy plans for any resident. *Copy* pre-fills a new form for the next day, which is handy for repeating schedules such as work shifts.
   - **Who can only view:** Administrative staff and Security Monitors see the same pages read-only.
-  - **Deleting:** only the admin can delete a plan. Everyone else sets the status to Cancelled.
+  - **Deleting:** plans are never deleted. A plan that won't happen is set to Cancelled.
   - **Audit trail:** each plan records who created it and who last edited it, with time stamps.
   - **Customising:** to change the purpose choices, edit `PURPOSES` in `timeclock/movement.py`.
+  - **Religious services** (`/movement/religious`, the *Religious services* tab): the paper *Request to Attend Religious Services* form, kept online.
+    - **The request:** resident and register number, name of church, phone, address, city/state/ZIP, mode of transportation (POV, T/P, Bus, Walk, Taxi, Bike, Uber/Lyft), with whom, date of service, time the service starts, depart RRC and return times, and whether the resident signed the request.
+    - **Approval:** a Case Manager or the admin sets the status. Approving it records their name and the time, in place of the program manager's signature.
+    - **Linked movement plan:** each request creates a movement plan with the purpose *Religious services*, so it shows in Movement Plans and the ETA Log uses its return time. The plan is changed only through the request.
+    - **Verification on return:** any staff member records whether the resident brought back the service bulletin or program; *No bulletin* needs a note. Approved requests past their return time and not yet verified are listed under **Waiting for verification**. A verified request can't be changed, which a database trigger enforces.
+    - **Print pass:** prints the request in the same layout as the paper form, with the transport mode circled and lines for the resident's signature and the program manager's approval.
+    - **Copy to next week** starts a new pending request for the same church a week later.
 - **ETA Log** (`/eta`): every resident who is offsite, and when they're expected back. It's for **Security Monitors**, **Case Managers** and the admin.
   - **Opening:** an entry opens automatically when an In House or Home Detention Resident scans **Offsite**, whether by badge or by a manual punch. The ETA is the return-by time of their **approved movement plan** for that day. With no approved plan, the entry shows *No approved plan* and has no ETA.
   - **Offsite now:** lists **Overdue** residents first, highlighted red, then those with no ETA, then everyone else by soonest ETA. A live countdown shows "due in 25 min" or "40 min late", and the page refreshes every minute.

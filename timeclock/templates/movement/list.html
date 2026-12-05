@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Movement Plans{% endblock %}
 {% block content %}
+{% include "movement/_tabs.html" %}
 <div class="row space-between">
   <h1>Movement Plans</h1>
   {% if editable %}<a class="btn primary-btn" href="{{ url_for('movement_new') }}">+ New movement plan</a>{% endif %}

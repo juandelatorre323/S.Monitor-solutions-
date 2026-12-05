@@ -1633,3 +1633,72 @@ def test_home_inspection_and_employment_verification(client, app):
     assert "Acme Roofing" in cal.get("/verifications.csv").get_data(as_text=True)
     r = client.post("/admin/employees/1", data={"action": "delete", "csrf": token}, follow_redirects=True)
     assert "on file, so they" in r.get_data(as_text=True)
+
+
+def rel_form(**kw):
+    from timeclock.db import now
+    return {"employee_id": "1", "reg_no": "12345-678", "church": "Grace Chapel", "phone": "555-0177",
+            "address": "9 Hill Rd", "city_state_zip": "Springfield, IL 62701", "transport": "Bus",
+            "with_whom": "Alone", "plan_date": now().strftime("%Y-%m-%d"), "service_start": "10:00",
+            "depart_time": "09:15", "return_time": "12:30", "status": "PENDING", "resident_signed": "1", **kw}
+
+
+def test_religious_services_requests(client, app):
+    from timeclock.db import now
+    token = _acct_setup(client, app, "")                                 # Ivy=1, Sue=4 monitor, Cal=5 CM
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/movement/religious")
+    html = cal.post("/movement/religious/new", data={**rel_form(church="", transport="Car", service_start="08:00"),
+                                                     "csrf": ct}).get_data(as_text=True)
+    assert "Enter the name of the church" in html and "mode of transportation" in html
+    assert "The times must be in order" in html
+    r = cal.post("/movement/religious/new", data={**rel_form(), "csrf": ct})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/movement/religious/1")
+
+    # a linked movement plan, which can only be changed through the request
+    with app.app_context():
+        plan = get_db().execute("SELECT * FROM movement_plans").fetchone()
+    assert plan["purpose"] == "Religious services" and plan["destination"] == "Grace Chapel"
+    assert plan["transport"] == "Bus" and "Springfield" in plan["address"] and "10:00" in plan["notes"]
+    assert cal.get(f"/movement/{plan['id']}").headers["Location"].endswith("/movement/religious/1")
+
+    # monitors can view but not add or approve; can't verify before approval
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/movement/religious/1")
+    assert sue.post("/movement/religious/new", data={**rel_form(), "csrf": st}).status_code == 403
+    assert sue.post("/movement/religious/1", data={**rel_form(status="APPROVED"), "csrf": st}).status_code == 403
+    assert "Only an approved" in sue.post("/movement/religious/1/verify", data={"bulletin_returned": "1", "csrf": st},
+                                          follow_redirects=True).get_data(as_text=True)
+
+    # approve (program manager) with times already past, so it shows as waiting for verification
+    early = rel_form(status="APPROVED", depart_time="00:01", service_start="00:02", return_time="00:03")
+    cal.post("/movement/religious/1", data={**early, "csrf": ct})
+    with app.app_context():
+        rr = get_db().execute("SELECT * FROM religious_requests").fetchone()
+        assert rr["approved_by"] == "Cal" and get_db().execute("SELECT status FROM movement_plans").fetchone()[0] == "APPROVED"
+    if now().strftime("%H:%M") > "00:03":
+        assert "Waiting for verification (1)" in sue.get("/movement/religious").get_data(as_text=True)
+        html = sue.post("/movement/religious/1/verify", data={"bulletin_returned": "0", "verify_note": "",
+                                                              "csrf": st}, follow_redirects=True).get_data(as_text=True)
+        assert "add a note" in html
+        sue.post("/movement/religious/1/verify", data={"bulletin_returned": "1", "csrf": st})
+        html = sue.get("/movement/religious").get_data(as_text=True)
+        assert "Bulletin returned" in html and "Waiting for verification" not in html
+        # verified: locked in the app and the database
+        assert "has been verified and" in cal.post("/movement/religious/1", data={**early, "church": "Other", "csrf": ct},
+                                 follow_redirects=True).get_data(as_text=True)
+        with app.app_context():
+            assert get_db().execute("SELECT church FROM religious_requests").fetchone()[0] == "Grace Chapel"
+            with pytest.raises(Exception):
+                get_db().execute("UPDATE religious_requests SET bulletin_returned = 0")
+            with pytest.raises(Exception):
+                get_db().execute("DELETE FROM religious_requests")
+            acts = [r["action"] for r in get_db().execute("SELECT action FROM audit_log")]
+        assert {"religious_created", "religious_updated", "religious_verified"} <= set(acts)
+        html = sue.get("/movement/religious/1/print").get_data(as_text=True)
+        assert "REQUEST TO ATTEND RELIGIOUS SERVICES" in html and "Grace Chapel" in html and "12345-678" in html
+
+    # copy to next week carries the register number and church, pending and unsigned
+    html = cal.get("/movement/religious/new?copy=1").get_data(as_text=True)
+    assert 'value="Grace Chapel"' in html and 'value="12345-678"' in html
+    assert re.search(r'option value="PENDING"\s+selected', html)

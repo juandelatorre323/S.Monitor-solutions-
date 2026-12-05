@@ -105,6 +105,42 @@ CREATE TABLE IF NOT EXISTS movement_plans (
 );
 CREATE INDEX IF NOT EXISTS idx_movement_date ON movement_plans(plan_date, depart_time);
 
+-- Requests to attend religious services. Each one has its own movement plan (purpose
+-- "Religious services"), which carries the date, leave and return times and the status, so the
+-- ETA Log picks it up like any other plan. The service is verified by staff on return; that
+-- can be recorded once and never changed.
+CREATE TABLE IF NOT EXISTS religious_requests (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    plan_id           INTEGER NOT NULL UNIQUE REFERENCES movement_plans(id),
+    employee_id       INTEGER NOT NULL REFERENCES employees(id),
+    reg_no            TEXT NOT NULL DEFAULT '',
+    church            TEXT NOT NULL,
+    phone             TEXT NOT NULL DEFAULT '',
+    address           TEXT NOT NULL DEFAULT '',
+    city_state_zip    TEXT NOT NULL DEFAULT '',
+    transport         TEXT NOT NULL,
+    with_whom         TEXT NOT NULL DEFAULT '',
+    service_start     TEXT NOT NULL,          -- HH:MM
+    resident_signed   INTEGER NOT NULL DEFAULT 0,
+    notes             TEXT NOT NULL DEFAULT '',
+    approved_by       TEXT,
+    approved_at       TEXT,
+    verified_by       TEXT,
+    verified_at       TEXT,
+    bulletin_returned INTEGER,
+    verify_note       TEXT NOT NULL DEFAULT '',
+    created_by        TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    updated_by        TEXT,
+    updated_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_religious_emp ON religious_requests(employee_id);
+CREATE TRIGGER IF NOT EXISTS religious_no_delete BEFORE DELETE ON religious_requests
+    BEGIN SELECT RAISE(ABORT, 'Religious service requests are cancelled, never deleted.'); END;
+CREATE TRIGGER IF NOT EXISTS religious_verified_once BEFORE UPDATE ON religious_requests
+    WHEN OLD.verified_at IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'A verified religious service request can''t be changed.'); END;
+
 -- One row per resident departure (their Offsite punch). Opened automatically, closed
 -- when they scan Onsite again. eta is NULL when no approved movement plan matched.
 CREATE TABLE IF NOT EXISTS eta_log (
