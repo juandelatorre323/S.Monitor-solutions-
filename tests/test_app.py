@@ -1068,7 +1068,7 @@ def test_first_admin_setup_and_signin(client, app):
     token = csrf_from(client, "/admin/login")
     base = {"name": "Pat Boss", "username": "boss", "password": ADMIN_PW, "confirm": ADMIN_PW, "accept": "1",
             "csrf": token}
-    for bad, msg in [({"setup_key": "nope"}, "setup key is wrong"),
+    for bad, msg in [({"setup_key": "nope"}, "setup key is wrong"), ({"setup_key": ""}, "setup key is wrong"),
                      ({"setup_key": "pw", "password": "short", "confirm": "short"}, "at least 12"),
                      ({"setup_key": "pw", "password": "password1234", "confirm": "password1234"}, "too common"),
                      ({"setup_key": "pw", "password": "boss-is-the-best-1", "confirm": "boss-is-the-best-1"}, "username"),
@@ -1091,6 +1091,19 @@ def test_first_admin_setup_and_signin(client, app):
     assert "tick the box" in r.get_data(as_text=True) and c.get("/admin").status_code == 302
     assert "Privacy Act" in c.get("/admin/login").get_data(as_text=True)
     assert "Privacy Act" in c.get("/staff/login").get_data(as_text=True)
+
+
+def test_second_setup_key(tmp_path):
+    app = create_app({"TESTING": True, "DATABASE": str(tmp_path / "k.db"), "SECRET_KEY": "test",
+                      "ADMIN_PASSWORD": "pw", "ADMIN_PASSWORD_2": "pw-two", "FORCE_PASSWORD_CHANGE": False})
+    c = app.test_client()
+    base = {"name": "Pat Boss", "username": "boss", "password": ADMIN_PW, "confirm": ADMIN_PW, "accept": "1",
+            "csrf": csrf_from(c, "/admin/login")}
+    r = c.post("/admin/login", data={**base, "setup_key": "pw-tw"}, follow_redirects=True)
+    assert "setup key is wrong" in r.get_data(as_text=True)
+    c.post("/admin/login", data={**base, "setup_key": "pw-two"})
+    with app.app_context():
+        assert get_db().execute("SELECT name FROM admins").fetchone()[0] == "Pat Boss"
 
 
 def test_lockout_and_unlock(client, app):

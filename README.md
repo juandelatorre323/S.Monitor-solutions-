@@ -201,6 +201,7 @@ Set these as environment variables:
 | Variable | Default | Purpose |
 |---|---|---|
 | `ADMIN_PASSWORD` | `admin` | One-time setup key for creating the first admin account. It can't be used to sign in once an admin exists. **Change it.** |
+| `ADMIN_PASSWORD_2` | (none) | An optional second setup key. Either key can create the first admin account. |
 | `DEBOUNCE_SECONDS` | `10` | Ignore repeat scans of the same tag within this window |
 | `SCAN_API_KEY` | *(empty)* | If set, `/api/scan` requires the header `X-Scan-Key`. The kiosk page sends it automatically. |
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |

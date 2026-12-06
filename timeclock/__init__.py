@@ -68,6 +68,8 @@ def create_app(test_config=None):
         SECRET_KEY=os.environ.get("SECRET_KEY") or _persistent_secret(app.instance_path),
         DATABASE=os.environ.get("TIMECLOCK_DB", os.path.join(app.instance_path, "timeclock.db")),
         ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", "admin"),
+        # An optional second setup key; either one can create the first admin account.
+        ADMIN_PASSWORD_2=os.environ.get("ADMIN_PASSWORD_2", ""),
         DEBOUNCE_SECONDS=int(os.environ.get("DEBOUNCE_SECONDS", "10")),
         SCAN_API_KEY=os.environ.get("SCAN_API_KEY", ""),
         COMPANY_NAME=os.environ.get("COMPANY_NAME", "S.Monitor Solutions"),

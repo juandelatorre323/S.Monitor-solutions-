@@ -339,8 +339,9 @@ def register(app):
         key = f.get("setup_key", "")
         name, username, password = f.get("name", "").strip(), f.get("username", "").strip(), f.get("password", "")
         problem = None
-        if not hmac.compare_digest(key, cfg["ADMIN_PASSWORD"]):
-            problem = "The setup key is wrong. It's the ADMIN_PASSWORD the server was started with."
+        keys = [k for k in (cfg["ADMIN_PASSWORD"], cfg.get("ADMIN_PASSWORD_2", "")) if k]
+        if not key or not any([hmac.compare_digest(key.encode(), k.encode()) for k in keys]):
+            problem = "The setup key is wrong. It's the ADMIN_PASSWORD (or ADMIN_PASSWORD_2) the server was started with."
         elif not name or not username or any(ch.isspace() for ch in username):
             problem = "Enter your full name and a username with no spaces."
         elif password != f.get("confirm", ""):
