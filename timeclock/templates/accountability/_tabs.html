@@ -1,0 +1,5 @@
+<p class="chips no-print">
+  <a class="chip {{ 'on' if request.endpoint == 'accountability' }}" href="{{ url_for('accountability') }}">Counts And Cases</a>
+  <a class="chip {{ 'on' if request.endpoint == 'call_log' }}" href="{{ url_for('call_log') }}">Call Log</a>
+  <a class="chip {{ 'on' if request.endpoint == 'home_detention' }}" href="{{ url_for('home_detention') }}">Home Detention</a>
+</p>

@@ -1,4 +1,5 @@
-"""Resident accountability: headcounts and unaccounted resident (escape) cases.
+"""Resident accountability: headcounts and unaccounted resident (escape) cases. The Call Log
+(call_log.py) and Home Detention (homedetention.py) are part of the same section.
 
 Headcounts
     Each site has a list of scheduled count times (Sites -> Edit, or COUNT_TIMES). A count is due
@@ -20,7 +21,7 @@ from datetime import datetime, timedelta
 
 from flask import abort, current_app, flash, redirect, render_template, request, session, url_for
 
-from . import eta, sites
+from . import eta, homedetention, sites
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
@@ -282,7 +283,9 @@ def register(app, staff_required, current_staff):
             f"""SELECT u.*, e.name FROM unaccounted u JOIN employees e ON e.id = u.employee_id
                 WHERE u.status = 'CLOSED'{where} ORDER BY u.closed_at DESC LIMIT 20""", args).fetchall()
         return render_template("accountability/index.html", boards=boards, recent=recent,
-                               cases=open_cases(sid), closed=closed, now_dt=now())
+                               cases=open_cases(sid), closed=closed, now_dt=now(),
+                               hd_summary=homedetention.summary(homedetention.residents()),
+                               hd_hours=current_app.config["HD_CONTACT_HOURS"])
 
     @app.get("/accountability/count")
     @staff_required

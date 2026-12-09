@@ -1,4 +1,5 @@
-"""Home Detention: resident call-ins and security monitor check-ins, with location verification.
+"""Home Detention (part of Accountability): resident call-ins and security monitor check-ins, with
+location verification. The page is /accountability/home-detention; the old /home-detention redirects.
 
 Two logs on one page:
   * Call-ins: a Home Detention Resident calls in; staff record where they say they are and
@@ -53,41 +54,54 @@ def system_events(lo, hi, emp_sql, emp_arg):
     return events
 
 
+def residents():
+    where, args = sites.scope("location_id")
+    return get_db().execute(
+        f"SELECT id, name, active, location_id FROM employees WHERE category = ?{where} "
+        "ORDER BY active DESC, name COLLATE NOCASE", (HD_CATEGORY, *args)).fetchall()
+
+
+def summary(people):
+    """Last contact per active resident, and who needs attention."""
+    hours = current_app.config["HD_CONTACT_HOURS"]
+    cutoff = fmt(now() - timedelta(hours=hours))
+    out = []
+    for r in people:
+        if not r["active"]:
+            continue
+        last = {k: get_db().execute(
+            "SELECT * FROM hd_calls WHERE employee_id = ? AND kind = ? AND voided_at IS NULL "
+            "ORDER BY ts DESC, id DESC LIMIT 1", (r["id"], k)).fetchone() for k in KINDS}
+        reached = get_db().execute(
+            "SELECT MAX(ts) FROM hd_calls WHERE employee_id = ? AND voided_at IS NULL "
+            "AND (contact_result IS NULL OR contact_result = 'REACHED')", (r["id"],)).fetchone()[0]
+        latest = max((x for x in last.values() if x), key=lambda x: (x["ts"], x["id"]), default=None)
+        problems = []
+        if not reached or reached < cutoff:
+            problems.append(f"Not reached in {hours} h" if reached else "Never reached")
+        if latest is not None and is_flagged(latest):
+            problems.append("Last check: " + ("no contact" if latest["contact_result"] == "NO_CONTACT"
+                                              else "location not verified"))
+        out.append({"id": r["id"], "name": r["name"], "call_in": last["call_in"],
+                    "check_in": last["check_in"], "reached": reached, "problems": problems})
+    out.sort(key=lambda s: (not s["problems"], s["reached"] or "", s["name"].lower()))
+    return out
+
+
 def register(app, staff_required, current_staff):
 
-    def residents():
-        where, args = sites.scope("location_id")
-        return get_db().execute(
-            f"SELECT id, name, active, location_id FROM employees WHERE category = ?{where} "
-            "ORDER BY active DESC, name COLLATE NOCASE", (HD_CATEGORY, *args)).fetchall()
+    # Old addresses (bookmarks, open pages) keep working.
+    @app.route("/home-detention", methods=["GET", "POST"])
+    def home_detention_old():
+        query = request.query_string.decode()
+        return redirect(url_for("home_detention") + (f"?{query}" if query else ""),
+                        code=301 if request.method == "GET" else 308)
 
-    def summary(people):
-        """Last contact per active resident, and who needs attention."""
-        hours = current_app.config["HD_CONTACT_HOURS"]
-        cutoff = fmt(now() - timedelta(hours=hours))
-        out = []
-        for r in people:
-            if not r["active"]:
-                continue
-            last = {k: get_db().execute(
-                "SELECT * FROM hd_calls WHERE employee_id = ? AND kind = ? AND voided_at IS NULL "
-                "ORDER BY ts DESC, id DESC LIMIT 1", (r["id"], k)).fetchone() for k in KINDS}
-            reached = get_db().execute(
-                "SELECT MAX(ts) FROM hd_calls WHERE employee_id = ? AND voided_at IS NULL "
-                "AND (contact_result IS NULL OR contact_result = 'REACHED')", (r["id"],)).fetchone()[0]
-            latest = max((x for x in last.values() if x), key=lambda x: (x["ts"], x["id"]), default=None)
-            problems = []
-            if not reached or reached < cutoff:
-                problems.append(f"Not reached in {hours} h" if reached else "Never reached")
-            if latest is not None and is_flagged(latest):
-                problems.append("Last check: " + ("no contact" if latest["contact_result"] == "NO_CONTACT"
-                                                  else "location not verified"))
-            out.append({"id": r["id"], "name": r["name"], "call_in": last["call_in"],
-                        "check_in": last["check_in"], "reached": reached, "problems": problems})
-        out.sort(key=lambda s: (not s["problems"], s["reached"] or "", s["name"].lower()))
-        return out
+    @app.post("/home-detention/<int:call_id>/void")
+    def home_detention_void_old(call_id):
+        return redirect(url_for("home_detention_void", call_id=call_id), code=308)
 
-    @app.get("/home-detention")
+    @app.get("/accountability/home-detention")
     @staff_required
     def home_detention():
         today = now().strftime("%Y-%m-%d")
@@ -118,7 +132,7 @@ def register(app, staff_required, current_staff):
             form_kind=request.args.get("new") if request.args.get("new") in KINDS else "call_in",
             form_employee=request.args.get("resident", type=int))
 
-    @app.post("/home-detention")
+    @app.post("/accountability/home-detention")
     @staff_required
     def home_detention_add():
         f = request.form
@@ -181,7 +195,7 @@ def register(app, staff_required, current_staff):
         flash(f"{KINDS[kind]} logged for {emp['name']}.", "ok")
         return redirect(url_for("home_detention"))
 
-    @app.post("/home-detention/<int:call_id>/void")
+    @app.post("/accountability/home-detention/<int:call_id>/void")
     def home_detention_void(call_id):
         if not session.get("admin"):
             abort(403)

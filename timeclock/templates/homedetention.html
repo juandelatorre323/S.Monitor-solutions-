@@ -5,6 +5,7 @@
   <h1>Home Detention{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
   <div class="row no-print"><button type="button" onclick="window.print()">Print</button></div>
 </div>
+{% include "accountability/_tabs.html" %}
 <p class="muted no-print">Call-ins from Home Detention Residents and check-ins by security monitors. Each entry records
   whether the resident's location was verified. Entries can't be edited or deleted.</p>
 

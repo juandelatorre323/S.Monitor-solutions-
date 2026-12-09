@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Call Log{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('accountability') }}">← Accountability</a></p>
 <h1>Call Log</h1>
+{% include "accountability/_tabs.html" %}
 <p class="muted">Official calls about residents: whereabouts checks, employment verification, movement plan
   destinations and similar. Each call has its own time stamp. Every call is Verified or Not Verified; tick the other box to correct a result. It saves straight away.</p>
 

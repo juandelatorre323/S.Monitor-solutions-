@@ -2176,11 +2176,19 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
     when = {"date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M")}
 
     def post(**kw):
-        return client.post("/home-detention", data={**when, "csrf": token, **kw}, follow_redirects=True)
+        return client.post("/accountability/home-detention", data={**when, "csrf": token, **kw}, follow_redirects=True)
 
     # Before any contact, everyone is flagged as never reached.
-    html = client.get("/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/home-detention").get_data(as_text=True)
     assert "Never reached" in html and "Hank" in html and "<strong>Ivy</strong>" not in html
+    # Part of Accountability: its own tab there, no menu item of its own, and a summary on the main page.
+    assert "Counts And Cases" in html and '<a href="/accountability/home-detention">' not in html
+    acct = client.get("/accountability").get_data(as_text=True)
+    assert "Home Detention · 2 Need Attention" in acct and "<strong>Hank</strong>" in acct
+    # The old address still works.
+    r = client.get("/home-detention?kind=call_in")
+    assert r.status_code == 301 and r.headers["Location"].endswith("/accountability/home-detention?kind=call_in")
+    assert client.post("/home-detention", data={"csrf": token}).status_code == 308
 
     r = post(kind="call_in", employee_id=1, method="Caller ID matches approved phone", location="Home, 12 Oak St",
              phone="555-0100", location_result="VERIFIED")
@@ -2206,7 +2214,7 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
                     ("check_in", 2, "", "UNVERIFIED", "NO_CONTACT"),       # no contact: not verified
                     ("check_in", 1, "Home", "UNVERIFIED", "REACHED")]
 
-    html = client.get("/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/home-detention").get_data(as_text=True)
     assert "Last check: location not verified" in html          # Hank: reached, location not verified
     assert "Never reached" in html                               # Dora: only a no-contact check
     assert "Entries (3)" in html
@@ -2218,11 +2226,11 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
 
     # A fresh verified call-in clears Hank's flag; the admin can void, and voided entries stay listed.
     post(kind="call_in", employee_id=1, method="Video call", location="Home", location_result="VERIFIED")
-    html = client.get("/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/home-detention").get_data(as_text=True)
     hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
     assert ">OK<" in hank
-    client.post("/home-detention/4/void", data={"reason": "Wrong resident", "csrf": token})
-    html = client.get("/home-detention").get_data(as_text=True)
+    client.post("/accountability/home-detention/4/void", data={"reason": "Wrong resident", "csrf": token})
+    html = client.get("/accountability/home-detention").get_data(as_text=True)
     assert "VOID" in html and "Wrong resident" in html
     hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
     assert "Last check: location not verified" in hank
@@ -2235,14 +2243,14 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
                          (hash_password("monitor-pass-123"),))
         get_db().commit()
     staff, _ = staff_login(app, "mo", "monitor-pass-123")
-    stoken = csrf_from(staff, "/home-detention")
-    r = staff.post("/home-detention", data={**when, "csrf": stoken, "kind": "check_in", "employee_id": 2,
+    stoken = csrf_from(staff, "/accountability/home-detention")
+    r = staff.post("/accountability/home-detention", data={**when, "csrf": stoken, "kind": "check_in", "employee_id": 2,
                                             "method": "GPS / electronic monitoring", "contact_result": "REACHED",
                                             "location": "Approved job site", "location_result": "VERIFIED"},
                    follow_redirects=True)
     assert "Monitor check-in logged for Dora" in r.get_data(as_text=True)
-    assert staff.post("/home-detention/5/void", data={"reason": "x", "csrf": stoken}).status_code == 403
-    assert app.test_client().get("/home-detention").status_code in (302, 401, 403)
+    assert staff.post("/accountability/home-detention/5/void", data={"reason": "x", "csrf": stoken}).status_code == 403
+    assert app.test_client().get("/accountability/home-detention").status_code in (302, 401, 403)
 
 
 def test_audit_log_details_in_plain_language(client, app):
