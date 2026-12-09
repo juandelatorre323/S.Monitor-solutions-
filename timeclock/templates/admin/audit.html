@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block live_watch %}logs audit{% endblock %}
-{% block title %}Audit log{% endblock %}
+{% block title %}Audit Log{% endblock %}
 {% block content %}
 <div class="row space-between">
-  <h1>Audit log{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
+  <h1>Audit Log{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
   <div class="row no-print">
     <form method="post" action="{{ url_for('audit_verify') }}" class="inline">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-      <button>Verify integrity</button>
+      <button>Verify Integrity</button>
     </form>
     <a class="btn" href="{{ url_for('audit_csv', **request.args) }}">Export CSV</a>
   </div>
@@ -29,11 +29,11 @@
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <label>Action
     <select name="action">
-      <option value="">All actions</option>
+      <option value="">All Actions</option>
       {% for key, label in audit_actions.items() %}<option value="{{ key }}" {% if f.action == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label>Record type
+  <label>Record Type
     <select name="entity">
       <option value="">Any</option>
       {% for e in entities %}<option {% if f.entity == e %}selected{% endif %}>{{ e }}</option>{% endfor %}

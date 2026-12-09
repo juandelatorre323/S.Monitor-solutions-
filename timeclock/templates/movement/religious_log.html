@@ -5,7 +5,7 @@
 {% set show_site = sites_list|length > 1 and not current_site %}
 <div class="row space-between">
   <h1>Religious Services</h1>
-  {% if editable %}<a class="btn primary-btn" href="{{ url_for('religious_new') }}">+ New request</a>{% endif %}
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('religious_new') }}">+ New Request</a>{% endif %}
 </div>
 <p class="muted">Requests to attend religious services. Each approved request is also a movement plan, so the ETA Log
   tracks the trip. When the resident returns, staff verify the service and record whether they brought back the
@@ -13,20 +13,20 @@
 
 {% if unverified %}
 <section class="card danger">
-  <h2>Waiting for verification ({{ unverified|length }})</h2>
+  <h2>Waiting For Verification ({{ unverified|length }})</h2>
   <table>
-    <tr><th>Resident</th><th>Church</th><th>Date</th><th>Return time</th><th></th></tr>
+    <tr><th>Resident</th><th>Church</th><th>Date</th><th>Return Time</th><th></th></tr>
     {% for r in unverified %}
     <tr><td><strong>{{ r.name }}</strong></td><td>{{ r.church }}</td>
       <td>{{ (r.plan_date ~ 'T00:00:00')|dt('date') }}</td><td>{{ r.return_time }}</td>
-      <td class="actions"><a class="btn small primary" href="{{ url_for('religious_view', rid=r.id) }}#verify">Verify service</a></td></tr>
+      <td class="actions"><a class="btn small primary" href="{{ url_for('religious_view', rid=r.id) }}#verify">Verify Service</a></td></tr>
     {% endfor %}
   </table>
 </section>
 {% endif %}
 
 <form method="get" class="card row">
-  <label class="grow">Resident <select name="employee"><option value="">All residents</option>
+  <label class="grow">Resident <select name="employee"><option value="">All Residents</option>
     {% for p in residents %}<option value="{{ p.id }}" {{ 'selected' if f.employee == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
@@ -35,7 +35,7 @@
 
 <section class="card">
   <table>
-    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Church</th><th>Service</th><th>Out / back</th>
+    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Church</th><th>Service</th><th>Out / Back</th>
       <th>Transport</th><th>Status</th><th>Verified</th></tr>
     {% for r in rows %}
     <tr>

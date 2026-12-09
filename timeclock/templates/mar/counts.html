@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Controlled substance counts{% endblock %}
+{% block title %}Controlled Substance Counts{% endblock %}
 {% block content %}
 {% include "mar/_tabs.html" %}
-<h1>Controlled substance counts</h1>
+<h1>Controlled Substance Counts</h1>
 <p class="muted">Count each controlled medication held by staff with a second person, for example at every shift change.
   Expected = last count − doses recorded as taken since + amount received. The first count sets the starting amount.
   Counts can't be changed. If a count doesn't match, add a note and report it.</p>
@@ -23,12 +23,12 @@
   </p>
   <form method="post" action="{{ url_for('med_count_save', med_id=m.id) }}" class="row no-print" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>Received since last count <input name="received" value="0" inputmode="decimal" size="6"></label>
-    <label>Counted now <input name="counted" required inputmode="decimal" size="6"></label>
-    <label>Counted by <input value="{{ me }}" disabled size="14"></label>
+    <label>Received Since Last Count <input name="received" value="0" inputmode="decimal" size="6"></label>
+    <label>Counted Now <input name="counted" required inputmode="decimal" size="6"></label>
+    <label>Counted By <input value="{{ me }}" disabled size="14"></label>
     <label>Witness <input name="witness" required maxlength="120" placeholder="Second person's name"></label>
     <label class="grow">Note <input name="note" maxlength="500" placeholder="Required if the count doesn't match"></label>
-    <button class="primary">Save count</button>
+    <button class="primary">Save Count</button>
   </form>
 </section>
 {% else %}
@@ -37,9 +37,9 @@
 {% endfor %}
 
 <section class="card">
-  <h2>Count history</h2>
+  <h2>Count History</h2>
   <table>
-    <tr><th>When</th><th>Resident</th><th>Medication</th><th>Received</th><th>Expected</th><th>Counted</th><th>By / witness</th><th>Note</th></tr>
+    <tr><th>When</th><th>Resident</th><th>Medication</th><th>Received</th><th>Expected</th><th>Counted</th><th>By / Witness</th><th>Note</th></tr>
     {% for h in history %}
     {% set off = h.expected is not none and (h.counted - h.expected)|abs > 0.000001 %}
     <tr class="{{ 'overdue' if off }}">

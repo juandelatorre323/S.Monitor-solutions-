@@ -17,12 +17,12 @@
   <input type="hidden" name="site_id" value="{{ site.id }}">
   <input type="hidden" name="started_at" value="{{ started_at }}">
   <table>
-    <tr><th>Resident</th><th>The scans say</th><th>Your count</th><th>Note</th></tr>
+    <tr><th>Resident</th><th>The Scans Say</th><th>Your Count</th><th>Note</th></tr>
     {% for r in roster %}
     {% set m = marks.get(r.id, '') %}
     <tr class="{{ 'overdue' if r.overdue }}">
       <td><strong>{{ r.name }}</strong>
-        {% if r.case_id %}<br><a class="tag off" href="{{ url_for('case_view', case_id=r.case_id) }}">Open case #{{ r.case_id }}</a>{% endif %}</td>
+        {% if r.case_id %}<br><a class="tag off" href="{{ url_for('case_view', case_id=r.case_id) }}">Open Case #{{ r.case_id }}</a>{% endif %}</td>
       <td>
         <span class="tag {{ {'onsite': 'in', 'offsite': 'out'}.get(r.system, 'pending') }}">{{ system_labels[r.system] }}</span>
         {% if r.ts %}<br><small class="muted">since {{ r.ts|dt('hm') }}</small>{% endif %}
@@ -34,7 +34,7 @@
       </td>
       <td>
         <fieldset class="marks">
-          <legend class="sr-only">Count for {{ r.name }}</legend>
+          <legend class="sr-only">Count For {{ r.name }}</legend>
           {% for key, label in mark_labels.items() %}
           <label class="tick mark-{{ key|lower }}"><input type="radio" name="s_{{ r.id }}" value="{{ key }}" required
                  {% if m == key %}checked{% endif %}> {{ label }}</label>
@@ -46,8 +46,8 @@
     </tr>
     {% endfor %}
   </table>
-  <label>Notes on this count <textarea name="notes" rows="2" maxlength="2000"
+  <label>Notes On This Count <textarea name="notes" rows="2" maxlength="2000"
          placeholder="Optional, e.g. recount after a discrepancy">{{ general }}</textarea></label>
-  <div><button class="primary">Save count</button></div>
+  <div><button class="primary">Save Count</button></div>
 </form>
 {% endblock %}

@@ -11,7 +11,7 @@
   <strong>Extend</strong> to give more time, with a reason. Entries close when the resident scans Onsite.</p>
 
 <section class="card">
-  <h2>Offsite now ({{ out|length }})</h2>
+  <h2>Offsite Now ({{ out|length }})</h2>
   <table>
     <tr><th>Resident</th><th>Left</th><th>Plan</th><th>ETA</th><th>Status</th><th>Verified</th><th></th></tr>
     {% for r in out %}
@@ -51,16 +51,16 @@
           <summary class="btn small">{{ 'Extend' if r.eta else 'Set ETA' }}</summary>
           <form method="post" action="{{ url_for('eta_extend', entry_id=r.id) }}" class="stack" autocomplete="off">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <label>New ETA date <input type="date" name="date" value="{{ (r.eta or now_ts)[:10] }}" required></label>
+            <label>New ETA Date <input type="date" name="date" value="{{ (r.eta or now_ts)[:10] }}" required></label>
             <label>Time (24h)
               <input name="time" required placeholder="HH:MM" inputmode="numeric" size="6"
                      pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 18:30">
             </label>
             <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Shift ran late, employer confirmed"></label>
-            <button class="primary small">Save new ETA</button>
+            <button class="primary small">Save New ETA</button>
           </form>
         </details>
-        {% if overdue %}<a class="btn small danger-link" href="{{ url_for('case_new', eta=r.id) }}">Report unaccounted</a>{% endif %}
+        {% if overdue %}<a class="btn small danger-link" href="{{ url_for('case_new', eta=r.id) }}">Report Unaccounted</a>{% endif %}
       </td>
     </tr>
     {% if history.get(r.id) %}
@@ -78,7 +78,7 @@
 <form method="get" class="card row filters">
   <label>Resident
     <select name="employee">
-      <option value="">All residents</option>
+      <option value="">All Residents</option>
       {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
     </select>
   </label>

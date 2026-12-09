@@ -40,7 +40,7 @@ Cloudflare's menus were checked against its documentation in December 2026. If a
    - **Actions:** **New**, then **Start a program**. Pick `start-timeclock.bat`, and in **Start in** enter the app folder.
    - **Settings:** untick **Stop the task if it runs longer than**.
 
-The data is kept in `instance\timeclock.db` inside the app folder. Back that folder up regularly.
+The data is kept in `instance\timeclock.db` inside the app folder. For encrypted daily off-site backups, see [r2-backups.md](r2-backups.md).
 
 ## 2. Create the Access application first
 
@@ -98,5 +98,5 @@ The tunnel should be listed as **Healthy** under **Networking > Tunnels**.
 ## Before real resident data goes on it
 
 - **Make-believe data only, for now.** Until your contract and the BOP security review approve this setup, use made-up data.
-- **Look after the computer.** Keep it patched and turn on disk encryption (BitLocker). Back up `instance\timeclock.db` daily.
+- **Look after the computer.** Keep it patched and turn on disk encryption (BitLocker). Back up `instance\timeclock.db` daily ([r2-backups.md](r2-backups.md)).
 - **Access is a second lock, not a replacement.** The app still requires its own sign-in, and its audit log records every action.

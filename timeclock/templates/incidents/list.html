@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Incident reports{% endblock %}
+{% block title %}Incident Reports{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('logbook') }}">← Log Book</a></p>
 <div class="row space-between">
-  <h1>Incident reports</h1>
-  <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ New incident report</a>
+  <h1>Incident Reports</h1>
+  <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ New Incident Report</a>
 </div>
 
 <form method="get" class="card row filters">
   <label>Status
     <select name="status">
-      <option value="">Any status</option>
+      <option value="">Any Status</option>
       {% for key, label in statuses.items() %}<option value="{{ key }}" {% if f.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
@@ -28,7 +28,7 @@
 
 <section class="card">
   <table>
-    <tr><th>#</th><th>When</th><th>Type</th><th>Severity</th><th>Residents</th><th>Location</th><th>Status</th><th>Reported by</th></tr>
+    <tr><th>#</th><th>When</th><th>Type</th><th>Severity</th><th>Residents</th><th>Location</th><th>Status</th><th>Reported By</th></tr>
     {% for i in incidents %}
     <tr>
       <td><a href="{{ url_for('incident_view', incident_id=i.id) }}">#{{ i.id }}</a></td>

@@ -20,7 +20,7 @@
 
 {% if issues %}
 <section class="card">
-  <h2>Differences from the scans ({{ issues|length }})</h2>
+  <h2>Differences From The Scans ({{ issues|length }})</h2>
   <ul>
     {% for e, text in issues %}<li><strong>{{ e.name }}</strong>: {{ text }}</li>{% endfor %}
   </ul>
@@ -29,7 +29,7 @@
 
 <section class="card">
   <table>
-    <tr><th>Resident</th><th>Count</th><th>The scans said</th><th>Note</th></tr>
+    <tr><th>Resident</th><th>Count</th><th>The Scans Said</th><th>Note</th></tr>
     {% for e in entries %}
     <tr class="{{ 'overdue' if e.status == 'UNACCOUNTED' }}">
       <td>{{ e.name }}</td>

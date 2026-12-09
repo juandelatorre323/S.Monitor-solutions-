@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Movement plan' if plan else 'New movement plan' }}{% endblock %}
+{% block title %}{{ 'Movement Plan' if plan else 'New Movement Plan' }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('movement_list') }}">← All movement plans</a></p>
-<h1>{% if plan %}Movement plan · {{ plan.name }}{% elif copy_of %}Copy of {{ copy_of.name }}'s plan{% else %}New movement plan{% endif %}</h1>
+<p><a href="{{ url_for('movement_list') }}">← All Movement Plans</a></p>
+<h1>{% if plan %}Movement Plan · {{ plan.name }}{% elif copy_of %}Copy Of {{ copy_of.name }}'s Plan{% else %}New Movement Plan{% endif %}</h1>
 {% if copy_of %}<p class="muted">Copied from the plan for {{ (copy_of.plan_date ~ 'T00:00:00')|dt('date') }}. Change the date and anything else, then save it as a new plan.</p>{% endif %}
 {% if not editable %}<p class="muted">View only. Only Case Managers and the admin can change movement plans.</p>{% endif %}
 
@@ -14,7 +14,7 @@
     <div class="grid-fields">
       <label class="span2">Resident
         <select name="employee_id" required>
-          <option value="">Choose a resident…</option>
+          <option value="">Choose A Resident…</option>
           {% for r in residents %}<option value="{{ r.id }}" {% if v.employee_id == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
         </select>
       </label>
@@ -28,7 +28,7 @@
         <input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
                pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30">
       </label>
-      <label>Return by (24h)
+      <label>Return By (24h)
         <input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
                pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 17:45">
       </label>
@@ -43,14 +43,14 @@
       </label>
       <label>Transportation <input name="transport" value="{{ v.transport or '' }}" maxlength="100"
              placeholder="e.g. Bus, own vehicle, ride from employer"></label>
-      <label class="span2">Contact phone at destination <input name="contact_phone" value="{{ v.contact_phone or '' }}" maxlength="40" inputmode="tel"></label>
-      <label class="span2">Notes / conditions <textarea name="notes" rows="4" maxlength="2000">{{ v.notes or '' }}</textarea></label>
+      <label class="span2">Contact Phone At Destination <input name="contact_phone" value="{{ v.contact_phone or '' }}" maxlength="40" inputmode="tel"></label>
+      <label class="span2">Notes / Conditions <textarea name="notes" rows="4" maxlength="2000">{{ v.notes or '' }}</textarea></label>
     </div>
   </fieldset>
   {% if editable %}
   <div class="row">
-    <button class="primary">{{ 'Save changes' if plan else 'Add movement plan' }}</button>
-    {% if plan %}<a class="btn" href="{{ url_for('movement_new', copy=plan.id) }}">Copy to a new plan</a>{% endif %}
+    <button class="primary">{{ 'Save Changes' if plan else 'Add Movement Plan' }}</button>
+    {% if plan %}<a class="btn" href="{{ url_for('movement_new', copy=plan.id) }}">Copy To A New Plan</a>{% endif %}
     <a class="btn" href="{{ url_for('movement_list') }}">Cancel</a>
   </div>
   {% endif %}

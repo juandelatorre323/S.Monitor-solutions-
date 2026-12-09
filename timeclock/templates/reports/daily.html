@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Daily accountability · {{ site.name }} · {{ day }}{% endblock %}
+{% block title %}Daily Accountability · {{ site.name }} · {{ day }}{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('reports') }}">← Reports</a> ·
-  <a href="{{ url_for('report_daily', date=prev, site=site.id) }}">← Previous day</a>
-  {% if next <= today %} · <a href="{{ url_for('report_daily', date=next, site=site.id) }}">Next day →</a>{% endif %}</p>
+  <a href="{{ url_for('report_daily', date=prev, site=site.id) }}">← Previous Day</a>
+  {% if next <= today %} · <a href="{{ url_for('report_daily', date=next, site=site.id) }}">Next Day →</a>{% endif %}</p>
 <div class="report-head">
   <div>
-    <h1>Daily accountability report</h1>
+    <h1>Daily Accountability Report</h1>
     <p><strong>{{ company }} · {{ site.name }}</strong>{% if site.address %} · {{ site.address }}{% endif %}<br>
       {{ day.strftime('%A %B %d, %Y') }}</p>
   </div>
@@ -55,9 +55,9 @@
 </section>
 
 <section class="card">
-  <h2>Departures and returns</h2>
+  <h2>Departures And Returns</h2>
   <table>
-    <tr><th>Resident</th><th>Left</th><th>Destination</th><th>Due back</th><th>Returned</th><th>Late</th></tr>
+    <tr><th>Resident</th><th>Left</th><th>Destination</th><th>Due Back</th><th>Returned</th><th>Late</th></tr>
     {% for m in d.moves %}
     <tr class="{{ 'overdue' if m.late or (m.out_at_end and m.eta and m.eta < generated) }}">
       <td>{{ m.name }}</td>
@@ -77,7 +77,7 @@
 
 <div class="grid2">
   <section class="card">
-    <h2>BA / UA results</h2>
+    <h2>BA / UA Results</h2>
     <table>
       <tr><th>Resident</th><th>Time</th><th>BA</th><th>UA</th></tr>
       {% for t in d.tests %}
@@ -88,11 +88,11 @@
     </table>
   </section>
   <section class="card">
-    <h2>Secondary Log</h2>
+    <h2>Secondary And Call Log</h2>
     <table>
       <tr><th>Resident</th><th>Time</th><th>Type</th><th>Result</th></tr>
       {% for s in d.secondary %}
-      {% set t = secondary_types[s.kind] %}
+      {% set t = entry_types[s.kind] %}
       <tr><td>{{ s.name }}</td><td>{{ s.ts|dt('time') }}</td><td>{{ t.label }}</td>
         <td class="{{ 'bad' if s.flagged }}">{{ t.results.get(s.result, 'Pending') }}</td></tr>
       {% else %}<tr><td colspan="4" class="muted">No entries.</td></tr>{% endfor %}
@@ -112,9 +112,9 @@
 </section>
 
 <section class="card">
-  <h2>Unaccounted residents</h2>
+  <h2>Unaccounted Residents</h2>
   <table>
-    <tr><th>Case</th><th>Resident</th><th>Discovered</th><th>Escape reported</th><th>Outcome</th></tr>
+    <tr><th>Case</th><th>Resident</th><th>Discovered</th><th>Escape Reported</th><th>Outcome</th></tr>
     {% for c in d.cases %}
     <tr><td><a href="{{ url_for('case_view', case_id=c.id) }}">#{{ c.id }}</a></td><td>{{ c.name }}</td>
       <td>{{ c.discovered_at|dt('hm') }}</td><td>{{ c.escape_declared_at|dt('hm') if c.escape_declared_at else 'No' }}</td>

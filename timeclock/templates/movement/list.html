@@ -4,7 +4,7 @@
 {% include "movement/_tabs.html" %}
 <div class="row space-between">
   <h1>Movement Plans</h1>
-  {% if editable %}<a class="btn primary-btn" href="{{ url_for('movement_new') }}">+ New movement plan</a>{% endif %}
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('movement_new') }}">+ New Movement Plan</a>{% endif %}
 </div>
 <p class="muted">Where each In House or Home Detention Resident may go, when they leave and when they're due back.
   {% if editable %}You can add, edit and copy plans.{% else %}Only Case Managers and the admin can add or edit plans.{% endif %}</p>
@@ -13,7 +13,7 @@
   <h2>Residents</h2>
   {% if overview %}
   <table>
-    <tr><th>Resident</th><th>Category</th><th>Upcoming approved</th><th>Pending</th><th>Next time out</th><th></th></tr>
+    <tr><th>Resident</th><th>Category</th><th>Upcoming Approved</th><th>Pending</th><th>Next Time Out</th><th></th></tr>
     {% for r in overview %}
     <tr>
       <td>{{ r.name }}</td>
@@ -23,7 +23,7 @@
       <td>{% if r.next_out %}{{ (r.next_out[:10] ~ 'T' ~ r.next_out[11:] ~ ':00')|dt }}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="actions">
         <a class="btn small" href="{{ url_for('movement_list', employee=r.id, start=today) }}">Plans</a>
-        {% if editable %}<a class="btn small" href="{{ url_for('movement_new', resident=r.id) }}">Add plan</a>{% endif %}
+        {% if editable %}<a class="btn small" href="{{ url_for('movement_new', resident=r.id) }}">Add Plan</a>{% endif %}
       </td>
     </tr>
     {% endfor %}
@@ -34,13 +34,13 @@
 <form method="get" class="card row filters">
   <label>Resident
     <select name="employee">
-      <option value="">All residents</option>
+      <option value="">All Residents</option>
       {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
     </select>
   </label>
   <label>Status
     <select name="status">
-      <option value="">Any status</option>
+      <option value="">Any Status</option>
       {% for key, label in statuses.items() %}<option value="{{ key }}" {% if f.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
@@ -53,7 +53,7 @@
 <section class="card">
   <h2>Plans ({{ plans|length }})</h2>
   <table>
-    <tr><th>Date</th><th>Leave</th><th>Return</th><th>Resident</th><th>Destination</th><th>Purpose</th><th>Status</th><th>Last change</th><th></th></tr>
+    <tr><th>Date</th><th>Leave</th><th>Return</th><th>Resident</th><th>Destination</th><th>Purpose</th><th>Status</th><th>Last Change</th><th></th></tr>
     {% for p in plans %}
     <tr class="{{ 'inactive' if p.status in ('DENIED', 'CANCELLED') }}">
       <td>{{ (p.plan_date ~ 'T00:00:00')|dt('date') }}</td>

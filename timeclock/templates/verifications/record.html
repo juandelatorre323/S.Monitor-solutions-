@@ -24,11 +24,11 @@
   <p class="muted small-print">Added {{ rec.created_at|dt('hm') }} by {{ rec.created_by }}{% if rec.updated_at %} · last changed {{ rec.updated_at|dt('hm') }} by {{ rec.updated_by }}{% endif %}</p>
   {% if editable and not closed %}
   <details class="no-print" {% if open_edit %}open{% endif %}>
-    <summary class="btn small">Change details</summary>
+    <summary class="btn small">Change Details</summary>
     <form method="post" class="stack form-grid" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       {% include "verifications/_fields.html" %}
-      <label>Reason for change <input name="change_reason" required maxlength="300" value="{{ change_reason or '' }}" placeholder="e.g. New supervisor"></label>
+      <label>Reason For Change <input name="change_reason" required maxlength="300" value="{{ change_reason or '' }}" placeholder="e.g. New supervisor"></label>
       <div><button class="primary small">Save</button></div>
     </form>
   </details>
@@ -40,7 +40,7 @@
   <p class="prose">{{ notice_text[kind] }}</p>
   {% if notices %}
   <table>
-    <tr><th>Given</th><th>To</th><th>How</th><th>Acknowledged</th><th>Note</th><th>Recorded by</th></tr>
+    <tr><th>Given</th><th>To</th><th>How</th><th>Acknowledged</th><th>Note</th><th>Recorded By</th></tr>
     {% for n in notices %}
     <tr><td>{{ n.given_on }}</td><td>{{ n.given_to }}</td><td>{{ n.method }}</td>
       <td>{{ 'Yes' if n.acknowledged else 'No' }}</td><td>{{ n.note }}</td>
@@ -50,11 +50,11 @@
   {% else %}<p class="bad"><strong>No notice recorded yet.</strong></p>{% endif %}
   {% if not closed %}
   <details class="no-print" {% if open_notice %}open{% endif %}>
-    <summary class="btn small {{ 'primary' if not notices }}">Record notice</summary>
+    <summary class="btn small {{ 'primary' if not notices }}">Record Notice</summary>
     <form method="post" action="{{ url_for('vf_notice', rec_id=rec.id) }}" class="stack" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <div class="grid-fields">
-        <label>Given to <input name="given_to" value="{{ n.given_to or '' }}" required maxlength="120"
+        <label>Given To <input name="given_to" value="{{ n.given_to or '' }}" required maxlength="120"
           placeholder="{{ 'Sponsor / householder' if kind == 'home' else 'Supervisor or HR contact' }}"></label>
         <label>Date <input type="date" name="given_on" value="{{ n.given_on }}" max="{{ today }}" required></label>
         <label>How <select name="method" required><option value="">Pick</option>
@@ -62,7 +62,7 @@
         <label class="check"><input type="checkbox" name="acknowledged" value="1" {{ 'checked' if n.acknowledged }}> They acknowledged it (signed, or confirmed in writing)</label>
       </div>
       <label>Note <input name="note" value="{{ n.note or '' }}" maxlength="500"></label>
-      <div><button class="primary small">Save notice</button></div>
+      <div><button class="primary small">Save Notice</button></div>
     </form>
   </details>
   {% endif %}
@@ -80,7 +80,7 @@
         <label>Time <input type="time" name="time" value="{{ c.time }}" required></label>
         <label>How <select name="method" required><option value="">Pick</option>
           {% for m in methods[kind] %}<option {{ 'selected' if c.method == m }}>{{ m }}</option>{% endfor %}</select></label>
-        <label>Spoke with <input name="contact_name" value="{{ c.contact_name or '' }}" maxlength="120" placeholder="{{ rec.contact }}"></label>
+        <label>Spoke With <input name="contact_name" value="{{ c.contact_name or '' }}" maxlength="120" placeholder="{{ rec.contact }}"></label>
       </div>
       <table class="checklist">
         <tr><th>Checklist</th>{% for a, label in answers.items() %}<th>{{ label }}</th>{% endfor %}</tr>
@@ -98,7 +98,7 @@
   </details>
   {% endif %}
   <table>
-    <tr><th>When</th><th>How</th><th>Spoke with</th><th>Result</th><th>Checklist</th><th>Notes</th><th>By</th><th class="no-print"></th></tr>
+    <tr><th>When</th><th>How</th><th>Spoke With</th><th>Result</th><th>Checklist</th><th>Notes</th><th>By</th><th class="no-print"></th></tr>
     {% for ch, answers_given in checks %}
     <tr class="{{ 'mar-voided' if ch.voided_at }}">
       <td>{{ ch.checked_at|dt('hm') }}</td><td>{{ ch.method }}</td><td>{{ ch.contact_name or '—' }}</td>
@@ -112,7 +112,7 @@
           <form method="post" action="{{ url_for('vf_check_void', check_id=ch.id) }}" class="stack">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <input name="reason" required maxlength="300" placeholder="Reason">
-            <button class="small">Void entry</button>
+            <button class="small">Void Entry</button>
           </form></details>{% endif %}</td>
     </tr>
     {% else %}
@@ -126,10 +126,10 @@
   <h2>Status</h2>
   <form method="post" action="{{ url_for('vf_status', rec_id=rec.id) }}" class="row" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>New status <select name="status" required>
+    <label>New Status <select name="status" required>
       {% for k, label in statuses[kind].items() if k != rec.status %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
     <label class="grow">Reason <input name="reason" required maxlength="500" placeholder="e.g. Inspection passed, approved by case manager"></label>
-    <button class="primary">Set status</button>
+    <button class="primary">Set Status</button>
   </form>
   <p class="muted">{{ statuses[kind]['APPROVED' if kind == 'home' else 'VERIFIED'] }} needs at least one verification with
     the result Verified. {{ statuses[kind]['DENIED' if kind == 'home' else 'NOT_VERIFIED'] }} and

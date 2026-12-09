@@ -11,15 +11,15 @@
   in the audit log.{% if not editable %} Only Administrative staff, Case Managers and the admin can make changes.{% endif %}</p>
 
 <form method="get" class="card row">
-  <label class="grow">Search resident or medication <input name="q" value="{{ q }}" placeholder="e.g. Ortiz or sertraline"></label>
+  <label class="grow">Search Resident Or Medication <input name="q" value="{{ q }}" placeholder="e.g. Ortiz or sertraline"></label>
   <button class="primary">Search</button>
   {% if q %}<a class="btn" href="{{ url_for('medications') }}">Clear</a>{% endif %}
 </form>
 
 <section class="card">
   <table>
-    <tr><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}<th>Active medications</th>
-      <th>Controlled</th><th>Allergies</th><th>Last change</th></tr>
+    <tr><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}<th>Active Medications</th>
+      <th>Controlled</th><th>Allergies</th><th>Last Change</th></tr>
     {% for r in rows %}
     <tr>
       <td><a href="{{ url_for('resident_meds', emp_id=r.id) }}"><strong>{{ r.name }}</strong></a>

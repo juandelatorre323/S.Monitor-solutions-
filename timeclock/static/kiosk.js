@@ -86,8 +86,8 @@
     cat.textContent = (r && r.category_label) || "";
     showOverdue(r && r.overdue);
     clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => show("idle", "Scan your tag",
-      "Hold your RFID badge to the reader to go onsite or offsite"), holdMs || 5000);
+    resetTimer = setTimeout(() => show("idle", "Scan Badge",
+      "Hold Your RFID Badge To The Reader To Go Onsite Or Offsite"), holdMs || 5000);
   }
 
   function beep(ok) {
@@ -111,21 +111,21 @@
       const r = await res.json();
       switch (r.status) {
         case "in":
-          show("in", `Welcome, ${r.name}`, `Onsite at ${timeOf(r.time)}`, r, hold(r)); beep(true);
+          show("in", `Welcome, ${r.name}`, `Onsite At ${timeOf(r.time)}`, r, hold(r)); beep(true);
           if (r.checkin_url) openCheckin(r.checkin_url);
           break;
         case "out":
-          show("out", `Goodbye, ${r.name}`, `Offsite at ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
+          show("out", `Goodbye, ${r.name}`, `Offsite At ${timeOf(r.time)}`, r, hold(r)); beep(true); break;
         case "duplicate":
           show("warn", `${r.name}, you're already ${r.direction_label.toLowerCase()}`, r.message, r, hold(r)); beep(false); break;
         case "unknown":
-          show("error", "Tag not recognized", `Tag ${r.uid} · ${r.message}`); beep(false); break;
+          show("error", "Tag Not Recognized", `Tag ${r.uid} · ${r.message}`); beep(false); break;
         default:
-          show("error", "Scan failed", r.message || "Please try again"); beep(false);
+          show("error", "Scan Failed", r.message || "Please Try Again"); beep(false);
       }
       loadPresent();
     } catch (e) {
-      show("error", "Can't reach the server", "Check the network and try again"); beep(false);
+      show("error", "Can't Reach The Server", "Check The Network And Try Again"); beep(false);
     } finally {
       busy = false;
     }
@@ -173,7 +173,7 @@
       ul.innerHTML = "";
       if (!list.length) {
         const li = document.createElement("li");
-        li.className = "empty"; li.textContent = "Nobody is onsite";
+        li.className = "empty"; li.textContent = "Nobody Is Onsite";
         ul.appendChild(li);
       }
       for (const p of list) {
@@ -181,7 +181,7 @@
         const n = document.createElement("span"); n.textContent = p.name;
         const c = document.createElement("small"); c.className = "cat cat-" + p.category; c.textContent = p.category_label;
         n.append(document.createElement("br"), c);
-        const t = document.createElement("span"); t.className = "since"; t.textContent = "since " + timeOf(p.since);
+        const t = document.createElement("span"); t.className = "since"; t.textContent = "Since " + timeOf(p.since);
         li.append(n, t); ul.appendChild(li);
       }
     } catch (e) { /* ignore, retry on next poll */ }

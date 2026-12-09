@@ -12,6 +12,7 @@ from flask import abort, flash, jsonify, redirect, render_template, request, ses
 
 from . import eta, homedetention, sites
 from .security import actor_name, audit
+from .call_log import ALL_ENTRIES_SQL, ENTRY_TYPE
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
 
@@ -45,9 +46,9 @@ def system_events(start, end, employee_id=None, site_id=None):
         events.append({"ts": p["tests_at"], "kind": "tests", "label": "BA / UA", "name": p["name"],
                        "category": p["category"], "details": ", ".join(parts), "by": p["tests_by"],
                        "flag": "POS" in (p["ba_result"], p["ua_result"])})
-    for s in db.execute(f"""SELECT s.*, e.name, e.category FROM secondary_log s JOIN employees e ON e.id = s.employee_id
+    for s in db.execute(f"""SELECT s.*, e.name, e.category FROM {ALL_ENTRIES_SQL} s JOIN employees e ON e.id = s.employee_id
                             WHERE s.ts BETWEEN ? AND ? AND s.voided_at IS NULL{emp_sql}""", (lo, hi, *emp_arg)):
-        t = SECONDARY_TYPES.get(s["kind"], {"label": s["kind"], "results": {}, "flag": None})
+        t = {**SECONDARY_TYPES, "official_call": ENTRY_TYPE}.get(s["kind"], {"label": s["kind"], "results": {}, "flag": None})
         res = t["results"].get(s["result"], "no result yet")
         events.append({"ts": s["ts"], "kind": "secondary", "label": t["label"], "name": s["name"],
                        "category": s["category"], "details": res + (f" · {s['note']}" if s["note"] else ""),

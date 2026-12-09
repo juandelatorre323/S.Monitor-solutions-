@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Report unaccounted resident{% endblock %}
+{% block title %}Report Unaccounted Resident{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('accountability') }}">← Accountability</a></p>
-<h1>Report unaccounted resident</h1>
+<h1>Report Unaccounted Resident</h1>
 <p class="muted">Use this when a resident can't be located or reached, for example past their ETA with no contact.
   It opens a case to record the search and notifications, files an incident report and adds a Log Book entry.</p>
 
@@ -17,17 +17,17 @@
         {% for r in residents %}<option value="{{ r.id }}" {% if v.employee_id == r.id %}selected{% endif %}>{{ r.name }} · {{ r.category|category }}{% if sites_list|length > 1 and not current_site %} · {{ site_names[r.location_id] }}{% endif %}</option>{% endfor %}
       </select>
     </label>
-    <label>Found unaccounted for: date <input type="date" name="date" value="{{ v.date }}" required></label>
+    <label>Found Unaccounted For: Date <input type="date" name="date" value="{{ v.date }}" required></label>
     <label>Time (24h)
       <input name="time" value="{{ v.time }}" required placeholder="HH:MM" inputmode="numeric"
              pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 21:15"></label>
-    <label>Last seen: date <input type="date" name="seen_date" value="{{ v.seen_date }}"></label>
+    <label>Last Seen: Date <input type="date" name="seen_date" value="{{ v.seen_date }}"></label>
     <label>Time (24h)
       <input name="seen_time" value="{{ v.seen_time }}" placeholder="HH:MM" inputmode="numeric"
              pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 21:15"></label>
-    <label class="span2">Last seen where, wearing what, with whom
+    <label class="span2">Last Seen Where, Wearing What, With Whom
       <textarea name="last_seen" rows="3" maxlength="500">{{ v.last_seen }}</textarea></label>
   </div>
-  <div><button class="primary">Open case</button></div>
+  <div><button class="primary">Open Case</button></div>
 </form>
 {% endblock %}

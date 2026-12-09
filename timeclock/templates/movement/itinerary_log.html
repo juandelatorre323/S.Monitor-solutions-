@@ -5,7 +5,7 @@
 {% set show_site = sites_list|length > 1 and not current_site %}
 <div class="row space-between">
   <h1>Movement Plan Requests</h1>
-  {% if editable %}<a class="btn primary-btn" href="{{ url_for('itinerary_new') }}">+ New request</a>{% endif %}
+  {% if editable %}<a class="btn primary-btn" href="{{ url_for('itinerary_new') }}">+ New Request</a>{% endif %}
 </div>
 <p class="muted">Each request is a full itinerary for one day: leave the facility, every stop in order, then back.
   The resident acknowledges the conditions statement and a Case Manager approves it. Each request is also a movement
@@ -13,7 +13,7 @@
   CT Community Time · M Medical · P Programming.{% if not editable %} Only Case Managers and the admin can add or approve requests.{% endif %}</p>
 
 <form method="get" class="card row">
-  <label class="grow">Resident <select name="employee"><option value="">All residents</option>
+  <label class="grow">Resident <select name="employee"><option value="">All Residents</option>
     {% for p in residents %}<option value="{{ p.id }}" {{ 'selected' if f.employee == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
@@ -22,8 +22,8 @@
 
 <section class="card">
   <table>
-    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Stops</th><th>Out / back</th><th>Transport</th>
-      <th>Status</th><th>Acknowledged</th><th>Call-ins</th></tr>
+    <tr><th>Date</th><th>Resident</th>{% if show_site %}<th>Site</th>{% endif %}<th>Stops</th><th>Out / Back</th><th>Transport</th>
+      <th>Status</th><th>Acknowledged</th><th>Call-Ins</th></tr>
     {% for r in rows %}
     <tr>
       <td><a href="{{ url_for('itinerary_view', iid=r.id) }}">{{ (r.plan_date ~ 'T00:00:00')|dt('date') }}</a></td>

@@ -2,7 +2,32 @@
 {% block title %}Edit {{ emp.name }}{% endblock %}
 {% block main_class %}page narrow{% endblock %}
 {% block content %}
-<h1>Edit employee</h1>
+<h1>{{ 'Archived Record' if emp.archived_at else 'Edit Employee' }}</h1>
+{% if emp.archived_at %}
+<section class="card archived-card">
+  <h2>{{ emp.name }} <span class="tag off">Archived</span></h2>
+  <p>Archived {{ emp.archived_at|dt('hm') }} by {{ emp.archived_by }}: {{ emp.archive_reason }}</p>
+  <table>
+    <tr><th>Category</th><td>{{ emp.category|category }}</td></tr>
+    {% if emp.reg_no %}<tr><th>Reg. #</th><td>{{ emp.reg_no }}</td></tr>{% endif %}
+    <tr><th>Site</th><td>{{ site_names[emp.location_id] }}</td></tr>
+    <tr><th>Badge</th><td>{% if emp.archived_tag %}<code>{{ emp.archived_tag }}</code> <span class="muted">(Released)</span>{% else %}—{% endif %}</td></tr>
+  </table>
+  <p class="muted">Every record about {{ emp.name }} is kept. They can't scan and don't appear in day-to-day lists.</p>
+  <div class="row">
+    <a class="btn" href="{{ url_for('logs', employee=emp.id, start='', end='') }}">Scan Logs</a>
+    {% if emp.category in resident_categories %}<a class="btn" href="{{ url_for('report_resident', emp_id=emp.id) }}">Activity Report</a>{% endif %}
+    <a class="btn" href="{{ url_for('employees', archived=1) }}">Back To Archived</a>
+  </div>
+  <form method="post" class="row" style="margin-top:.75rem"
+        onsubmit='return confirm({{ ("Restore " ~ emp.name ~ "? They become active again and can scan.")|tojson }});'>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="primary" name="action" value="restore">Restore</button>
+    <span class="muted small-print">Their old badge comes back if nobody else has been given it.</span>
+  </form>
+</section>
+{% if transfers %}{% include "admin/_transfers.html" %}{% endif %}
+{% else %}
 <form method="post" class="card stack" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <label>Name <input name="name" value="{{ emp.name }}" required></label>
@@ -15,15 +40,15 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label>Register number (Reg. #) <small class="muted">— residents only</small>
+  <label>Register Number (Reg. #) <small class="muted">— Residents Only</small>
     <input name="reg_no" value="{{ emp.reg_no or '' }}" maxlength="12" placeholder="12345-678" inputmode="numeric">
-    {% if emp.category in resident_categories and not emp.reg_no %}<small class="bad">Missing. Add it when you have it.</small>{% endif %}
+    {% if emp.category in resident_categories and not emp.reg_no %}<small class="bad">Missing. Add It When You Have It.</small>{% endif %}
   </label>
   {% set d = form if form else emp %}
   <fieldset class="details-fields" id="resident-details" {% if emp.category not in resident_categories %}hidden{% endif %}>
-    <legend>Resident description</legend>
+    <legend>Resident Description</legend>
     <div class="grid-fields">
-      <label>Date of birth
+      <label>Date Of Birth
         <input type="date" name="dob" value="{{ d.dob or '' }}" max="{{ now_ts[:10] }}">
         {% if emp.dob %}<small class="muted">Age {{ age_of(emp.dob) }}</small>{% endif %}
       </label>
@@ -36,38 +61,34 @@
       {% set h = (form.height_ft|int * 12 + form.height_inch|int if form and (form.height_ft or form.height_inch) else emp.height_in) %}
       <label>Height
         <span class="row tight">
-          <input type="number" name="height_ft" min="3" max="7" value="{{ h // 12 if h else '' }}" aria-label="Feet" class="num small-num"> <span class="muted">ft</span>
-          <input type="number" name="height_inch" min="0" max="11" value="{{ h % 12 if h else '' }}" aria-label="Inches" class="num small-num"> <span class="muted">in</span>
+          <input type="number" name="height_ft" min="3" max="7" value="{{ h // 12 if h else '' }}" aria-label="Feet" class="num small-num"> <span class="muted">Ft</span>
+          <input type="number" name="height_inch" min="0" max="11" value="{{ h % 12 if h else '' }}" aria-label="Inches" class="num small-num"> <span class="muted">In</span>
         </span>
       </label>
-      <label>Weight (lb)
+      <label>Weight (Lb)
         <input type="number" name="weight_lb" min="60" max="700" value="{{ d.weight_lb or '' }}" class="num">
       </label>
-      <label>Eye color
+      <label>Eye Color
         <select name="eye_color">
           <option value="">—</option>
           {% for c in eye_colors %}<option {% if d.eye_color == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>
       </label>
-      <label>Hair color
+      <label>Hair Color
         <select name="hair_color">
           <option value="">—</option>
           {% for c in hair_colors %}<option {% if d.hair_color == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>
       </label>
-      <label class="span2">Scars, marks and tattoos
+      <label class="span2">Scars, Marks And Tattoos
         <textarea name="marks" rows="2" maxlength="500" placeholder="e.g. Tattoo of a rose on left forearm; scar above right eye">{{ d.marks or '' }}</textarea>
       </label>
     </div>
   </fieldset>
   {% if sites_list|length > 1 %}
-  <label>Site
-    <select name="location_id" required>
-    {% for s in sites_list %}<option value="{{ s.id }}" {% if emp.location_id == s.id %}selected{% endif %}>{{ s.name }}{% if not s.active %} (inactive){% endif %}</option>{% endfor %}
-    </select>
-  </label>
+  <p>Site: <strong>{{ site_names[emp.location_id] }}</strong> <a class="small-print" href="#transfer">Transfer To Another Site</a></p>
   {% endif %}
-  <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (can scan onsite/offsite)</label>
+  <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (Can Scan Onsite/offsite)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>
     <a class="btn" href="{{ url_for('employees') }}">Cancel</a>
@@ -87,13 +108,13 @@
         <label>{{ 'Replace photo' if emp.photo else 'Add a photo' }} <small class="muted">(JPEG, PNG or WebP, under 5 MB; on a phone or tablet you can take one with the camera)</small>
           <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>
         </label>
-        <div><button class="primary">Save photo</button></div>
+        <div><button class="primary">Save Photo</button></div>
       </form>
       {% if emp.photo %}
       <form method="post" action="{{ url_for('resident_photo_upload', emp_id=emp.id) }}"
             onsubmit="return confirm('Remove this photo from the record? The file is kept.');">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <button class="small" name="action" value="remove">Remove photo</button>
+        <button class="small" name="action" value="remove">Remove Photo</button>
       </form>
       {% endif %}
     </div>
@@ -110,20 +131,40 @@
   })();
 </script>
 
+{% if sites_list|length > 1 %}
+<section class="card" id="transfer">
+  <h2>Transfer To Another Site</h2>
+  <p class="muted">Moves {{ emp.name }} to another site from now on. Past scans and log entries stay with the site
+    they happened at. The transfer is kept on record.</p>
+  <form method="post" class="stack" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Transfer To
+      <select name="to_site" required>
+        <option value="">Choose A Site…</option>
+        {% for s in sites_list if s.active and s.id != emp.location_id %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Reason <input name="transfer_reason" required maxlength="300" placeholder="e.g. Bed space, program phase, court order"></label>
+    <div><button class="primary" name="action" value="transfer">Transfer</button></div>
+  </form>
+</section>
+{% if transfers %}{% include "admin/_transfers.html" %}{% endif %}
+{% endif %}
+
 <section class="card">
-  <h2>Staff Log login</h2>
+  <h2>Staff Log Login</h2>
   {% if emp.category in staff_categories %}
     <p class="muted">Lets {{ emp.name }} sign in at <a href="{{ url_for('staff_login') }}">Staff Log</a> to view past
       Onsite/Offsite scans. Read-only: they can't change or delete anything.</p>
     <form method="post" class="stack" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label>Username <input name="username" value="{{ emp.username or '' }}" required autocomplete="off"></label>
-      <label>{{ 'New temporary password (leave blank to keep the current one)' if emp.password_hash else 'Temporary password' }} (at least {{ password_min }} characters)
+      <label>{{ 'New temporary password (leave blank to keep the current one)' if emp.password_hash else 'Temporary password' }} (At Least {{ password_min }} Characters)
         <input type="password" name="password" autocomplete="new-password"
                {% if not emp.password_hash %}required{% endif %} minlength="{{ password_min }}">
       </label>
       <div class="row">
-        <button class="primary" name="action" value="set_login">{{ 'Update login' if emp.password_hash else 'Create login' }}</button>
+        <button class="primary" name="action" value="set_login">{{ 'Update Login' if emp.password_hash else 'Create Login' }}</button>
       </div>
     </form>
     {% if emp.password_hash %}
@@ -138,7 +179,7 @@
     <form method="post" class="row" style="margin-top:.75rem">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <span class="muted">Login is active{% if not emp.active %}, but this person is deactivated so it won't work{% endif %}.</span>
-      <button class="small" name="action" value="remove_login">Remove login</button>
+      <button class="small" name="action" value="remove_login">Remove Login</button>
     </form>
     {% endif %}
   {% else %}
@@ -147,12 +188,29 @@
   {% endif %}
 </section>
 
+<section class="card" id="archive">
+  <h2>Archive</h2>
+  <p class="muted">For someone who has left the program. Their scans, logs and reports are all kept and can be looked
+    up at any time; they leave the day-to-day lists, can't scan, and badge <code>{{ emp.tag_uid }}</code> is released
+    for someone else. You can restore them later.</p>
+  {% if archive_blocker %}<p class="bad">{{ archive_blocker }}</p>
+  {% else %}
+  <form method="post" class="stack" autocomplete="off"
+        onsubmit='return confirm({{ ("Archive " ~ emp.name ~ "?")|tojson }});'>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Reason <input name="archive_reason" required maxlength="300" placeholder="e.g. Released 12/09/2026"></label>
+    <div><button name="action" value="archive">Archive</button></div>
+  </form>
+  {% endif %}
+</section>
+
 <form method="post" class="card danger"
       onsubmit='return confirm({{ ("Delete " ~ emp.name ~ "? This cannot be undone.")|tojson }});'>
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <h2>Delete employee</h2>
+  <h2>Delete Employee</h2>
   <p class="muted">Only someone added by mistake, with no scans or other records, can be deleted. Records are kept
-    for everyone else: untick “Active” to deactivate them instead.</p>
-  <button class="danger" name="action" value="delete">Delete permanently</button>
+    for everyone else: archive them, or untick “Active” to deactivate them.</p>
+  <button class="danger" name="action" value="delete">Delete Permanently</button>
 </form>
+{% endif %}
 {% endblock %}

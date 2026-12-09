@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Medication log · {{ day }}{% endblock %}
+{% block title %}Medication Log · {{ day }}{% endblock %}
 {% block content %}
 {% include "mar/_tabs.html" %}
 <div class="row space-between">
-  <h1>Medication administration log</h1>
+  <h1>Medication Administration Log</h1>
   <form method="get" class="row no-print">
     <a class="btn" href="{{ url_for('mar', date=prev) }}">←</a>
     <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()" aria-label="Date">
@@ -62,7 +62,7 @@
 {% endfor %}
 
 <section class="card">
-  <h2>All entries for the day ({{ log|length }})</h2>
+  <h2>All Entries For The Day ({{ log|length }})</h2>
   <table>
     <tr><th>Time</th><th>Resident</th><th>Medication</th><th>Scheduled</th><th>Result</th><th>Dose</th><th>Note</th><th>By</th><th></th></tr>
     {% for a in log %}
@@ -81,7 +81,7 @@
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <input type="hidden" name="next" value="{{ request.full_path }}">
             <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Recorded for the wrong resident"></label>
-            <button class="danger small">Void entry</button>
+            <button class="danger small">Void Entry</button>
           </form>
         </details>
         {% endif %}

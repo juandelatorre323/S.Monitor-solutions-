@@ -9,10 +9,10 @@
   whether the resident's location was verified. Entries can't be edited or deleted.</p>
 
 <section class="card">
-  <h2>Last contact</h2>
+  <h2>Last Contact</h2>
   {% if summary %}
   <table class="hd-summary">
-    <tr><th>Resident</th><th>Last call-in</th><th>Last monitor check-in</th><th>Status</th><th class="no-print"></th></tr>
+    <tr><th>Resident</th><th>Last Call-In</th><th>Last Monitor Check-In</th><th>Status</th><th class="no-print"></th></tr>
     {% for s in summary %}
     <tr class="{{ 'flag-row' if s.problems }}">
       <td><strong>{{ s.name }}</strong></td>
@@ -25,8 +25,8 @@
       <td>{% if s.problems %}{% for p in s.problems %}<span class="tag off">{{ p }}</span> {% endfor %}
           {% else %}<span class="tag in">OK</span>{% endif %}</td>
       <td class="no-print">
-        <a class="btn small" href="{{ url_for('home_detention', new='call_in', resident=s.id) }}#hd-form">Log call-in</a>
-        <a class="btn small" href="{{ url_for('home_detention', new='check_in', resident=s.id) }}#hd-form">Check in</a>
+        <a class="btn small" href="{{ url_for('home_detention', new='call_in', resident=s.id) }}#hd-form">Log Call-In</a>
+        <a class="btn small" href="{{ url_for('home_detention', new='check_in', resident=s.id) }}#hd-form">Check In</a>
       </td>
     </tr>
     {% endfor %}
@@ -40,7 +40,7 @@
 
 {% if residents %}
 <section class="card no-print" id="hd-form">
-  <h2>Add an entry</h2>
+  <h2>Add An Entry</h2>
   <form method="post" action="{{ url_for('home_detention_add') }}" class="stack" autocomplete="off" id="hd-add">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="row hd-kinds">
@@ -52,7 +52,7 @@
     <div class="row">
       <label>Resident
         <select name="employee_id" required>
-          <option value="">Choose a resident…</option>
+          <option value="">Choose A Resident…</option>
           {% for r in residents if r.active %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
         </select>
       </label>
@@ -69,10 +69,10 @@
     </div>
     <div class="row">
       <label class="grow">
-        <span data-for="call_in">Where they say they are</span><span data-for="check_in">Where they were found / said they were</span>
+        <span data-for="call_in">Where They Say They Are</span><span data-for="check_in">Where They Were Found / Said They Were</span>
         <input name="location" maxlength="200" placeholder="e.g. Home, 12 Oak St · or approved job site">
       </label>
-      <label>Phone number (optional) <input name="phone" maxlength="40" placeholder="e.g. 555-0100" size="14"></label>
+      <label>Phone Number (Optional) <input name="phone" maxlength="40" placeholder="e.g. 555-0100" size="14"></label>
       <fieldset class="result-pick" data-for="check_in">
         <legend>Contact</legend>
         <span class="result-opts" data-group="contact">
@@ -90,9 +90,9 @@
         </span>
       </fieldset>
     </div>
-    <label>Note (optional) <textarea name="note" rows="2" maxlength="2000"
+    <label>Note (Optional) <textarea name="note" rows="2" maxlength="2000"
       placeholder="What was said, anything that didn't match, follow-up needed"></textarea></label>
-    <div><button class="primary">Log entry</button></div>
+    <div><button class="primary">Log Entry</button></div>
   </form>
 </section>
 {% endif %}
@@ -102,8 +102,8 @@
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <label>Show
     <select name="kind">
-      <option value="">Call-ins and check-ins</option>
-      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }}s only</option>{% endfor %}
+      <option value="">Call-Ins And Check-Ins</option>
+      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }}s Only</option>{% endfor %}
     </select>
   </label>
   <label>Resident
@@ -119,7 +119,7 @@
 <section class="card">
   <h2>Entries ({{ entries|length }})</h2>
   <table>
-    <tr><th>Time</th><th>Type</th><th>Resident</th><th>Location</th><th>Result</th><th>Recorded by</th></tr>
+    <tr><th>Time</th><th>Type</th><th>Resident</th><th>Location</th><th>Result</th><th>Recorded By</th></tr>
     {% for e in entries %}
     <tr class="{{ 'voided' if e.voided_at }} {{ 'flag-row' if (e.location_result == 'UNVERIFIED' or e.contact_result == 'NO_CONTACT') and not e.voided_at }}">
       <td><strong>{{ e.ts|dt('hm') }}</strong></td>
@@ -143,7 +143,7 @@
           <form method="post" action="{{ url_for('home_detention_void', call_id=e.id) }}" class="stack">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Entered for wrong resident"></label>
-            <button class="danger small">Void entry</button>
+            <button class="danger small">Void Entry</button>
           </form>
         </details>
         {% endif %}

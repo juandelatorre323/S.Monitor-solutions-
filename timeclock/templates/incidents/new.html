@@ -1,16 +1,16 @@
 {% extends "base.html" %}
-{% block title %}New incident report{% endblock %}
+{% block title %}New Incident Report{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All incident reports</a></p>
-<h1>Incident report</h1>
+<p><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All Incident Reports</a></p>
+<h1>Incident Report</h1>
 <p class="muted">Once filed, the report can't be edited. Later information is added as an addendum. Filing also adds an
   entry to the Log Book.</p>
 
 <form method="post" class="card form-grid" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <div class="grid-fields">
-    <label>Date of incident <input type="date" name="date" value="{{ v.date or today }}" required></label>
+    <label>Date Of Incident <input type="date" name="date" value="{{ v.date or today }}" required></label>
     <label>Time (24h)
       <input name="time" value="{{ v.time or now_hm }}" required placeholder="HH:MM" inputmode="numeric"
              pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 21:15">
@@ -25,7 +25,7 @@
     {% endif %}
     <label class="span2">Location <input name="location" value="{{ v.location or '' }}" required maxlength="200"
            placeholder="e.g. Dorm B hallway, parking lot, front desk"></label>
-    <label>Incident type
+    <label>Incident Type
       <select name="type" required>
         <option value="">Choose…</option>
         {% for t in types %}<option {% if v.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}
@@ -40,7 +40,7 @@
   </div>
 
   <fieldset class="checklist">
-    <legend>Residents involved</legend>
+    <legend>Residents Involved</legend>
     {% for r in residents %}
     <label class="tick"><input type="checkbox" name="people" value="{{ r.id }}" {% if r.id in picked %}checked{% endif %}>
       {{ r.name }} <span class="cat cat-{{ r.category }}">{{ r.category|category }}</span></label>
@@ -48,22 +48,22 @@
   </fieldset>
 
   <div class="grid-fields">
-    <label class="span2">Staff involved / witnesses <input name="witnesses" value="{{ v.witnesses or '' }}" maxlength="1000"
+    <label class="span2">Staff Involved / Witnesses <input name="witnesses" value="{{ v.witnesses or '' }}" maxlength="1000"
            placeholder="Names and roles"></label>
-    <label class="span2">What happened <textarea name="description" rows="6" required maxlength="8000"
+    <label class="span2">What Happened <textarea name="description" rows="6" required maxlength="8000"
       placeholder="Facts in order: who, what, where, when. Quote statements where possible.">{{ v.description or '' }}</textarea></label>
-    <label class="span2">Actions taken <textarea name="actions_taken" rows="3" maxlength="4000"
+    <label class="span2">Actions Taken <textarea name="actions_taken" rows="3" maxlength="4000"
       placeholder="e.g. Separated residents, searched room, item confiscated and bagged">{{ v.actions_taken or '' }}</textarea></label>
   </div>
 
   <fieldset class="checklist">
-    <legend>Check all that apply</legend>
+    <legend>Check All That Apply</legend>
     <label class="tick"><input type="checkbox" name="injuries" value="1" data-reveal="injury" {% if v.injuries %}checked{% endif %}> Injuries</label>
-    <label class="reveal" id="injury">Injury details <textarea name="injury_details" rows="2" maxlength="2000">{{ v.injury_details or '' }}</textarea></label>
-    <label class="tick"><input type="checkbox" name="medical" value="1" {% if v.medical %}checked{% endif %}> Medical attention / EMS called</label>
-    <label class="tick"><input type="checkbox" name="police" value="1" {% if v.police %}checked{% endif %}> Police called</label>
-    <label class="tick"><input type="checkbox" name="follow_up" value="1" data-reveal="followup" {% if v.follow_up %}checked{% endif %}> Follow-up needed</label>
-    <label class="reveal" id="followup">Follow-up needed <textarea name="follow_up_details" rows="2" maxlength="2000">{{ v.follow_up_details or '' }}</textarea></label>
+    <label class="reveal" id="injury">Injury Details <textarea name="injury_details" rows="2" maxlength="2000">{{ v.injury_details or '' }}</textarea></label>
+    <label class="tick"><input type="checkbox" name="medical" value="1" {% if v.medical %}checked{% endif %}> Medical Attention / EMS Called</label>
+    <label class="tick"><input type="checkbox" name="police" value="1" {% if v.police %}checked{% endif %}> Police Called</label>
+    <label class="tick"><input type="checkbox" name="follow_up" value="1" data-reveal="followup" {% if v.follow_up %}checked{% endif %}> Follow-Up Needed</label>
+    <label class="reveal" id="followup">Follow-Up Needed <textarea name="follow_up_details" rows="2" maxlength="2000">{{ v.follow_up_details or '' }}</textarea></label>
   </fieldset>
 
   <fieldset class="checklist">
@@ -72,7 +72,7 @@
   </fieldset>
 
   <div class="row">
-    <button class="primary">File incident report</button>
+    <button class="primary">File Incident Report</button>
     <a class="btn" href="{{ url_for('logbook') }}">Cancel</a>
   </div>
 </form>

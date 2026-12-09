@@ -2,7 +2,7 @@
 {% block title %}{{ med.name }} · {{ emp.name }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
-<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s medications</a></p>
+<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s Medications</a></p>
 <h1>{{ med.name }} {{ med.strength }}</h1>
 <p><strong>{{ emp.name }}</strong> ·
   {% if med.status == 'ACTIVE' %}<span class="tag in">Active</span>{% else %}<span class="tag sys">Discontinued {{ med.discontinued_at|dt('hm') }}</span>{% endif %}
@@ -15,7 +15,7 @@
   {% with change_word='change', change_hint='e.g. Dose increased per Dr. Lee, new prescription 12/03' %}
   {% include "medications/_form.html" %}
   {% endwith %}
-  <div><button class="primary">Save change</button></div>
+  <div><button class="primary">Save Change</button></div>
 </form>
 
 <form method="post" action="{{ url_for('med_discontinue', med_id=med.id) }}" class="card danger stack"
@@ -34,7 +34,7 @@
   <h2>Versions</h2>
   {% for h, changes, snap in versions %}
   <details class="version" {% if loop.first %}open{% endif %}>
-    <summary><strong>Version {{ h.version }}</strong> · {{ h.action }} {{ h.at|dt('hm') }} by {{ h.by_name }}
+    <summary><strong>Version {{ h.version }}</strong> · {{ h.action }} {{ h.at|dt('hm') }} By {{ h.by_name }}
       <span class="muted">· {{ h.reason }}</span></summary>
     <div class="changes">
       {% if h.action != 'added' %}

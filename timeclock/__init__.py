@@ -12,7 +12,7 @@ from functools import wraps
 from flask import (Flask, Response, abort, current_app, flash, jsonify, make_response, redirect,
                    render_template, request, session, url_for)
 
-from . import accountability, clock, eta, homedetention, incidents, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
+from . import accountability, call_log, clock, eta, homedetention, incidents, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
 from .security import audit, actor_name, hash_password
 from .sites import current_staff as _current_staff
 from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
@@ -111,6 +111,14 @@ def create_app(test_config=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     init_db(app)
+    with app.app_context():
+        people.migrate(get_db())
+        get_db().commit()
+    call_log.migrate(app)
+    with app.app_context():
+        from .db import _install_live_triggers
+        _install_live_triggers(get_db())     # cover tables added above
+        get_db().commit()
 
     @app.template_filter("dt")
     def _dt(ts, style="full"):
@@ -139,7 +147,7 @@ def create_app(test_config=None):
                 "is_admin": session.get("admin", False),
                 "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
                 "resident_categories": RESIDENT_CATEGORIES, "test_results": TEST_RESULTS,
-                "secondary_types": SECONDARY_TYPES,
+                "secondary_types": SECONDARY_TYPES, "entry_types": {**SECONDARY_TYPES, "official_call": call_log.ENTRY_TYPE},
                 "staff_user": _current_staff(), "live_version": live_version}
 
     @app.before_request
@@ -599,13 +607,17 @@ def create_app(test_config=None):
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_ts
                FROM employees e WHERE 1=1{where} ORDER BY e.active DESC, e.name COLLATE NOCASE""", args
         ).fetchall()
+        show_archived = request.args.get("archived") == "1"
+        archived_count = sum(1 for r in rows if r["archived_at"])
+        rows = [r for r in rows if bool(r["archived_at"]) == show_archived]
         cat = request.args.get("category") or ""
         counts = {k: sum(1 for r in rows if r["category"] == k) for k, _ in CATEGORIES}
         if cat:
             rows = [r for r in rows if r["category"] == cat]
         return render_template("admin/employees.html", employees=rows, counts=counts,
                                cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")),
-                               missing_reg=_missing_reg())
+                               show_archived=show_archived, archived_count=archived_count,
+                               missing_reg=[] if show_archived else _missing_reg())
 
     @app.post("/admin/employees")
     @admin_required
@@ -659,6 +671,7 @@ def create_app(test_config=None):
                 records = db.execute(
                     """SELECT (SELECT COUNT(*) FROM punches WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM secondary_log WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM call_log WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM movement_plans WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM logbook WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM incident_people WHERE employee_id = :e)
@@ -681,6 +694,19 @@ def create_app(test_config=None):
                       site_id=emp["location_id"])
                 flash(f"Deleted {emp['name']}.", "ok")
                 return redirect(url_for("employees"))
+            if action in ("archive", "restore", "transfer"):
+                if action == "archive":
+                    ok, msg = people.archive(emp, request.form.get("archive_reason"))
+                elif action == "restore":
+                    ok, msg = people.restore(emp)
+                else:
+                    ok, msg = people.transfer(emp, sites.get_site(request.form.get("to_site", type=int)),
+                                              request.form.get("transfer_reason"))
+                flash(msg, "ok" if ok else "error")
+                return redirect(url_for("edit_employee", emp_id=emp_id))
+            if emp["archived_at"]:
+                flash(f"{emp['name']} is archived. Restore them before making changes.", "error")
+                return redirect(url_for("edit_employee", emp_id=emp_id))
             if action == "set_login":
                 return _set_staff_login(emp)
             if action == "unlock":
@@ -700,7 +726,7 @@ def create_app(test_config=None):
             uid = normalize_uid(request.form.get("tag_uid"))
             active = 1 if request.form.get("active") else 0
             category = request.form.get("category", "")
-            site_id = request.form.get("location_id", type=int) or emp["location_id"]
+            site_id = emp["location_id"]          # changed only by a transfer, so every move is on record
             reg, reg_err = check_reg(request.form.get("reg_no"), emp_id)
             details = {k: emp[k] for k in DETAIL_FIELDS}          # kept as they are for non-residents
             if category in RESIDENT_CATEGORIES and not reg_err:
@@ -736,6 +762,7 @@ def create_app(test_config=None):
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
         return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()),
+                               transfers=people.transfers(emp_id), archive_blocker=people.archive_blocker(emp),
                                form=request.form if request.method == "POST" else None)
 
     @app.post("/admin/unknown/<uid>/dismiss")
@@ -867,6 +894,7 @@ def create_app(test_config=None):
     photos.register(app, admin_required, staff_required)
     incidents.register(app, staff_required, _current_staff)
     accountability.register(app, staff_required, _current_staff)
+    call_log.register(app, staff_required, admin_required)
     reports.register(app, _current_staff)
     medications.register(app, staff_required, _current_staff)
     mar.register(app, staff_required, _current_staff)

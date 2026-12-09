@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_resident_card.html" import resident_card with context %}
-{% block title %}{{ emp.name }} · activity report{% endblock %}
+{% block title %}{{ emp.name }} · Activity Report{% endblock %}
 {% block content %}
-<p class="no-print"><a href="{{ url_for('report_residents', start=start, end=end) }}">← Resident summary</a></p>
+<p class="no-print"><a href="{{ url_for('report_residents', start=start, end=end) }}">← Resident Summary</a></p>
 <div class="report-head">
   <div>
-    <h1>Resident activity report</h1>
+    <h1>Resident Activity Report</h1>
     <p><strong>{{ emp.name }}</strong> · {{ emp.category|category }} · {{ site_names[emp.location_id] }}
       {% if not emp.active %}<span class="muted">(inactive)</span>{% endif %}<br>
       {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
@@ -29,9 +29,9 @@
 {% endif %}
 
 <section class="card">
-  <h2>Departures and returns ({{ a.moves|length }})</h2>
+  <h2>Departures And Returns ({{ a.moves|length }})</h2>
   <table>
-    <tr><th>Left</th><th>Destination</th><th>Due back</th><th>Returned</th><th>Verified</th></tr>
+    <tr><th>Left</th><th>Destination</th><th>Due Back</th><th>Returned</th><th>Verified</th></tr>
     {% for m in a.moves %}
     {% set late = m.eta and (m.returned_at or '9999') > m.eta %}
     <tr class="{{ 'overdue' if late }}">
@@ -46,7 +46,7 @@
 </section>
 
 <section class="card">
-  <h2>Movement plans ({{ a.plans|length }})</h2>
+  <h2>Movement Plans ({{ a.plans|length }})</h2>
   <table>
     <tr><th>Date</th><th>Leave</th><th>Return</th><th>Destination</th><th>Purpose</th><th>Status</th></tr>
     {% for p in a.plans %}
@@ -58,7 +58,7 @@
 
 <div class="grid2">
   <section class="card">
-    <h2>BA / UA results ({{ a.tests|length }})</h2>
+    <h2>BA / UA Results ({{ a.tests|length }})</h2>
     <table>
       <tr><th>When</th><th>BA</th><th>UA</th><th>By</th></tr>
       {% for t in a.tests %}
@@ -70,11 +70,11 @@
     </table>
   </section>
   <section class="card">
-    <h2>Secondary Log ({{ a.secondary|length }})</h2>
+    <h2>Secondary And Call Log ({{ a.secondary|length }})</h2>
     <table>
       <tr><th>When</th><th>Type</th><th>Result</th></tr>
       {% for s in a.secondary %}
-      {% set t = secondary_types[s.kind] %}
+      {% set t = entry_types[s.kind] %}
       <tr><td>{{ s.ts|dt('hm') }}</td><td>{{ t.label }}</td>
         <td class="{{ 'bad' if s.flagged }}">{{ t.results.get(s.result, 'Pending') }}</td></tr>
       {% else %}<tr><td colspan="3" class="muted">None.</td></tr>{% endfor %}
@@ -83,7 +83,7 @@
 </div>
 
 <section class="card">
-  <h2>Counts not present ({{ a.counts|length }})</h2>
+  <h2>Counts Not Present ({{ a.counts|length }})</h2>
   <table>
     <tr><th>Count</th><th>Marked</th><th>Note</th></tr>
     {% for c in a.counts %}
@@ -94,11 +94,11 @@
 </section>
 
 <section class="card">
-  <h2>Unaccounted cases and incidents</h2>
+  <h2>Unaccounted Cases And Incidents</h2>
   <table>
     <tr><th>Record</th><th>When</th><th>Details</th></tr>
     {% for c in a.cases %}
-    <tr><td><a href="{{ url_for('case_view', case_id=c.id) }}">Unaccounted case #{{ c.id }}</a></td><td>{{ c.discovered_at|dt('hm') }}</td>
+    <tr><td><a href="{{ url_for('case_view', case_id=c.id) }}">Unaccounted Case #{{ c.id }}</a></td><td>{{ c.discovered_at|dt('hm') }}</td>
       <td>{{ case_statuses[c.status] }}{% if c.escape_declared_at %} · escape reported {{ c.escape_declared_at|dt('hm') }}{% endif %}{% if c.outcome %} · {{ c.outcome }}{% endif %}</td></tr>
     {% endfor %}
     {% for i in a.incidents %}

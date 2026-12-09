@@ -1,0 +1,223 @@
+"""Call Log (Accountability): official calls about residents' whereabouts.
+
+Staff log each official call: who it was about, when, the number called, who they spoke with, why, and
+whether the resident's whereabouts were verified. Entries are never edited or deleted. The result can be
+set later, and the admin can void an entry with a reason; it stays on record, struck through.
+
+Official calls used to be a Secondary Log type. On start, any left there are moved here, each move
+recorded in the audit log with the old Secondary Log number.
+"""
+import csv
+import io
+from datetime import timedelta
+
+from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
+
+from . import sites
+from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
+from .security import actor_name, audit
+
+RESULTS = {"VERIFIED": "Verified", "UNVERIFIED": "Not verified"}
+FLAG = "UNVERIFIED"
+PURPOSES = ["Whereabouts check", "Employment verification", "Movement plan destination", "Home / residence check",
+            "Family or sponsor", "U.S. Probation Officer", "Other"]
+# How a call shows wherever entries of every type are listed together (reports, Log Book, audit log).
+ENTRY_TYPE = {"label": "Official Call", "results": RESULTS, "flag": FLAG}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS call_log (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    employee_id   INTEGER NOT NULL REFERENCES employees(id),
+    location_id   INTEGER REFERENCES locations(id),      -- the resident's site when the call was logged
+    ts            TEXT NOT NULL,                         -- when the call was made
+    phone         TEXT NOT NULL DEFAULT '',
+    contact       TEXT NOT NULL DEFAULT '',              -- who staff spoke with
+    purpose       TEXT NOT NULL DEFAULT '',
+    result        TEXT,                                  -- VERIFIED / UNVERIFIED / NULL (not yet)
+    note          TEXT NOT NULL DEFAULT '',
+    created_by    TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    updated_by    TEXT,
+    updated_at    TEXT,
+    voided_at     TEXT,
+    voided_by     TEXT,
+    void_reason   TEXT,
+    moved_from_secondary INTEGER UNIQUE                  -- the Secondary Log entry it came from, if any
+);
+CREATE INDEX IF NOT EXISTS idx_call_log_ts ON call_log(ts);
+CREATE INDEX IF NOT EXISTS idx_call_log_emp ON call_log(employee_id, ts);
+"""
+
+# Secondary Log entries and calls as one list, for reports and the Log Book.
+ALL_ENTRIES_SQL = """(SELECT id, employee_id, kind, ts, result, note, created_by, voided_at FROM secondary_log
+    UNION ALL SELECT id, employee_id, 'official_call', ts, result,
+                     TRIM(purpose || CASE WHEN contact != '' THEN ' · ' || contact ELSE '' END
+                          || CASE WHEN note != '' THEN ' · ' || note ELSE '' END, ' ·'), created_by, voided_at
+              FROM call_log)"""
+
+
+def migrate(app):
+    with app.test_request_context():
+        db = get_db()
+        db.executescript(SCHEMA)
+        moved = db.execute("""SELECT s.*, e.location_id FROM secondary_log s JOIN employees e ON e.id = s.employee_id
+                              WHERE s.kind = 'official_call' ORDER BY s.id""").fetchall()
+        for s in moved:
+            cur = db.execute(
+                """INSERT INTO call_log (employee_id, location_id, ts, result, note, created_by, created_at,
+                                         updated_by, updated_at, voided_at, voided_by, void_reason, moved_from_secondary)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (s["employee_id"], s["location_id"], s["ts"], s["result"], s["note"], s["created_by"], s["created_at"],
+                 s["updated_by"], s["updated_at"], s["voided_at"], s["voided_by"], s["void_reason"], s["id"]))
+            db.execute("DELETE FROM secondary_log WHERE id = ?", (s["id"],))
+            db.commit()
+            audit("call_moved_from_secondary", "call_log", cur.lastrowid, {"secondary_log_id": s["id"]},
+                  site_id=s["location_id"], who=("system", None, "System (Call Log)"))
+        db.commit()
+
+
+def _residents():
+    marks = ",".join("?" * len(RESIDENT_CATEGORIES))
+    where, args = sites.scope("location_id")
+    return get_db().execute(
+        f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1{where} "
+        "ORDER BY name COLLATE NOCASE", (*RESIDENT_CATEGORIES, *args)).fetchall()
+
+
+def _filters():
+    result = request.args.get("result") or None
+    return {"employee": request.args.get("employee", type=int), "start": request.args.get("start") or None,
+            "end": request.args.get("end") or None,
+            "result": result if result in (*RESULTS, "PENDING") else None}
+
+
+def query(f, limit=None):
+    where, args = sites.scope("c.location_id")
+    sql = ["""SELECT c.*, e.name, e.category FROM call_log c JOIN employees e ON e.id = c.employee_id
+              WHERE 1=1""" + where]
+    for cond, val in (("c.employee_id = ?", f.get("employee")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
+                      ("c.ts <= ?", f.get("end") and f["end"] + "T23:59:59")):
+        if val:
+            sql.append("AND " + cond)
+            args.append(val)
+    if f.get("result") == "PENDING":
+        sql.append("AND c.result IS NULL AND c.voided_at IS NULL")
+    elif f.get("result"):
+        sql.append("AND c.result = ?")
+        args.append(f["result"])
+    sql.append("ORDER BY c.ts DESC, c.id DESC")
+    if limit:
+        sql.append(f"LIMIT {int(limit)}")
+    return get_db().execute(" ".join(sql), args).fetchall()
+
+
+def register(app, staff_required, admin_required):
+
+    def _row(call_id):
+        row = get_db().execute("SELECT * FROM call_log WHERE id = ?", (call_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(row["location_id"])
+        return row
+
+    @app.get("/accountability/calls")
+    @staff_required
+    def call_log():
+        f = _filters()
+        if not (f["employee"] or f["start"] or f["end"] or f["result"]):
+            f["end"] = now().strftime("%Y-%m-%d")
+            f["start"] = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        return render_template("accountability/calls.html", calls=query(f, limit=2000), residents=_residents(),
+                               f={k: v or "" for k, v in f.items()}, results=RESULTS, flag=FLAG, purposes=PURPOSES,
+                               today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"))
+
+    @app.post("/accountability/calls")
+    @staff_required
+    def add_call():
+        form = request.form
+        emp_id = form.get("employee_id", type=int)
+        emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
+        try:
+            ts = fmt(parse(f"{form.get('date', '')}T{form.get('time', '').strip()}:00"))
+        except ValueError:
+            ts = None
+        result = form.get("result") or None
+        purpose = form.get("purpose", "").strip()
+        if emp is None or emp["category"] not in RESIDENT_CATEGORIES or not emp["active"] \
+                or not sites.in_scope(emp["location_id"]):
+            flash("Pick an In House or Home Detention Resident.", "error")
+        elif not ts:
+            flash("Enter a date and a 24-hour time (HH:MM).", "error")
+        elif result and result not in RESULTS:
+            flash("Invalid result.", "error")
+        elif purpose not in PURPOSES:
+            flash("Pick what the call was for.", "error")
+        else:
+            by, at = actor_name(), fmt(now())
+            cur = get_db().execute(
+                """INSERT INTO call_log (employee_id, location_id, ts, phone, contact, purpose, result, note,
+                                         created_by, created_at, updated_by, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (emp["id"], emp["location_id"], ts, form.get("phone", "").strip()[:40], form.get("contact", "").strip()[:120],
+                 purpose, result, form.get("note", "").strip()[:1000], by, at, by if result else None, at if result else None))
+            get_db().commit()
+            audit("call_logged", "call_log", cur.lastrowid,
+                  {"employee_id": emp["id"], "ts": ts, "purpose": purpose, "result": result}, site_id=emp["location_id"])
+            flash(f"Call logged for {emp['name']}.", "ok")
+        return redirect(url_for("call_log"))
+
+    @app.post("/accountability/calls/<int:call_id>/result")
+    @staff_required
+    def set_call_result(call_id):
+        row = _row(call_id)
+        if row["voided_at"]:
+            abort(400, "That call was voided.")
+        result = request.form.get("result") or None
+        if result and result not in RESULTS:
+            abort(400, "Invalid result.")
+        by, at = actor_name(), fmt(now())
+        get_db().execute("UPDATE call_log SET result = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+                         (result, by, at, call_id))
+        get_db().commit()
+        audit("call_result", "call_log", call_id, {"result": result, "before": row["result"]}, site_id=row["location_id"])
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify({"ok": True, "result": result, "by": by, "at": at})
+        flash("Saved.", "ok")
+        return redirect(request.referrer or url_for("call_log"))
+
+    @app.post("/accountability/calls/<int:call_id>/void")
+    @admin_required
+    def void_call(call_id):
+        row = _row(call_id)
+        reason = request.form.get("reason", "").strip()[:300]
+        if row["voided_at"]:
+            flash("That call is already voided.", "error")
+        elif not reason:
+            flash("Give a reason for voiding the call.", "error")
+        else:
+            get_db().execute("UPDATE call_log SET voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?",
+                             (fmt(now()), actor_name(), reason, call_id))
+            get_db().commit()
+            audit("call_voided", "call_log", call_id, {"reason": reason}, site_id=row["location_id"])
+            flash("Call voided. It stays in the log, struck through.", "ok")
+        return redirect(request.referrer or url_for("call_log"))
+
+    @app.get("/admin/calls.csv")
+    @admin_required
+    def export_calls():
+        f = _filters()
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["id", "resident", "category", "site", "timestamp", "phone", "spoke_with", "purpose", "result",
+                    "note", "logged_by", "logged_at", "result_set_by", "result_set_at", "voided_at", "voided_by",
+                    "void_reason", "moved_from_secondary_log"])
+        names = sites.names()
+        for r in reversed(query(f)):
+            w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
+                        names.get(r["location_id"], ""), r["ts"], r["phone"], r["contact"], r["purpose"],
+                        RESULTS.get(r["result"], ""), r["note"], r["created_by"], r["created_at"], r["updated_by"] or "",
+                        r["updated_at"] or "", r["voided_at"] or "", r["voided_by"] or "", r["void_reason"] or "",
+                        r["moved_from_secondary"] or ""])
+        name = f"call-log-{f['start'] or 'all'}-to-{f['end'] or 'all'}.csv"
+        audit("export", "call_log", "", {"file": name, "employee": f["employee"]})
+        return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})

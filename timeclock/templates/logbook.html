@@ -4,8 +4,8 @@
 <div class="row space-between">
   <h1>Log Book{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
   <div class="row no-print">
-    <a class="btn" href="{{ url_for('incident_list') }}">Incident reports{% if open_incidents %} <span class="tag status-open">{{ open_incidents }} open</span>{% endif %}</a>
-    <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ Incident report</a>
+    <a class="btn" href="{{ url_for('incident_list') }}">Incident Reports{% if open_incidents %} <span class="tag status-open">{{ open_incidents }} Open</span>{% endif %}</a>
+    <a class="btn primary-btn" href="{{ url_for('incident_new') }}">+ Incident Report</a>
     <button type="button" onclick="window.print()">Print</button>
   </div>
 </div>
@@ -14,11 +14,11 @@
   so the book is a complete record.</p>
 
 <section class="card no-print">
-  <h2>Add an entry</h2>
+  <h2>Add An Entry</h2>
   <form method="post" action="{{ url_for('logbook_add') }}" class="stack" autocomplete="off" id="lb-form">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <div class="row">
-      <label>Entry type
+      <label>Entry Type
         <select name="kind" id="lb-kind" required>
           {% for key, label in kinds.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
         </select>
@@ -41,12 +41,12 @@
           {% for t in onsite_types %}<option>{{ t }}</option>{% endfor %}
         </select>
       </label>
-      <label data-for="offsite">Verified by
+      <label data-for="offsite">Verified By
         <select name="method">
           {% for m in verify_methods %}<option>{{ m }}</option>{% endfor %}
         </select>
       </label>
-      <label>Resident <span data-for="onsite" class="muted">(optional)</span>
+      <label>Resident <span data-for="onsite" class="muted">(Optional)</span>
         <select name="employee_id" id="lb-resident">
           <option value="">— None —</option>
           {% for r in residents %}<option value="{{ r.id }}">{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
@@ -55,7 +55,7 @@
     </div>
     <div class="row">
       <label class="grow">
-        <span data-for="onsite">Person contacted / involved (optional)</span>
+        <span data-for="onsite">Person Contacted / Involved (Optional)</span>
         <span data-for="offsite">Who you spoke to, and their number (optional)</span>
         <input name="contact" maxlength="200" placeholder="e.g. J. Smith, supervisor, 555-0100">
       </label>
@@ -63,13 +63,13 @@
         <legend>Result</legend>
         <span class="result-opts">
           <label class="tick neg"><input type="checkbox" name="result" value="VERIFIED"> Verified</label>
-          <label class="tick pos"><input type="checkbox" name="result" value="UNVERIFIED"> Not verified</label>
+          <label class="tick pos"><input type="checkbox" name="result" value="UNVERIFIED"> Not Verified</label>
         </span>
       </fieldset>
     </div>
     <label>Details <textarea name="details" rows="3" required maxlength="4000"
       placeholder="What happened, what you checked, any follow-up needed"></textarea></label>
-    <div><button class="primary">Add to Log Book</button></div>
+    <div><button class="primary">Add To Log Book</button></div>
   </form>
 </section>
 
@@ -79,8 +79,8 @@
   <label>Show
     <select name="kind">
       <option value="">Everything</option>
-      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }} only</option>{% endfor %}
-      <option value="system" {% if f.kind == 'system' %}selected{% endif %}>System events only</option>
+      {% for key, label in kinds.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ label }} Only</option>{% endfor %}
+      <option value="system" {% if f.kind == 'system' %}selected{% endif %}>System Events Only</option>
     </select>
   </label>
   <label>Resident
@@ -89,7 +89,7 @@
       {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
     </select>
   </label>
-  <label class="check"><input type="checkbox" name="system" value="1" {% if f.system %}checked{% endif %}> Include system events</label>
+  <label class="check"><input type="checkbox" name="system" value="1" {% if f.system %}checked{% endif %}> Include System Events</label>
   <button class="primary">Filter</button>
   <a class="btn" href="{{ url_for('logbook') }}">Today</a>
 </form>
@@ -99,7 +99,7 @@
   <p class="muted">{{ counts.onsite }} onsite {{ 'entry' if counts.onsite == 1 else 'entries' }} ·
     {{ counts.offsite }} offsite {{ 'verification' if counts.offsite == 1 else 'verifications' }}{% if f.system %} · plus system events{% endif %}</p>
   <table>
-    <tr><th>Time</th><th>Type</th><th>Resident</th><th>Details</th><th>Result</th><th>Recorded by</th></tr>
+    <tr><th>Time</th><th>Type</th><th>Resident</th><th>Details</th><th>Result</th><th>Recorded By</th></tr>
     {% for e in entries %}
     {% if e.source == 'system' %}
     <tr class="system-row {{ 'flag-row' if e.flag }}">
@@ -121,7 +121,7 @@
       <td class="details">
         <span class="text">{{ e.details }}</span>
         {% if e.contact %}<br><small class="muted">Contact: {{ e.contact }}</small>{% endif %}
-        {% if e.incident_id %}<br><a class="no-print" href="{{ url_for('incident_view', incident_id=e.incident_id) }}">View incident report #{{ e.incident_id }} →</a>{% endif %}
+        {% if e.incident_id %}<br><a class="no-print" href="{{ url_for('incident_view', incident_id=e.incident_id) }}">View Incident Report #{{ e.incident_id }} →</a>{% endif %}
         {% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}
       </td>
       {% if e.kind == 'offsite' and not e.voided_at %}
@@ -133,7 +133,7 @@
         <label class="tick neg"><input type="checkbox" form="lb-{{ e.id }}" name="result" value="VERIFIED"
                {% if e.result == 'VERIFIED' %}checked{% endif %}> Verified</label>
         <label class="tick pos"><input type="checkbox" form="lb-{{ e.id }}" name="result" value="UNVERIFIED" data-flag
-               {% if e.result == 'UNVERIFIED' %}checked{% endif %}> Not verified</label>
+               {% if e.result == 'UNVERIFIED' %}checked{% endif %}> Not Verified</label>
         <div class="tests-meta muted" id="lb-meta-{{ e.id }}">{% if e.result_by %}{{ e.result_by }} · {{ e.result_at|dt('hm') }}{% endif %}</div>
       </td>
       {% else %}
@@ -147,7 +147,7 @@
           <form method="post" action="{{ url_for('logbook_void', entry_id=e.id) }}" class="stack">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Entered for wrong resident"></label>
-            <button class="danger small">Void entry</button>
+            <button class="danger small">Void Entry</button>
           </form>
         </details>
         {% endif %}

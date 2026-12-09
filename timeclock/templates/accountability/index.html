@@ -3,14 +3,17 @@
 {% block content %}
 <div class="row space-between">
   <h1>Accountability</h1>
-  <a class="btn" href="{{ url_for('case_new') }}">Report unaccounted resident</a>
+  <div class="row">
+    <a class="btn" href="{{ url_for('call_log') }}">Call Log</a>
+    <a class="btn" href="{{ url_for('case_new') }}">Report Unaccounted Resident</a>
+  </div>
 </div>
-<p class="muted">Headcounts of In House Residents at the scheduled times, and cases for any resident who can't be
+<p class="muted">Headcounts of In House Residents at the scheduled times, official calls in the Call Log, and cases for any resident who can't be
   accounted for. Count each resident in person. The sheet shows what the scans say so you can spot differences.</p>
 
 {% if cases %}
 <section class="card danger">
-  <h2>Open unaccounted cases ({{ cases|length }})</h2>
+  <h2>Open Unaccounted Cases ({{ cases|length }})</h2>
   <table>
     <tr><th>Case</th><th>Resident</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Discovered</th><th>Status</th></tr>
     {% for c in cases %}
@@ -29,9 +32,9 @@
 {% for b in boards %}
 <section class="card">
   <div class="row space-between">
-    <h2>{% if boards|length > 1 or sites_list|length > 1 %}{{ b.site.name }} · {% endif %}Today's counts</h2>
+    <h2>{% if boards|length > 1 or sites_list|length > 1 %}{{ b.site.name }} · {% endif %}Today's Counts</h2>
     {% if b.residents %}
-    <a class="btn primary" href="{{ url_for('count_sheet', site=b.site.id) }}">Start count</a>
+    <a class="btn primary" href="{{ url_for('count_sheet', site=b.site.id) }}">Start Count</a>
     {% endif %}
   </div>
   {% if not b.residents %}
@@ -62,7 +65,7 @@
 {% endfor %}
 
 <section class="card">
-  <h2>Recent counts</h2>
+  <h2>Recent Counts</h2>
   <table>
     <tr><th>#</th><th>Completed</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Type</th><th>By</th>
       <th>Present</th><th>Out</th><th>Unaccounted</th></tr>
@@ -85,7 +88,7 @@
 
 {% if closed %}
 <section class="card">
-  <h2>Recently closed cases</h2>
+  <h2>Recently Closed Cases</h2>
   <table>
     <tr><th>Case</th><th>Resident</th><th>Discovered</th><th>Closed</th><th>Outcome</th></tr>
     {% for c in closed %}

@@ -1,14 +1,14 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Home detention plan' if hd else 'New home detention plan' }}{% endblock %}
+{% block title %}{{ 'Home Detention Plan' if hd else 'New Home Detention Plan' }}{% endblock %}
 {% block main_class %}page wide{% endblock %}
 {% block content %}
 {% set tm = '([01][0-9]|2[0-3]):[0-5][0-9]' %}
 {% set chosen = (v.transport or '').split(', ') %}
-<p class="no-print"><a href="{{ url_for('hd_log') }}">← Home detention plans</a></p>
+<p class="no-print"><a href="{{ url_for('hd_log') }}">← Home Detention Plans</a></p>
 <div class="row space-between">
   <h1>Home Detention Accountability Movement Plan{% if hd %} · {{ hd.name }}{% endif %}</h1>
-  {% if hd %}<div class="row"><a class="btn" href="{{ url_for('hd_print', hid=hd.id) }}" target="_blank">Print form</a>
-    {% if editor %}<a class="btn" href="{{ url_for('hd_new', copy=hd.id) }}">Copy to another day</a>{% endif %}</div>{% endif %}
+  {% if hd %}<div class="row"><a class="btn" href="{{ url_for('hd_print', hid=hd.id) }}" target="_blank">Print Form</a>
+    {% if editor %}<a class="btn" href="{{ url_for('hd_new', copy=hd.id) }}">Copy To Another Day</a>{% endif %}</div>{% endif %}
 </div>
 {% if hd %}<p><span class="tag status-{{ hd.status|lower }}">{{ statuses[hd.status] }}</span>
   {% if hd.approved_by %}<span class="muted">Approved by {{ hd.approved_by }} on {{ hd.approved_at|dt('hm') }}</span>{% endif %}
@@ -24,23 +24,23 @@
   <fieldset {% if not editable %}disabled{% endif %} style="border:0;padding:0;margin:0">
   <div class="grid-fields">
     <label>Name
-      <select name="employee_id" required {% if approved %}disabled{% endif %}><option value="">Choose a Home Detention Resident…</option>
+      <select name="employee_id" required {% if approved %}disabled{% endif %}><option value="">Choose A Home Detention Resident…</option>
         {% for r in residents %}<option value="{{ r.id }}" {{ 'selected' if v.employee_id == r.id }}>{{ r.name }}</option>{% endfor %}
       </select></label>
     <label>Reg. # <input name="reg_no" value="{{ v.reg_no or '' }}" maxlength="12" placeholder="12345-678" {% if approved %}readonly{% endif %}></label>
     <label>Date <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required {% if approved %}readonly{% endif %}></label>
-    <fieldset class="radio-row"><legend>Mode of transportation (all that apply)</legend>
+    <fieldset class="radio-row"><legend>Mode Of Transportation (All That Apply)</legend>
       {% for m in modes %}<label class="check"><input type="checkbox" name="transport" value="{{ m }}" {{ 'checked' if m in chosen }}>
         {{ m }}{% if m in mode_help %} <small class="muted">({{ mode_help[m] }})</small>{% endif %}</label>{% endfor %}
     </fieldset>
-    <label>Home address <input name="home_address" value="{{ v.home_address or '' }}" required maxlength="200"></label>
-    <label>Home phone <input name="home_phone" value="{{ v.home_phone or '' }}" maxlength="40" inputmode="tel"></label>
+    <label>Home Address <input name="home_address" value="{{ v.home_address or '' }}" required maxlength="200"></label>
+    <label>Home Phone <input name="home_phone" value="{{ v.home_phone or '' }}" maxlength="40" inputmode="tel"></label>
   </div>
   {% if not hd and not home %}<p class="muted">No approved residence is on file under Verifications for this resident, so enter the home address.</p>{% endif %}
 
   <div class="table-scroll">
   <table class="itinerary hd">
-    <tr><th>Arrival</th><th>Departure</th><th>Location &amp; address</th><th>Telephone number</th></tr>
+    <tr><th>Arrival</th><th>Departure</th><th>Location &amp; Address</th><th>Telephone Number</th></tr>
     <tr class="facility"><td class="blocked"></td>
       <td><input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric" aria-label="Leave home"></td>
       <td><strong>Home</strong> <small class="muted">leave</small></td><td></td></tr>
@@ -60,21 +60,21 @@
   </div>
 
   {% if approved %}
-  <h2>Approved change (called in by the resident)</h2>
+  <h2>Approved Change (Called In By The Resident)</h2>
   <div class="grid-fields">
-    <label>Time the resident called (24h) <input name="called_at" value="{{ called or now_hm }}" required placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric"></label>
-    <label>What changed and why <input name="change_reason" value="{{ change_reason or '' }}" required maxlength="300" placeholder="e.g. Pharmacy added after the doctor's visit"></label>
+    <label>Time The Resident Called (24h) <input name="called_at" value="{{ called or now_hm }}" required placeholder="HH:MM" pattern="{{ tm }}" inputmode="numeric"></label>
+    <label>What Changed And Why <input name="change_reason" value="{{ change_reason or '' }}" required maxlength="300" placeholder="e.g. Pharmacy added after the doctor's visit"></label>
   </div>
   {% else %}
   <div class="grid-fields" style="margin-top:1rem">
-    <label class="check span2"><input type="checkbox" name="resident_signed" value="1" {{ 'checked' if v.resident_signed }}> The resident signed the plan</label>
-    <label>Status (Case Manager approval)
+    <label class="check span2"><input type="checkbox" name="resident_signed" value="1" {{ 'checked' if v.resident_signed }}> The Resident Signed The Plan</label>
+    <label>Status (Case Manager Approval)
       <select name="status" required>{% for k, label in statuses.items() %}<option value="{{ k }}" {{ 'selected' if v.status == k }}>{{ label }}</option>{% endfor %}</select></label>
   </div>
   {% endif %}
   </fieldset>
   {% if editable %}<div class="row" style="margin-top:1rem">
-    <button class="primary">{{ 'Approve this change' if approved else ('Save changes' if hd else 'Add plan') }}</button>
+    <button class="primary">{{ 'Approve This Change' if approved else ('Save Changes' if hd else 'Add Plan') }}</button>
   </div>{% endif %}
   {% if hd and hd.signed_at %}<p class="muted small-print">Resident's signature recorded {{ hd.signed_at|dt('hm') }} by {{ hd.signed_recorded_by }}</p>{% endif %}
 </form>
@@ -83,16 +83,16 @@
 <form method="post" action="{{ url_for('hd_view', hid=hd.id) }}" class="card row no-print">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="action" value="cancel">
-  <label class="grow">Cancel this plan: reason <input name="change_reason" required maxlength="300"></label>
-  <button>Cancel plan</button>
+  <label class="grow">Cancel This Plan: Reason <input name="change_reason" required maxlength="300"></label>
+  <button>Cancel Plan</button>
 </form>
 {% endif %}
 
 {% if hd %}
 <section class="card">
-  <h2>Approved changes ({{ changes|length }})</h2>
+  <h2>Approved Changes ({{ changes|length }})</h2>
   <table>
-    <tr><th>Called</th><th>Change</th><th>Before</th><th>After</th><th>Approved by</th></tr>
+    <tr><th>Called</th><th>Change</th><th>Before</th><th>After</th><th>Approved By</th></tr>
     {% for c, b, a in changes %}
     <tr><td>{{ c.called_at|dt('hm') }}</td><td>{{ c.reason }}</td>
       <td><small>{{ b.depart_time }} leave home{% for s in b.stops %}<br>{{ s.arrive }}–{{ s.depart }} {{ s.location }}{% endfor %}<br>{{ b.return_time }} home</small></td>

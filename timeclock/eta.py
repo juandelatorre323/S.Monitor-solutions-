@@ -24,6 +24,8 @@ from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 ETA_CATEGORIES = ("security_monitor", "case_manager")
 # Entries whose Offsite scan was voided (the departure didn't happen) are left out.
 _NOT_VOIDED = "l.out_punch_id NOT IN (SELECT id FROM punches WHERE voided_at IS NOT NULL)"
+# Archived people have left the program: their last departure stays in the history but is never overdue.
+_CURRENT = "e.archived_at IS NULL"
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -110,7 +112,7 @@ def overdue_list(site_id=None):
     rows = get_db().execute(
         f"""SELECT l.id, l.eta, l.verified, e.name, e.category FROM eta_log l
            JOIN employees e ON e.id = l.employee_id
-           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED}
+           WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED} AND {_CURRENT}
            {"AND e.location_id = ?" if site_id else ""} ORDER BY l.eta""",
         (fmt(current), site_id) if site_id else (fmt(current),)).fetchall()
     return [{"id": r["id"], "name": r["name"], "eta": r["eta"], "verified": bool(r["verified"]),
@@ -125,7 +127,7 @@ def overdue_count(site_id=None):
     sync()
     return get_db().execute(
         f"""SELECT COUNT(*) FROM eta_log l JOIN employees e ON e.id = l.employee_id
-            WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED}
+            WHERE l.returned_at IS NULL AND l.eta IS NOT NULL AND l.eta < ? AND {_NOT_VOIDED} AND {_CURRENT}
             {"AND e.location_id = ?" if site_id else ""}""",
         (fmt(now()), site_id) if site_id else (fmt(now()),)).fetchone()[0]
 
@@ -183,7 +185,7 @@ def register(app, current_staff):
         current = fmt(now())
         # Overdue first, then no ETA, then everyone else by soonest ETA. `current` is our own
         # timestamp string, never user input.
-        out = rows("l.returned_at IS NULL", (),
+        out = rows(f"l.returned_at IS NULL AND {_CURRENT}", (),
                    f"CASE WHEN l.eta < '{current}' THEN 0 WHEN l.eta IS NULL THEN 1 ELSE 2 END, l.eta, l.left_at")
         emp_id = request.args.get("employee", type=int)
         start = request.args.get("start") or (now() - timedelta(days=6)).strftime("%Y-%m-%d")

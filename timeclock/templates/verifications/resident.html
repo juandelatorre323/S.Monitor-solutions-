@@ -15,7 +15,7 @@
 <section class="card">
   <h2>{{ title }}s</h2>
   <table>
-    <tr><th>{{ 'Residence' if kind == 'home' else 'Employer' }}</th><th>Contact</th><th>Status</th><th>Notice</th><th>Last verified</th><th></th></tr>
+    <tr><th>{{ 'Residence' if kind == 'home' else 'Employer' }}</th><th>Contact</th><th>Status</th><th>Notice</th><th>Last Verified</th><th></th></tr>
     {% for x in mine %}{% set r = x.r %}
     <tr>
       <td><strong>{{ r.name }}</strong><br><small class="muted">{{ r.address }}</small>

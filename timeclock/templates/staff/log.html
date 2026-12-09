@@ -16,7 +16,7 @@
   </label>
   <label>Category
     <select name="category">
-      <option value="">All categories</option>
+      <option value="">All Categories</option>
       {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
@@ -28,10 +28,10 @@
 </form>
 
 <section class="card">
-  <h2>Scans ({{ punches|length }}{% if punches|length >= 2000 %}, showing newest 2000{% endif %})</h2>
+  <h2>Scans ({{ punches|length }}{% if punches|length >= 2000 %}, Showing Newest 2000{% endif %})</h2>
   <table>
     <tr><th>Time</th><th>Person</th><th>Category</th><th>Status</th><th>Source</th>
-        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests recorded by</th></tr>
+        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests Recorded By</th></tr>
     {% for p in punches %}
     <tr>
       <td>{{ p.ts|dt }}</td>

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Administration record · {{ emp.name }}{% endblock %}
+{% block title %}Administration Record · {{ emp.name }}{% endblock %}
 {% block content %}
-<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s medications</a></p>
+<p class="no-print"><a href="{{ url_for('resident_meds', emp_id=emp.id) }}">← {{ emp.name }}'s Medications</a></p>
 <div class="report-head">
   <div>
-    <h1>Medication administration record</h1>
+    <h1>Medication Administration Record</h1>
     <p><strong>{{ emp.name }}</strong> · {{ emp.category|category }} · {{ site_names[emp.location_id] }}<br>
       {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
     {% if profile and profile.allergies %}<p class="bad"><strong>Allergies:</strong> {{ profile.allergies }}</p>{% endif %}
@@ -21,8 +21,8 @@
 <section class="card">
   <h2>Summary</h2>
   <table>
-    <tr><th>Medication</th><th>Scheduled doses</th><th>Taken</th><th>Refused</th><th>Held</th><th>Not available</th>
-      <th>Not recorded</th><th>PRN / unscheduled</th></tr>
+    <tr><th>Medication</th><th>Scheduled Doses</th><th>Taken</th><th>Refused</th><th>Held</th><th>Not Available</th>
+      <th>Not Recorded</th><th>PRN / Unscheduled</th></tr>
     {% for s in summary %}
     <tr>
       <td><strong>{{ s.med.name }}</strong> {{ s.med.strength }}<br><small class="muted">{{ s.med.dose }} · {{ s.med.frequency }}{% if s.med.times %} · {{ s.med.times }}{% endif %}{% if s.med.status != 'ACTIVE' %} · discontinued{% endif %}</small></td>
@@ -35,7 +35,7 @@
 </section>
 
 <section class="card">
-  <h2>Every entry ({{ log|length }})</h2>
+  <h2>Every Entry ({{ log|length }})</h2>
   <table>
     <tr><th>Given</th><th>Medication</th><th>Scheduled</th><th>Result</th><th>Dose</th><th>Note</th><th>By</th></tr>
     {% for a in log %}

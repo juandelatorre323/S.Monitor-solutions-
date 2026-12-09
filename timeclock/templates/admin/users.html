@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Admins{% endblock %}
 {% block content %}
-<h1>Admin accounts</h1>
-<p class="muted">Each admin signs in with their own account, so every change in the <a href="{{ url_for('audit_log') }}">audit
-  log</a> shows who made it. Don't share accounts. Deactivate an account as soon as someone leaves. Accounts are never
+<h1>Admin Accounts</h1>
+<p class="muted">Each admin signs in with their own account, so every change in the <a href="{{ url_for('audit_log') }}">Audit
+  Log</a> shows who made it. Don't share accounts. Deactivate an account as soon as someone leaves. Accounts are never
   deleted, so the audit log always shows who acted.</p>
 
 <section class="card">
-  <h2>Add an admin</h2>
+  <h2>Add An Admin</h2>
   <form method="post" class="row" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label class="grow">Full name <input name="name" required></label>
+    <label class="grow">Full Name <input name="name" required></label>
     <label>Username <input name="username" required autocomplete="off"></label>
-    <label>Temporary password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
-    <button class="primary">Add admin</button>
+    <label>Temporary Password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+    <button class="primary">Add Admin</button>
   </form>
   <p class="muted small-print">They must choose their own password the first time they sign in.</p>
 </section>
 
 <section class="card">
   <table>
-    <tr><th>Name</th><th>Username</th><th>Status</th><th>Last sign-in</th><th>Password changed</th><th>Created</th><th></th></tr>
+    <tr><th>Name</th><th>Username</th><th>Status</th><th>Last Sign-In</th><th>Password Changed</th><th>Created</th><th></th></tr>
     {% for a in admins %}
     {% set locked = a.locked_until and a.locked_until > now_ts %}
     <tr class="{{ '' if a.active else 'inactive' }}">
@@ -43,11 +43,11 @@
         </form>
         {% endif %}
         <details class="extend">
-          <summary class="btn small">Reset password</summary>
+          <summary class="btn small">Reset Password</summary>
           <form method="post" action="{{ url_for('admin_user_action', admin_id=a.id) }}" class="stack" autocomplete="off">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <label>Temporary password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
-            <button class="small" name="action" value="reset_password">Set temporary password</button>
+            <label>Temporary Password <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+            <button class="small" name="action" value="reset_password">Set Temporary Password</button>
           </form>
         </details>
         <form method="post" action="{{ url_for('admin_user_action', admin_id=a.id) }}" class="inline">

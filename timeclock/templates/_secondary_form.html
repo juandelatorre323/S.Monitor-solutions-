@@ -33,8 +33,8 @@
       </div>
       {% endfor %}
     </fieldset>
-    <label class="grow">Note (optional) <input name="note" maxlength="500" placeholder="e.g. who was called, vehicle plate"></label>
-    <button class="primary">Log entry</button>
+    <label class="grow">Note (Optional) <input name="note" maxlength="500" placeholder="e.g. vehicle plate, what was found"></label>
+    <button class="primary">Log Entry</button>
   </form>
 {%- endmacro %}
 
@@ -43,7 +43,7 @@
 {% macro secondary_table(entries) -%}
   <table>
     <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
-        <th>Logged by</th><th>Result set by</th>{% if is_admin %}<th></th>{% endif %}</tr>
+        <th>Logged By</th><th>Result Set By</th>{% if is_admin %}<th></th>{% endif %}</tr>
     {% for e in entries %}
     {% set t = secondary_types.get(e.kind) %}
     <tr class="{{ 'voided' if e.voided_at }}">

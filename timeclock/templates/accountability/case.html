@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_resident_card.html" import resident_card with context %}
-{% block title %}Unaccounted case #{{ case.id }}{% endblock %}
+{% block title %}Unaccounted Case #{{ case.id }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('accountability') }}">← Accountability</a></p>
 <div class="row space-between">
-  <h1>Unaccounted case #{{ case.id }}</h1>
+  <h1>Unaccounted Case #{{ case.id }}</h1>
   <button type="button" class="no-print" onclick="window.print()">Print</button>
 </div>
 <p>
@@ -20,7 +20,7 @@
 <section class="card report">
   <dl>
     <dt>Found unaccounted</dt><dd>{{ case.discovered_at|dt }}
-      {% if case.source == 'count' %}· during <a href="{{ url_for('count_view', count_id=case.count_id) }}">count #{{ case.count_id }}</a>
+      {% if case.source == 'count' %}· during <a href="{{ url_for('count_view', count_id=case.count_id) }}">Count #{{ case.count_id }}</a>
       {% elif case.source == 'eta' %}· past their ETA (<a href="{{ url_for('eta_log') }}">ETA Log</a>){% endif %}</dd>
     <dt>{{ 'Time to close' if case.closed_at else 'Time since' }}</dt>
     <dd><strong class="{{ '' if case.closed_at else 'bad' }}">{{ elapsed // 60 }} h {{ '%02d'|format(elapsed % 60) }} min</strong></dd>
@@ -35,7 +35,7 @@
 </section>
 
 <section class="card">
-  <h2>Search and notifications</h2>
+  <h2>Search And Notifications</h2>
   <p class="muted small-print">Follow your facility's escape procedure and your contract's notification times. This list
     records what was done and when.</p>
   <ul class="steps">
@@ -50,7 +50,7 @@
   {% if steps %}
   <h3>Timeline</h3>
   <table>
-    <tr><th>When</th><th>Step</th><th>Note</th><th>Recorded by</th></tr>
+    <tr><th>When</th><th>Step</th><th>Note</th><th>Recorded By</th></tr>
     {% for s in steps %}
     <tr><td>{{ s.done_at|dt }}</td><td>{{ step_labels[s.step] }}</td><td class="prose">{{ s.note }}</td>
       <td>{{ s.by_name }}<br><small class="muted">{{ s.at|dt('hm') }}</small></td></tr>
@@ -61,12 +61,12 @@
   {% if case.status != 'CLOSED' %}
   <form method="post" action="{{ url_for('case_step', case_id=case.id) }}" class="stack no-print" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <h3>Record a step</h3>
+    <h3>Record A Step</h3>
     <div class="row">
       <label class="grow">Step
         <select name="step" required>
           <option value="">Choose…</option>
-          {% for key, label in step_list %}<option value="{{ key }}">{{ label }}{% if key in done %} (again){% endif %}</option>{% endfor %}
+          {% for key, label in step_list %}<option value="{{ key }}">{{ label }}{% if key in done %} (Again){% endif %}</option>{% endfor %}
         </select>
       </label>
       <label>Date <input type="date" name="date" value="{{ today }}" required></label>
@@ -75,7 +75,7 @@
     </div>
     <label>Note <input name="note" required maxlength="1000"
            placeholder="What you found, or who you spoke to (name, agency, phone)"></label>
-    <div><button class="primary">Record step</button></div>
+    <div><button class="primary">Record Step</button></div>
   </form>
   {% endif %}
 </section>
@@ -87,17 +87,17 @@
         onsubmit='return confirm({{ ("Record that an escape has been reported for " ~ case.name ~ "?")|tojson }});'>
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="escape">
-    <h2>Report escape</h2>
+    <h2>Report Escape</h2>
     <p class="muted small-print">When the resident hasn't been found and the escape has been reported to the BOP.</p>
-    <label>Reported to, how and when <textarea name="notes" rows="2" required maxlength="2000"
+    <label>Reported To, How And When <textarea name="notes" rows="2" required maxlength="2000"
            placeholder="e.g. RRM duty officer by phone 22:40; escape report emailed"></textarea></label>
-    <div><button class="danger">Record escape report</button></div>
+    <div><button class="danger">Record Escape Report</button></div>
   </form>
   {% endif %}
   <form method="post" action="{{ url_for('case_status', case_id=case.id) }}" class="card stack">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="close">
-    <h2>Close case</h2>
+    <h2>Close Case</h2>
     <label>Outcome
       <select name="outcome" required>
         <option value="">Choose…</option>
@@ -106,7 +106,7 @@
     </label>
     <label>Notes <textarea name="notes" rows="2" required maxlength="2000"
            placeholder="Where and when they were found, by whom; who was told the case is closed"></textarea></label>
-    <div><button class="primary">Close case</button></div>
+    <div><button class="primary">Close Case</button></div>
   </form>
 </div>
 {% endif %}

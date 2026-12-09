@@ -22,6 +22,7 @@ LABELS = {
 }
 # Stored codes shown as words.
 CODES = {**TEST_RESULTS, **CATEGORY_LABELS, **{k: t["label"] for k, t in SECONDARY_TYPES.items()},
+         "official_call": "Official Call",
          "VERIFIED": "Verified", "UNVERIFIED": "Not verified", "REACHED": "Reached", "NO_CONTACT": "No contact",
          "CLEAR": "Clear", "FOUND": "Contraband found", "IN": "Onsite", "OUT": "Offsite",
          "call_in": "Resident call-in", "check_in": "Monitor check-in", "onsite": "Onsite", "offsite": "Offsite"}

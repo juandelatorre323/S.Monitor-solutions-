@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block live_watch %}{% endblock %}
-{% block title %}Staff Log sign in{% endblock %}
+{% block title %}Staff Log Sign In{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}page narrow{% endblock %}
 {% block content %}
@@ -11,8 +11,8 @@
   <label>Username <input name="username" autofocus required autocomplete="username"></label>
   <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
   {% include "_banner.html" %}
-  <button class="primary">Sign in</button>
+  <button class="primary">Sign In</button>
   <p class="muted">No login yet? Ask an admin to set one up on your employee record.</p>
 </form>
-<p><a href="{{ url_for('kiosk') }}">← Back to kiosk</a></p>
+<p><a href="{{ url_for('kiosk') }}">← Back To Kiosk</a></p>
 {% endblock %}

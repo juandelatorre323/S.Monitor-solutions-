@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Call Log{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('accountability') }}">← Accountability</a></p>
+<h1>Call Log</h1>
+<p class="muted">Official calls about residents: whereabouts checks, employment verification, movement plan
+  destinations and similar. Each call has its own time stamp. Result check boxes save as soon as you tick them.</p>
+
+<section class="card">
+  <h2>Log A Call</h2>
+  {% if residents %}
+  <form method="post" class="grid-fields" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Resident
+      <select name="employee_id" required>
+        <option value="">Choose A Resident…</option>
+        {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+      </select>
+    </label>
+    <label>Purpose
+      <select name="purpose" required>
+        {% for p in purposes %}<option>{{ p }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+    <label>Time (24h)
+      <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
+             pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
+    </label>
+    <label>Number Called <input name="phone" maxlength="40" inputmode="tel" placeholder="e.g. 555-0100"></label>
+    <label>Spoke With <input name="contact" maxlength="120" placeholder="e.g. J. Smith, shift supervisor"></label>
+    <fieldset class="result-pick span2">
+      <legend>Result</legend>
+      <label class="tick neg"><input type="radio" name="result" value="VERIFIED"> Verified</label>
+      <label class="tick pos"><input type="radio" name="result" value="UNVERIFIED"> Not Verified</label>
+      <label class="tick"><input type="radio" name="result" value="" checked> Not Yet</label>
+    </fieldset>
+    <label class="span2">Note (Optional) <textarea name="note" rows="2" maxlength="1000"></textarea></label>
+    <div><button class="primary">Log Call</button></div>
+  </form>
+  {% else %}
+  <p class="muted">There are no active In House or Home Detention Residents yet.</p>
+  {% endif %}
+</section>
+
+<form method="get" class="card row filters">
+  <label>Resident
+    <select name="employee">
+      <option value="">All Residents</option>
+      {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Result
+    <select name="result">
+      <option value="">Any Result</option>
+      {% for k, label in results.items() %}<option value="{{ k }}" {% if f.result == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      <option value="PENDING" {% if f.result == 'PENDING' %}selected{% endif %}>No Result Yet</option>
+    </select>
+  </label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('call_log') }}">Reset</a>
+  {% if is_admin %}<a class="btn" href="{{ url_for('export_calls', **f) }}">Export CSV</a>{% endif %}
+</form>
+
+<section class="card">
+  <h2>Calls ({{ calls|length }})</h2>
+  <table>
+    <tr><th>Time</th><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
+      <th>Purpose</th><th>Number / Spoke With</th><th>Result</th><th>Note</th><th>Logged By</th><th>Result Set By</th>
+      {% if is_admin %}<th></th>{% endif %}</tr>
+    {% for c in calls %}
+    <tr class="{{ 'voided' if c.voided_at }}">
+      <td><span class="text">{{ c.ts|dt }}</span>{% if c.voided_at %}<div class="void-note">VOID · {{ c.voided_by }} {{ c.voided_at|dt('hm') }} · “{{ c.void_reason }}”</div>{% endif %}</td>
+      <td>{{ c.name }}</td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[c.location_id] }}</td>{% endif %}
+      <td>{{ c.purpose or '—' }}</td>
+      <td>{{ c.phone }}{% if c.phone and c.contact %}<br>{% endif %}{{ c.contact }}</td>
+      <td class="tests-cell {{ 'positive' if c.result == flag }}">
+        <form id="call-{{ c.id }}" method="post" action="{{ url_for('set_call_result', call_id=c.id) }}"
+              class="tests-form" data-meta="call-meta-{{ c.id }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        </form>
+        {% if c.voided_at %}{{ results.get(c.result, '—') }}
+        {% else %}{% for rkey, rlabel in results.items() %}
+        <label class="tick {{ 'pos' if rkey == flag else 'neg' }}"><input type="checkbox" form="call-{{ c.id }}" name="result"
+               value="{{ rkey }}" {% if rkey == flag %}data-flag{% endif %} {% if c.result == rkey %}checked{% endif %}
+               aria-label="{{ rlabel }} for {{ c.name }}"> {{ rlabel }}</label>
+        {% endfor %}{% endif %}
+        <noscript><button class="small" form="call-{{ c.id }}">Save</button></noscript>
+      </td>
+      <td>{{ c.note }}</td>
+      <td class="tests-meta">{{ c.created_by }}<br><small class="muted">{{ c.created_at|dt }}</small></td>
+      <td class="muted tests-meta" id="call-meta-{{ c.id }}">
+        {%- if c.updated_by %}{{ c.updated_by }}<br><small>{{ c.updated_at|dt }}</small>{% endif -%}
+      </td>
+      {% if is_admin %}
+      <td>
+        {% if not c.voided_at %}
+        <details class="extend no-print">
+          <summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('void_call', call_id=c.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Logged for the wrong resident"></label>
+            <button class="danger small">Void</button>
+          </form>
+        </details>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% else %}
+    <tr><td colspan="10" class="muted">No calls in this range.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+
+<script src="{{ url_for('static', filename='tests.js') }}"></script>
+{% endblock %}

@@ -5,7 +5,7 @@
 <div class="row space-between">
   <h1>{{ emp.name }} · Medications</h1>
   <div class="row no-print">
-    <a class="btn" href="{{ url_for('mar_resident', emp_id=emp.id) }}">Administration record</a>
+    <a class="btn" href="{{ url_for('mar_resident', emp_id=emp.id) }}">Administration Record</a>
     <button type="button" onclick="window.print()">Print</button>
   </div>
 </div>
@@ -21,13 +21,13 @@
   {% if profile %}<p class="muted small-print">Last changed {{ profile.updated_at|dt('hm') }} by {{ profile.updated_by }}</p>{% endif %}
   {% if editable %}
   <details class="no-print">
-    <summary class="btn small">Edit allergies and notes</summary>
+    <summary class="btn small">Edit Allergies And Notes</summary>
     <form method="post" action="{{ url_for('med_profile', emp_id=emp.id) }}" class="stack" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label>Allergies <input name="allergies" value="{{ profile.allergies if profile else '' }}" maxlength="1000"
              placeholder="e.g. Penicillin (rash). Write NKDA if none are known."></label>
-      <label>Medication notes <textarea name="notes" rows="2" maxlength="2000">{{ profile.notes if profile else '' }}</textarea></label>
-      <label>Reason for change <input name="change_reason" required maxlength="300" placeholder="e.g. Reported at intake"></label>
+      <label>Medication Notes <textarea name="notes" rows="2" maxlength="2000">{{ profile.notes if profile else '' }}</textarea></label>
+      <label>Reason For Change <input name="change_reason" required maxlength="300" placeholder="e.g. Reported at intake"></label>
       <div><button class="primary small">Save</button></div>
     </form>
   </details>
@@ -37,9 +37,9 @@
 {% set active = meds|selectattr('status', 'equalto', 'ACTIVE')|list %}
 {% set stopped = meds|rejectattr('status', 'equalto', 'ACTIVE')|list %}
 <section class="card">
-  <h2>Current medications ({{ active|length }})</h2>
+  <h2>Current Medications ({{ active|length }})</h2>
   <table>
-    <tr><th>Medication</th><th>Dose</th><th>How often</th><th>Prescriber</th><th>Started</th><th>Storage</th><th></th></tr>
+    <tr><th>Medication</th><th>Dose</th><th>How Often</th><th>Prescriber</th><th>Started</th><th>Storage</th><th></th></tr>
     {% for m in active %}
     <tr>
       <td><strong>{{ m.name }}</strong> {{ m.strength }}
@@ -63,13 +63,13 @@
 {% if editable %}
 <section class="card no-print">
   <details {% if open_add %}open{% endif %}>
-    <summary class="btn primary">Add medication</summary>
+    <summary class="btn primary">Add Medication</summary>
     <form method="post" action="{{ url_for('med_add', emp_id=emp.id) }}" class="stack form-grid" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       {% with change_word='entry', change_hint='e.g. Prescription from Dr. Lee 12/01, or intake medication list' %}
       {% include "medications/_form.html" %}
       {% endwith %}
-      <div><button class="primary">Add medication</button></div>
+      <div><button class="primary">Add Medication</button></div>
     </form>
   </details>
 </section>
@@ -94,7 +94,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>Change history</h2>
+  <h2>Change History</h2>
   <p class="muted small-print">Every addition, change and discontinuation, newest first. This history can't be edited or
     deleted.</p>
   {% include "medications/_history.html" %}

@@ -1,6 +1,6 @@
 <div class="grid-fields">
   {% for k, label in fields[kind] %}
-  <label>{{ label }}{% if k in ('name',) and kind == 'home' %} <small class="muted">(optional)</small>{% endif %}
+  <label>{{ label }}{% if k in ('name',) and kind == 'home' %} <small class="muted">(Optional)</small>{% endif %}
     {% if k == 'occupants' %}<textarea name="occupants" rows="2" maxlength="500" placeholder="Name, age and relationship of each person">{{ v.occupants or '' }}</textarea>
     {% elif k == 'purpose' %}<select name="purpose">{% for p in purposes %}<option {{ 'selected' if v.purpose == p }}>{{ p }}</option>{% endfor %}</select>
     {% elif k == 'start_date' %}<input type="date" name="start_date" value="{{ v.start_date or '' }}">

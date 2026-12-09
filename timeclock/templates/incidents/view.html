@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Incident report #{{ inc.id }}{% endblock %}
+{% block title %}Incident Report #{{ inc.id }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
-<p class="no-print"><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All incident reports</a></p>
+<p class="no-print"><a href="{{ url_for('logbook') }}">← Log Book</a> · <a href="{{ url_for('incident_list') }}">All Incident Reports</a></p>
 <div class="row space-between">
-  <h1>Incident report #{{ inc.id }}{% if sites_list|length > 1 %} <small class="muted">· {{ site_names[inc.location_id] }}</small>{% endif %}</h1>
+  <h1>Incident Report #{{ inc.id }}{% if sites_list|length > 1 %} <small class="muted">· {{ site_names[inc.location_id] }}</small>{% endif %}</h1>
   <button type="button" class="no-print" onclick="window.print()">Print</button>
 </div>
 <p>
@@ -42,9 +42,9 @@
   {% else %}<p class="muted">No addenda yet.</p>{% endfor %}
   <form method="post" action="{{ url_for('incident_addendum', incident_id=inc.id) }}" class="stack no-print">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <label>Add an addendum <textarea name="text" rows="3" required maxlength="4000"
+    <label>Add An Addendum <textarea name="text" rows="3" required maxlength="4000"
       placeholder="New information, statements, corrections"></textarea></label>
-    <div><button class="primary">Add addendum</button></div>
+    <div><button class="primary">Add Addendum</button></div>
   </form>
 </section>
 
@@ -58,9 +58,9 @@
         {% for key, label in statuses.items() %}<option value="{{ key }}" {% if inc.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
-    <label>Review notes <textarea name="review_notes" rows="3" maxlength="4000"
+    <label>Review Notes <textarea name="review_notes" rows="3" maxlength="4000"
       placeholder="Findings, outcome, sanctions, referrals. Required to close."></textarea></label>
-    <div><button class="primary">Save review</button></div>
+    <div><button class="primary">Save Review</button></div>
   </form>
 </section>
 {% endif %}

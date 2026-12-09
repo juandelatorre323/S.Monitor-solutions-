@@ -8,23 +8,23 @@
       {% for r in routes %}<option {% if v.route == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
     </select>
   </label>
-  <label>How often <input name="frequency" value="{{ v.frequency or '' }}" required maxlength="80" list="med-frequencies"></label>
+  <label>How Often <input name="frequency" value="{{ v.frequency or '' }}" required maxlength="80" list="med-frequencies"></label>
   <datalist id="med-frequencies">{% for f in frequencies %}<option value="{{ f }}">{% endfor %}</datalist>
   <label>Times (24h) <input name="times" value="{{ v.times or '' }}" maxlength="100" placeholder="e.g. 08:00, 20:00"></label>
-  <label>Reason / condition <input name="reason" value="{{ v.reason or '' }}" maxlength="200"></label>
+  <label>Reason / Condition <input name="reason" value="{{ v.reason or '' }}" maxlength="200"></label>
   <label>Prescriber <input name="prescriber" value="{{ v.prescriber or '' }}" maxlength="120"></label>
   <label>Pharmacy <input name="pharmacy" value="{{ v.pharmacy or '' }}" maxlength="120"></label>
-  <label>Rx number <input name="rx_number" value="{{ v.rx_number or '' }}" maxlength="60"></label>
-  <label>Start date <input type="date" name="start_date" value="{{ v.start_date or '' }}" required></label>
-  <label>End date <input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
+  <label>Rx Number <input name="rx_number" value="{{ v.rx_number or '' }}" maxlength="60"></label>
+  <label>Start Date <input type="date" name="start_date" value="{{ v.start_date or '' }}" required></label>
+  <label>End Date <input type="date" name="end_date" value="{{ v.end_date or '' }}"></label>
   <label>Storage
     <select name="storage" required>
       {% for key, label in storage.items() %}<option value="{{ key }}" {% if v.storage == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label class="check"><input type="checkbox" name="controlled" {% if v.controlled %}checked{% endif %}> Controlled substance</label>
+  <label class="check"><input type="checkbox" name="controlled" {% if v.controlled %}checked{% endif %}> Controlled Substance</label>
   <label class="span2">Instructions <textarea name="instructions" rows="2" maxlength="1000"
          placeholder="e.g. Take with food. Staff observe the dose.">{{ v.instructions or '' }}</textarea></label>
-  <label class="span2">Reason for this {{ change_word }} (required, kept in the history)
+  <label class="span2">Reason For This {{ change_word }} (Required, Kept In The History)
     <input name="change_reason" value="{{ change_reason or '' }}" required maxlength="300" placeholder="{{ change_hint }}"></label>
 </div>

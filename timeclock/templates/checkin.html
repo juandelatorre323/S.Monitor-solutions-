@@ -2,7 +2,7 @@
 {% from "_tests.html" import test_cells with context %}
 {% from "_secondary_form.html" import secondary_form, secondary_table with context %}
 {% from "_resident_card.html" import resident_card with context %}
-{% block title %}{{ p.name }} · Check-in{% endblock %}
+{% block title %}{{ p.name }} · Check-In{% endblock %}
 {% block body_class %}{{ 'embed' if embed }}{% endblock %}
 {% block nav %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
 {% block checkin_alerts %}{% if not embed %}{{ super() }}{% endif %}{% endblock %}
@@ -24,10 +24,10 @@
 <section class="card">{{ resident_card(person) }}</section>
 
 <section class="card">
-  <h2>Breathalyzer (BA) and Urinalysis (UA)</h2>
+  <h2>Breathalyzer (BA) And Urinalysis (UA)</h2>
   <p class="muted">Results for this scan. Each tick saves straight away.</p>
   <table>
-    <tr><th>BA</th><th>UA</th><th>Recorded by</th></tr>
+    <tr><th>BA</th><th>UA</th><th>Recorded By</th></tr>
     <tr>{{ test_cells(p) }}</tr>
   </table>
 </section>
@@ -35,7 +35,7 @@
 <section class="card">
   <h2>Secondary Log</h2>
   {{ secondary_form(today, now_hm, resident={"id": p.employee_id}) }}
-  <h3>{{ p.name }}'s entries that day</h3>
+  <h3>{{ p.name }}'s Entries That Day</h3>
   {{ secondary_table(entries) }}
 </section>
 

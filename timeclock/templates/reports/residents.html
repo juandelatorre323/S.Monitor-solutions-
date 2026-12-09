@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Resident summary{% endblock %}
+{% block title %}Resident Summary{% endblock %}
 {% block main_class %}page wide{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('reports') }}">← Reports</a></p>
 <div class="report-head">
   <div>
-    <h1>Resident summary</h1>
+    <h1>Resident Summary</h1>
     <p><strong>{{ company }}{% if current_site %} · {{ current_site.name }}{% endif %}</strong><br>
       {{ start.strftime('%b %d, %Y') }} to {{ end.strftime('%b %d, %Y') }}</p>
   </div>

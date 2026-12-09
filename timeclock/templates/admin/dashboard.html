@@ -7,7 +7,7 @@
 <section class="card">
   <h2>Sites</h2>
   <table>
-    <tr><th>Site</th><th>Onsite now</th><th>Active people</th><th>Residents overdue</th><th>Kiosk</th><th></th></tr>
+    <tr><th>Site</th><th>Onsite Now</th><th>Active People</th><th>Residents Overdue</th><th>Kiosk</th><th></th></tr>
     {% for r in site_summary %}
     <tr class="{{ '' if r.site.active else 'inactive' }}">
       <td><strong>{{ r.site.name }}</strong>{% if not r.site.active %} <span class="muted">(inactive)</span>{% endif %}</td>
@@ -20,7 +20,7 @@
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <input type="hidden" name="site_id" value="{{ r.site.id }}">
           <input type="hidden" name="next" value="{{ url_for('dashboard') }}">
-          <button class="small">View site</button>
+          <button class="small">View Site</button>
         </form>
       </td>
     </tr>
@@ -34,16 +34,16 @@
   <div class="stat"><span>{{ today_punches|length }}</span>scans today</div>
   <div class="stat"><span>{{ employee_count }}</span>active employees</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
-  <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>residents overdue</a>
-  {% if missing_reg %}<a class="stat alert" href="{{ url_for('employees') }}#reg-numbers"><span>{{ missing_reg }}</span>residents without a Reg. #</a>{% endif %}
+  <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>Residents Overdue</a>
+  {% if missing_reg %}<a class="stat alert" href="{{ url_for('employees') }}#reg-numbers"><span>{{ missing_reg }}</span>Residents Without A Reg. #</a>{% endif %}
 </div>
 
 {% if unknown %}
 <section class="card">
-  <h2>Unregistered tags</h2>
+  <h2>Unregistered Tags</h2>
   <p class="muted">These tags were scanned but don't belong to anyone. Register them to an employee.</p>
   <table>
-    <tr><th>Tag ID</th><th>Last seen</th><th>Scans</th><th></th></tr>
+    <tr><th>Tag ID</th><th>Last Seen</th><th>Scans</th><th></th></tr>
     {% for u in unknown %}
     <tr>
       <td><code>{{ u.tag_uid }}</code></td>
@@ -63,7 +63,7 @@
 {% endif %}
 
 <section class="card">
-  <h2>Onsite by category</h2>
+  <h2>Onsite By Category</h2>
   <div class="catgrid">
     {% for key, label in categories %}
     <a class="catbox cat-{{ key }}" href="{{ url_for('logs', category=key) }}">
@@ -75,7 +75,7 @@
 
 <div class="grid2">
   <section class="card">
-    <h2>Onsite now</h2>
+    <h2>Onsite Now</h2>
     {% if present %}
     <table>
       <tr><th>Name</th><th>Category</th><th>Since</th><th>Elapsed</th></tr>
@@ -87,7 +87,7 @@
   </section>
 
   <section class="card">
-    <h2>Today's activity</h2>
+    <h2>Today's Activity</h2>
     {% if today_punches %}
     <table>
       <tr><th>Time</th><th>Name</th><th></th></tr>
@@ -96,7 +96,7 @@
           <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span>{% if p.source == 'manual' %} <span class="muted">manual</span>{% endif %}</td></tr>
       {% endfor %}
     </table>
-    <p><a href="{{ url_for('logs') }}">See all logs →</a></p>
+    <p><a href="{{ url_for('logs') }}">See All Logs →</a></p>
     {% else %}<p class="muted">No scans yet today.</p>{% endif %}
   </section>
 </div>

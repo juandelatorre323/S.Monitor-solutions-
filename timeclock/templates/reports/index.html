@@ -8,7 +8,7 @@
 
 <div class="grid2">
   <form method="get" action="{{ url_for('report_daily') }}" class="card stack">
-    <h2>Daily accountability report</h2>
+    <h2>Daily Accountability Report</h2>
     <p class="muted small-print">One site, one day: population, counts, departures and returns, late returns, BA/UA
       results, Secondary Log flags, incidents and unaccounted cases, with signature lines.</p>
     <div class="row">
@@ -20,28 +20,28 @@
         </select>
       </label>
       {% endif %}
-      <button class="primary">Open report</button>
+      <button class="primary">Open Report</button>
     </div>
   </form>
 
   <form method="get" action="{{ url_for('report_residents') }}" class="card stack">
-    <h2>Resident summary</h2>
+    <h2>Resident Summary</h2>
     <p class="muted small-print">Every resident over a date range: departures, late returns, counts missed, cases,
       BA/UA results, Secondary Log flags and incidents. Pick a resident from it for their full record.</p>
     <div class="row">
       <label>From <input type="date" name="start" value="{{ start }}" required></label>
       <label>To <input type="date" name="end" value="{{ end }}" required></label>
-      <button class="primary">Open report</button>
+      <button class="primary">Open Report</button>
       <button name="format" value="csv">Export CSV</button>
     </div>
   </form>
 </div>
 
 <section class="card">
-  <h2>Residents this month <small class="muted">({{ start.strftime('%b %d') }} to {{ end.strftime('%b %d, %Y') }})</small></h2>
+  <h2>Residents This Month <small class="muted">({{ start.strftime('%b %d') }} To {{ end.strftime('%b %d, %Y') }})</small></h2>
   <table>
     <tr><th>Resident</th><th>Category</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
-      <th>Departures</th><th>Late returns</th><th>Unaccounted</th><th>Positive tests</th><th>Incidents</th></tr>
+      <th>Departures</th><th>Late Returns</th><th>Unaccounted</th><th>Positive Tests</th><th>Incidents</th></tr>
     {% for r in residents %}
     <tr>
       <td><a href="{{ url_for('report_resident', emp_id=r.id, start=start, end=end) }}">{{ r.name }}</a>

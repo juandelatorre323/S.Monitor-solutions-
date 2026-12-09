@@ -1,0 +1,10 @@
+<section class="card">
+  <h2>Site History</h2>
+  <table>
+    <tr><th>When</th><th>From</th><th>To</th><th>Reason</th><th>By</th></tr>
+    {% for t in transfers %}
+    <tr><td>{{ t.transferred_at|dt('hm') }}</td><td>{{ site_names[t.from_location_id] }}</td>
+      <td>{{ site_names[t.to_location_id] }}</td><td>{{ t.reason }}</td><td>{{ t.transferred_by }}</td></tr>
+    {% endfor %}
+  </table>
+</section>

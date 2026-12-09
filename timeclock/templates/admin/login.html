@@ -1,37 +1,37 @@
 {% extends "base.html" %}
 {% block live_watch %}{% endblock %}
-{% block title %}{{ 'Set up admin account' if setup else 'Admin sign in' }}{% endblock %}
+{% block title %}{{ 'Set Up Admin Account' if setup else 'Admin Sign In' }}{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}page narrow{% endblock %}
 {% block content %}
 {% if setup %}
-<h1>Set up the first admin account</h1>
+<h1>Set Up The First Admin Account</h1>
 <p class="muted">Every admin gets their own account so that each action in the audit log is tied to a person.
   Enter the setup key (the <code>ADMIN_PASSWORD</code> the server was started with) and create your account. After
   this, the setup key can't be used to sign in. Add other admins under <strong>Admins</strong>.</p>
 <form method="post" class="card stack" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <label>Setup key <input type="password" name="setup_key" required autocomplete="off"></label>
-  <label>Your full name <input name="name" required autocomplete="name"></label>
+  <label>Setup Key <input type="password" name="setup_key" required autocomplete="off"></label>
+  <label>Your Full Name <input name="name" required autocomplete="name"></label>
   <label>Username <input name="username" required autocomplete="username"></label>
-  <label>Password (at least {{ password_min }} characters) <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
-  <label>Confirm password <input type="password" name="confirm" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+  <label>Password (At Least {{ password_min }} Characters) <input type="password" name="password" required minlength="{{ password_min }}" autocomplete="new-password"></label>
+  <label>Confirm Password <input type="password" name="confirm" required minlength="{{ password_min }}" autocomplete="new-password"></label>
   {% include "_banner.html" %}
-  <button class="primary">Create admin account</button>
+  <button class="primary">Create Admin Account</button>
   {% if default_key %}
   <p class="bad small-print">The setup key is still the default (<code>admin</code>). Set the <code>ADMIN_PASSWORD</code>
     environment variable to something private before using this system for real.</p>
   {% endif %}
 </form>
 {% else %}
-<h1>Admin sign in</h1>
+<h1>Admin Sign In</h1>
 <form method="post" class="card stack">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <label>Username <input name="username" autofocus required autocomplete="username"></label>
   <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
   {% include "_banner.html" %}
-  <button class="primary">Sign in</button>
+  <button class="primary">Sign In</button>
 </form>
 {% endif %}
-<p><a href="{{ url_for('kiosk') }}">← Back to kiosk</a></p>
+<p><a href="{{ url_for('kiosk') }}">← Back To Kiosk</a></p>
 {% endblock %}

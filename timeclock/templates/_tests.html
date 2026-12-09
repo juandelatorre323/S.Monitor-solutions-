@@ -36,7 +36,7 @@
 {% macro results_select(f, result_filters) -%}
   <label>Results
     <select name="results">
-      <option value="">All scans</option>
+      <option value="">All Scans</option>
       {% for key, (label, _) in result_filters.items() %}<option value="{{ key }}" {% if f.results == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>

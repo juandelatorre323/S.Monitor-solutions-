@@ -3,11 +3,11 @@
 {% block title %}Secondary Log{% endblock %}
 {% block content %}
 <h1>Secondary Log</h1>
-<p class="muted">Vehicle searches, pat downs, bag checks and official calls for In House and Home Detention Residents. Each entry has its own
+<p class="muted">Vehicle searches, pat downs and bag checks for In House and Home Detention Residents. Official calls are in the <a href="{{ url_for('call_log') }}">Call Log</a>. Each entry has its own
   time stamp. Result check boxes save as soon as you tick them.</p>
 
 <section class="card">
-  <h2>Add an entry</h2>
+  <h2>Add An Entry</h2>
   {% if residents %}
   {{ secondary_form(today, now_hm, residents=residents, selected=f.employee, kind=f.kind) }}
   {% else %}
@@ -18,13 +18,13 @@
 <form method="get" class="card row filters">
   <label>Resident
     <select name="employee">
-      <option value="">All residents</option>
+      <option value="">All Residents</option>
       {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
     </select>
   </label>
   <label>Type
     <select name="kind">
-      <option value="">All types</option>
+      <option value="">All Types</option>
       {% for key, t in secondary_types.items() %}<option value="{{ key }}" {% if f.kind == key %}selected{% endif %}>{{ t.label }}</option>{% endfor %}
     </select>
   </label>

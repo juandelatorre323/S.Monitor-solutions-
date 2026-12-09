@@ -17,13 +17,15 @@ from functools import wraps
 from flask import Response, abort, redirect, render_template, request, session, url_for
 
 from . import accountability, eta, sites
+from .call_log import ALL_ENTRIES_SQL, ENTRY_TYPE
 from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
 REPORT_CATEGORIES = ("administrative", "case_manager")
 _NOT_VOIDED = "l.out_punch_id NOT IN (SELECT id FROM punches WHERE voided_at IS NOT NULL)"
 # Secondary Log results that are flagged (contraband found, call not verified).
-_FLAGGED = " OR ".join(f"(s.kind = '{k}' AND s.result = '{t['flag']}')" for k, t in SECONDARY_TYPES.items())
+_FLAGGED = " OR ".join(f"(s.kind = '{k}' AND s.result = '{t['flag']}')"
+                       for k, t in {**SECONDARY_TYPES, "official_call": ENTRY_TYPE}.items())
 
 
 def _day(value, default):
@@ -61,7 +63,7 @@ def daily(site, day):
               AND (p.ba_result IS NOT NULL OR p.ua_result IS NOT NULL) ORDER BY p.ts""",
         (sid, *RESIDENT_CATEGORIES, d + "%")).fetchall()
     secondary = db.execute(
-        f"""SELECT s.*, e.name, ({_FLAGGED}) AS flagged FROM secondary_log s JOIN employees e ON e.id = s.employee_id
+        f"""SELECT s.*, e.name, ({_FLAGGED}) AS flagged FROM {ALL_ENTRIES_SQL} s JOIN employees e ON e.id = s.employee_id
             WHERE e.location_id = ? AND s.voided_at IS NULL AND s.ts LIKE ? ORDER BY s.ts""",
         (sid, d + "%")).fetchall()
     incidents = db.execute("SELECT * FROM incidents WHERE location_id = ? AND occurred_at LIKE ? ORDER BY occurred_at",
@@ -122,7 +124,7 @@ def summary(start, end, site_id=None):
                  AND p.ua_result IS NOT NULL) AS ua_tests,
               (SELECT COUNT(*) FROM punches p WHERE p.employee_id = r.id AND p.voided_at IS NULL AND p.ts BETWEEN :s AND :e
                  AND p.ua_result = 'POS') AS ua_pos,
-              (SELECT COUNT(*) FROM secondary_log s WHERE s.employee_id = r.id AND s.voided_at IS NULL
+              (SELECT COUNT(*) FROM {ALL_ENTRIES_SQL} s WHERE s.employee_id = r.id AND s.voided_at IS NULL
                  AND s.ts BETWEEN :s AND :e AND ({_FLAGGED})) AS flags,
               (SELECT COUNT(*) FROM incident_people ip JOIN incidents i ON i.id = ip.incident_id
                  WHERE ip.employee_id = r.id AND i.occurred_at BETWEEN :s AND :e) AS incidents
@@ -147,7 +149,7 @@ def resident_activity(emp_id, start, end):
         "tests": db.execute("""SELECT * FROM punches WHERE employee_id = ? AND voided_at IS NULL AND ts BETWEEN ? AND ?
                                AND (ba_result IS NOT NULL OR ua_result IS NOT NULL) ORDER BY ts""",
                             (emp_id, s, e)).fetchall(),
-        "secondary": db.execute(f"""SELECT s.*, ({_FLAGGED}) AS flagged FROM secondary_log s WHERE s.employee_id = ?
+        "secondary": db.execute(f"""SELECT s.*, ({_FLAGGED}) AS flagged FROM {ALL_ENTRIES_SQL} s WHERE s.employee_id = ?
                                     AND s.voided_at IS NULL AND s.ts BETWEEN ? AND ? ORDER BY s.ts""",
                                 (emp_id, s, e)).fetchall(),
         "counts": db.execute("""SELECT ce.*, c.completed_at, c.scheduled_for FROM count_entries ce

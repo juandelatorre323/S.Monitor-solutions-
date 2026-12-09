@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Religious service request' if rr else 'New religious service request' }}{% endblock %}
+{% block title %}{{ 'Religious Service Request' if rr else 'New Religious Service Request' }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('religious_log') }}">← Religious Services</a></p>
 <div class="row space-between">
-  <h1>{% if rr %}Request to attend religious services · {{ rr.name }}{% else %}Request to attend religious services{% endif %}</h1>
-  {% if rr %}<a class="btn" href="{{ url_for('religious_print', rid=rr.id) }}" target="_blank">Print pass</a>{% endif %}
+  <h1>{% if rr %}Request To Attend Religious Services · {{ rr.name }}{% else %}Request To Attend Religious Services{% endif %}</h1>
+  {% if rr %}<a class="btn" href="{{ url_for('religious_print', rid=rr.id) }}" target="_blank">Print Pass</a>{% endif %}
 </div>
 {% if rr %}<p><span class="tag status-{{ rr.status|lower }}">{{ statuses[rr.status] }}</span>
   {% if rr.approved_by %}<span class="muted">Approved by {{ rr.approved_by }} on {{ rr.approved_at|dt('hm') }}</span>{% endif %}</p>{% endif %}
@@ -16,38 +16,38 @@
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <fieldset {% if not editable %}disabled{% endif %}>
     <div class="grid-fields">
-      <label>Resident's name
-        <select name="employee_id" required><option value="">Choose a resident…</option>
+      <label>Resident's Name
+        <select name="employee_id" required><option value="">Choose A Resident…</option>
           {% for r in residents %}<option value="{{ r.id }}" {{ 'selected' if v.employee_id == r.id }}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
         </select></label>
       <label>Reg. # <input name="reg_no" value="{{ v.reg_no or '' }}" required maxlength="20" placeholder="e.g. 12345-678"></label>
-      <label>Name of church <input name="church" value="{{ v.church or '' }}" required maxlength="200"></label>
+      <label>Name Of Church <input name="church" value="{{ v.church or '' }}" required maxlength="200"></label>
       <label>Phone # <input name="phone" value="{{ v.phone or '' }}" required maxlength="40" inputmode="tel"></label>
-      <label class="span2">Address of church <input name="address" value="{{ v.address or '' }}" required maxlength="200"></label>
+      <label class="span2">Address Of Church <input name="address" value="{{ v.address or '' }}" required maxlength="200"></label>
       <label class="span2">City / State / ZIP <input name="city_state_zip" value="{{ v.city_state_zip or '' }}" required maxlength="100"></label>
-      <fieldset class="span2 radio-row"><legend>Mode of transportation</legend>
+      <fieldset class="span2 radio-row"><legend>Mode Of Transportation</legend>
         {% for m in modes %}<label class="check"><input type="radio" name="transport" value="{{ m }}" required {{ 'checked' if v.transport == m }}>
           {{ m }}{% if m in mode_help %} <small class="muted">({{ mode_help[m] }})</small>{% endif %}</label>{% endfor %}
       </fieldset>
-      <label class="span2">With whom <input name="with_whom" value="{{ v.with_whom or '' }}" required maxlength="200" placeholder="Name and relationship, or Alone"></label>
-      <label>Date of service <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required></label>
-      <label>Time service starts (24h) <input name="service_start" value="{{ v.service_start or '' }}" required placeholder="HH:MM"
+      <label class="span2">With Whom <input name="with_whom" value="{{ v.with_whom or '' }}" required maxlength="200" placeholder="Name and relationship, or Alone"></label>
+      <label>Date Of Service <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required></label>
+      <label>Time Service Starts (24h) <input name="service_start" value="{{ v.service_start or '' }}" required placeholder="HH:MM"
         pattern="([01][0-9]|2[0-3]):[0-5][0-9]" inputmode="numeric"></label>
-      <label>Depart RRC at (24h) <input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM"
+      <label>Depart RRC At (24h) <input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM"
         pattern="([01][0-9]|2[0-3]):[0-5][0-9]" inputmode="numeric"></label>
-      <label>Return time (24h) <input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM"
+      <label>Return Time (24h) <input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM"
         pattern="([01][0-9]|2[0-3]):[0-5][0-9]" inputmode="numeric"></label>
       <label class="span2">Notes <textarea name="notes" rows="2" maxlength="1000">{{ v.notes or '' }}</textarea></label>
       <label class="span2 check"><input type="checkbox" name="resident_signed" value="1" {{ 'checked' if v.resident_signed }}>
         The resident signed the request and was told to bring back a service bulletin / program</label>
-      <label>Status (program manager approval)
+      <label>Status (Program Manager Approval)
         <select name="status" required>{% for k, label in statuses.items() %}<option value="{{ k }}" {{ 'selected' if v.status == k }}>{{ label }}</option>{% endfor %}</select></label>
     </div>
   </fieldset>
   {% if editable %}
   <div class="row">
-    <button class="primary">{{ 'Save changes' if rr else 'Add request' }}</button>
-    {% if rr %}<a class="btn" href="{{ url_for('religious_new', copy=rr.id) }}">Copy to next week</a>{% endif %}
+    <button class="primary">{{ 'Save Changes' if rr else 'Add Request' }}</button>
+    {% if rr %}<a class="btn" href="{{ url_for('religious_new', copy=rr.id) }}">Copy To Next Week</a>{% endif %}
   </div>
   {% endif %}
   {% if rr %}<p class="muted small-print">Created by {{ rr.created_by }} on {{ rr.created_at|dt }}{% if rr.updated_by %} ·
@@ -56,7 +56,7 @@
 
 {% if rr %}
 <section class="card" id="verify">
-  <h2>Service verified by staff</h2>
+  <h2>Service Verified By Staff</h2>
   {% if rr.verified_at %}
     <p>{% if rr.bulletin_returned %}<span class="tag status-approved">Bulletin / program returned</span>
        {% else %}<span class="tag status-denied">No bulletin / program</span>{% endif %}
@@ -67,9 +67,9 @@
     <form method="post" action="{{ url_for('religious_verify', rid=rr.id) }}" class="stack">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label class="check"><input type="radio" name="bulletin_returned" value="1" required> Bulletin / program brought back and stapled to the pass</label>
-      <label class="check"><input type="radio" name="bulletin_returned" value="0"> No bulletin / program</label>
+      <label class="check"><input type="radio" name="bulletin_returned" value="0"> No Bulletin / Program</label>
       <label>Note <input name="verify_note" maxlength="500" placeholder="Required if no bulletin was brought back"></label>
-      <div><button class="primary">Verify service</button></div>
+      <div><button class="primary">Verify Service</button></div>
     </form>
   {% else %}
     <p class="muted">Can be verified once the request is approved and the resident has left for the service.</p>

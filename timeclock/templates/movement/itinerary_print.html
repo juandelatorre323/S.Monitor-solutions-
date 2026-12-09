@@ -36,7 +36,7 @@
 <div class="codes">PURPOSE: {% for k, p in purposes.items() %}<span>{{ p[0] }}-{{ k }}</span>{% endfor %}</div>
 <table>
   <tr><th style="width:8%">ARRIVE</th><th style="width:8%">DEPART</th><th style="width:8%">PURPOSE</th>
-    <th>Name and Address (include City, zip code)</th><th style="width:15%">AREA CODE AND PHONE #</th><th style="width:20%">COMMENTS</th></tr>
+    <th>Name And Address (Include City, Zip Code)</th><th style="width:15%">AREA CODE AND PHONE #</th><th style="width:20%">COMMENTS</th></tr>
   <tr><td class="x"></td><td class="c">{{ it.depart_time }}</td><td></td>
     <td class="c">{{ facility.name }}<br>{{ facility.address }}</td><td class="c">{{ facility.phone }}</td><td></td></tr>
   {% for s in stops %}

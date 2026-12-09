@@ -38,7 +38,7 @@
       <a href="{{ url_for('account_password') }}">Password</a>
       <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <button class="link">Log out</button>
+        <button class="link">Log Out</button>
       </form>
     </nav>
   </header>
@@ -70,9 +70,9 @@
       <form method="post" action="{{ url_for('switch_site') }}" class="inline site-switch">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '' }}">
-        <label class="sr-only" for="site-switch">Viewing site</label>
+        <label class="sr-only" for="site-switch">Viewing Site</label>
         <select id="site-switch" name="site_id" onchange="this.form.submit()">
-          <option value="">All sites</option>
+          <option value="">All Sites</option>
           {% for s in sites_list %}<option value="{{ s.id }}" {% if current_site and current_site.id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
         </select>
         <noscript><button class="small">Go</button></noscript>
@@ -81,7 +81,7 @@
       {% if admin_user %}<a href="{{ url_for('account_password') }}" title="Change your password">{{ admin_user.name }}</a>{% endif %}
       <form method="post" action="{{ url_for('logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        <button class="link">Log out</button>
+        <button class="link">Log Out</button>
       </form>
       {% endif %}
     </nav>
@@ -94,10 +94,10 @@
   {# On phones only urgent alerts (escape / unaccounted cases, counts due now) stay visible; the rest fold
      behind one button. On wider screens everything shows. #}
   <div class="acct-bar no-print{{ ' foldable' if more }}" role="status" id="acct-bar">
-    {% for c in (acct_alerts.cases if acct_alerts else []) %}<a class="acct case urgent" href="{{ url_for('case_view', case_id=c.id) }}">{{ 'Escape' if c.status == 'ESCAPE' else 'Unaccounted' }}: {{ c.name }} (case #{{ c.id }})</a>{% endfor %}
-    {% for d in (acct_alerts.due if acct_alerts else []) %}<a class="acct due urgent" href="{{ url_for('count_sheet', site=d.site.id) }}">Count due: {{ d.time }}{% if sites_list|length > 1 and not current_site %} · {{ d.site.name }}{% endif %} → Start count</a>{% endfor %}
-    {% for m in (acct_alerts.missed if acct_alerts else []) %}<a class="acct missed" href="{{ url_for('accountability') }}">Missed count: {{ m.slot.strftime('%a %H:%M') }}{% if sites_list|length > 1 and not current_site %} · {{ m.site.name }}{% endif %}</a>{% endfor %}
-    {% if mar_overdue %}<a class="acct" href="{{ url_for('mar', date=mar_overdue[0].key[:10]) }}">Medication doses overdue: {{ mar_overdue|length }}</a>{% endif %}
+    {% for c in (acct_alerts.cases if acct_alerts else []) %}<a class="acct case urgent" href="{{ url_for('case_view', case_id=c.id) }}">{{ 'Escape' if c.status == 'ESCAPE' else 'Unaccounted' }}: {{ c.name }} (Case #{{ c.id }})</a>{% endfor %}
+    {% for d in (acct_alerts.due if acct_alerts else []) %}<a class="acct due urgent" href="{{ url_for('count_sheet', site=d.site.id) }}">Count Due: {{ d.time }}{% if sites_list|length > 1 and not current_site %} · {{ d.site.name }}{% endif %} → Start Count</a>{% endfor %}
+    {% for m in (acct_alerts.missed if acct_alerts else []) %}<a class="acct missed" href="{{ url_for('accountability') }}">Missed Count: {{ m.slot.strftime('%a %H:%M') }}{% if sites_list|length > 1 and not current_site %} · {{ m.site.name }}{% endif %}</a>{% endfor %}
+    {% if mar_overdue %}<a class="acct" href="{{ url_for('mar', date=mar_overdue[0].key[:10]) }}">Medication Doses Overdue: {{ mar_overdue|length }}</a>{% endif %}
     {% if more %}<button type="button" class="acct-toggle" aria-controls="acct-bar" aria-expanded="false"
       data-more="{{ ('+ ' if urgent else '') ~ more ~ (' more' if urgent else '') ~ ' alert' ~ ('s' if more != 1 else '') }} ▾">{{ ('+ ' if urgent else '') ~ more ~ (' more' if urgent else '') ~ ' alert' ~ ('s' if more != 1 else '') }} ▾</button>{% endif %}
   </div>

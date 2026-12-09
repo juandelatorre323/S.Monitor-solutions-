@@ -119,10 +119,10 @@ def test_admin_requires_login(client):
 def test_admin_flow(client, app):
     token = login(client)
     client.post("/api/scan", json={"uid": "NEW1"})                    # unknown tag
-    assert "Unregistered tags" in client.get("/admin").get_data(as_text=True)
+    assert "Unregistered Tags" in client.get("/admin").get_data(as_text=True)
     r = client.post("/admin/employees", data={"name": "Ben", "tag_uid": "new1", "csrf": token})
     assert r.status_code == 302
-    assert "Unregistered tags" not in client.get("/admin").get_data(as_text=True)  # cleared
+    assert "Unregistered Tags" not in client.get("/admin").get_data(as_text=True)  # cleared
     assert client.post("/api/scan", json={"uid": "NEW1"}).json["status"] == "in"
     # duplicate tag rejected
     client.post("/admin/employees", data={"name": "Dup", "tag_uid": "NEW1", "csrf": token})
@@ -316,18 +316,20 @@ def test_secondary_log(client, app):
     staff, _ = staff_login(app, "cal", STAFF_PW)
     st = csrf_from(staff, "/secondary")
 
-    # staff logs a vehicle search with a result, and an official call with no result yet
+    # staff logs a vehicle search with a result, and a bag check with no result yet
     staff.post("/secondary", data={"employee_id": 1, "kind": "vehicle_search", "date": "2026-11-20",
                                    "time": "21:15", "result": "CLEAR", "note": "plate ABC123", "csrf": st})
-    staff.post("/secondary", data={"employee_id": 2, "kind": "official_call", "date": "2026-11-21",
+    staff.post("/secondary", data={"employee_id": 2, "kind": "bag_check", "date": "2026-11-21",
                                    "time": "09:05", "csrf": st})
     # rejected: staff member as subject, bad time, result from the other type
-    staff.post("/secondary", data={"employee_id": 3, "kind": "official_call", "date": "2026-11-21",
+    staff.post("/secondary", data={"employee_id": 3, "kind": "bag_check", "date": "2026-11-21",
                                    "time": "09:05", "csrf": st})
     staff.post("/secondary", data={"employee_id": 1, "kind": "official_call", "date": "2026-11-21",
                                    "time": "9am", "csrf": st})
     staff.post("/secondary", data={"employee_id": 1, "kind": "official_call", "date": "2026-11-21",
-                                   "time": "10:00", "result": "FOUND", "csrf": st})
+                                   "time": "10:00", "csrf": st})                    # calls have their own log
+    staff.post("/secondary", data={"employee_id": 1, "kind": "bag_check", "date": "2026-11-21",
+                                   "time": "10:00", "result": "VERIFIED", "csrf": st})
     with app.app_context():
         rows = [dict(r) for r in get_db().execute("SELECT * FROM secondary_log ORDER BY id")]
     assert len(rows) == 2
@@ -335,13 +337,13 @@ def test_secondary_log(client, app):
     assert rows[1]["result"] is None
 
     # tick a result later
-    r = staff.post("/secondary/2/result", data={"result": "UNVERIFIED", "csrf": st},
+    r = staff.post("/secondary/2/result", data={"result": "FOUND", "csrf": st},
                    headers={"X-Requested-With": "fetch"})
     assert r.json["ok"] and r.json["by"] == "Cal"
-    assert staff.post("/secondary/2/result", data={"result": "CLEAR", "csrf": st}).status_code == 400
+    assert staff.post("/secondary/2/result", data={"result": "VERIFIED", "csrf": st}).status_code == 400
 
     html = staff.get("/secondary?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
-    assert "plate ABC123" in html and "Official Call" in html and "Export CSV" not in html
+    assert "plate ABC123" in html and "Bag Check" in html and "Export CSV" not in html
     html = staff.get("/secondary?start=2026-11-01&end=2026-11-30&kind=vehicle_search").get_data(as_text=True)
     assert "<td>Ivy</td>" in html and "<td>Hal</td>" not in html
 
@@ -351,7 +353,7 @@ def test_secondary_log(client, app):
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log WHERE voided_at IS NULL").fetchone()[0] == 2
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
     assert "Ivy,In House Residents,Main Site,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
-    assert "Hal,Home Detention Residents,Main Site,Official Call,2026-11-21T09:05:00,Not verified" in csv_text
+    assert "Hal,Home Detention Residents,Main Site,Bag Check,2026-11-21T09:05:00,Contraband found" in csv_text
     client.post("/secondary/1/void", data={"reason": "", "csrf": token})               # a reason is required
     client.post("/secondary/1/void", data={"reason": "Wrong resident", "csrf": token})
     with app.app_context():
@@ -431,22 +433,22 @@ def test_secondary_multiple_types_at_once(client, app):
     token = login(client)
     client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
                                           "csrf": token})
-    r = client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bag_check", "official_call"],
+    r = client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bag_check", "vehicle_search"],
                                         "result_pat_down": "CLEAR", "result_bag_check": "FOUND",
                                         "date": "2026-12-01", "time": "18:20", "note": "shift check",
                                         "csrf": token}, follow_redirects=True)
-    assert "Pat Down, Bag Check, Official Call logged for Ivy" in r.get_data(as_text=True)
+    assert "Pat Down, Bag Check, Vehicle Search logged for Ivy" in r.get_data(as_text=True)
     with app.app_context():
         rows = [tuple(r) for r in get_db().execute("SELECT kind, result, ts, note FROM secondary_log ORDER BY id")]
     assert rows == [("pat_down", "CLEAR", "2026-12-01T18:20:00", "shift check"),
                     ("bag_check", "FOUND", "2026-12-01T18:20:00", "shift check"),
-                    ("official_call", None, "2026-12-01T18:20:00", "shift check")]
+                    ("vehicle_search", None, "2026-12-01T18:20:00", "shift check")]
     # No type ticked, or an unknown type / a result from another type: nothing is logged.
     client.post("/secondary", data={"employee_id": 1, "date": "2026-12-01", "time": "18:30", "csrf": token})
     client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bogus"], "date": "2026-12-01",
                                     "time": "18:30", "csrf": token})
-    client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "official_call"],
-                                    "result_official_call": "CLEAR", "date": "2026-12-01", "time": "18:30",
+    client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "vehicle_search"],
+                                    "result_vehicle_search": "VERIFIED", "date": "2026-12-01", "time": "18:30",
                                     "csrf": token})
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log").fetchone()[0] == 3
@@ -550,7 +552,7 @@ def test_movement_plans(client, app):
 
     # copy pre-fills a new form (status back to Pending)
     html = cm.get("/movement/new?copy=1").get_data(as_text=True)
-    assert 'value="ABC Warehouse"' in html and "Copy of Ivy" in html
+    assert 'value="ABC Warehouse"' in html and "Copy Of Ivy" in html
 
     # security monitor can view but not add, edit or delete
     assert sm.get("/movement").status_code == 200
@@ -600,10 +602,10 @@ def test_eta_log(client, app):
     sm, _ = staff_login(app, "sue", STAFF_PW)
     html = sm.get("/eta").get_data(as_text=True)
     out = html.split("<h2>Returned")[0]
-    assert "Offsite now (3)" in out and "<td>Sue" not in out
+    assert "Offsite Now (3)" in out and "<td>Sue" not in out
     assert "Overdue" in out and "No approved plan" in out and "On time" in out
     assert out.index("Ivy") < out.index("Rex") < out.index("Hal")        # overdue, no ETA, on time
-    assert '<span>1</span>residents overdue' in client.get("/admin").get_data(as_text=True)
+    assert '<span>1</span>Residents Overdue' in client.get("/admin").get_data(as_text=True)
 
     # case managers can use it too; administrative staff can't
     cm, _ = staff_login(app, "cal", STAFF_PW)
@@ -722,7 +724,7 @@ def test_eta_uses_plan_for_rfid_scan(client, app):
         get_db().commit()
     assert client.post("/api/scan", json={"uid": "I1"}).json["status"] == "out"
     html = client.get("/eta").get_data(as_text=True)
-    assert "Offsite now (1)" in html and "23:59" in html
+    assert "Offsite Now (1)" in html and "23:59" in html
 
 
 def test_logbook(client, app):
@@ -825,7 +827,7 @@ def test_incident_reports(client, app):
         assert "Involved: Hal, Ivy." in lb["details"]
 
     html = sm.get("/logbook?start=2026-01-10").get_data(as_text=True)
-    assert "View incident report #1" in html
+    assert "View Incident Report #1" in html
     html = sm.get("/logbook/incidents/1").get_data(as_text=True)
     assert "Scraped elbow" in html and "Dorm B hallway" in html and "Review</h2>" not in html   # monitor can't review
 
@@ -893,7 +895,7 @@ def test_kiosk_overdue_alert(client, app):
     # a signed-in security monitor (or admin) gets the live banner
     sm, _ = staff_login(app, "sue", STAFF_PW)
     html = sm.get("/").get_data(as_text=True)
-    assert "overdue-banner" in html and "Overdue alerts on" in html
+    assert "overdue-banner" in html and "Overdue Alerts On" in html
     feed = sm.get("/api/overdue").json
     assert [o["name"] for o in feed["overdue"]] == ["Ivy"] and feed["eta_url"] == "/eta"
     assert client.get("/api/overdue").status_code == 200
@@ -1028,7 +1030,7 @@ def test_multi_site(client, app):
 
     # admin: all sites by default, or one site with the switcher
     html = client.get("/admin").get_data(as_text=True)
-    assert "/kiosk/downtown" in html and "View site" in html
+    assert "/kiosk/downtown" in html and "View Site" in html
     client.post("/admin/site", data={"site_id": 2, "next": "/admin/employees", "csrf": token})
     html = client.get("/admin/employees").get_data(as_text=True)
     assert "<td>Rex</td>" in html and "<td>Ivy</td>" not in html and "Employees · Downtown" in html
@@ -1045,7 +1047,7 @@ def test_multi_site(client, app):
     # deactivating a site takes its kiosk offline
     client.post("/admin/locations/2", data={"name": "Downtown", "code": "downtown", "csrf": token})
     assert anon.get("/kiosk/downtown").status_code == 404
-    assert "Scan your tag" in anon.get("/").get_data(as_text=True)     # one active site left: "/" is its kiosk
+    assert "Scan Badge" in anon.get("/").get_data(as_text=True)     # one active site left: "/" is its kiosk
 
 
 def test_existing_data_moves_to_default_site(app):
@@ -1059,7 +1061,7 @@ def test_existing_data_moves_to_default_site(app):
         assert db.execute("SELECT location_id FROM employees").fetchone()[0] == 1
         assert db.execute("SELECT location_id FROM punches").fetchone()[0] == 1
     # with one site, "/" is that site's kiosk
-    assert "Scan your tag" in app.test_client().get("/").get_data(as_text=True)
+    assert "Scan Badge" in app.test_client().get("/").get_data(as_text=True)
 
 
 # ---------------------------------------------------------------- security and audit
@@ -1276,7 +1278,7 @@ def test_headcount_and_unaccounted_case(client, app):
 
     sue, _ = staff_login(app, "sue", STAFF_PW)
     html = sue.get("/accountability").get_data(as_text=True)
-    assert "Due now" in html and "Count due: " + hm in html            # schedule + alert bar
+    assert "Due now" in html and "Count Due: " + hm in html            # schedule + alert bar
     html = sue.get("/accountability/count?site=1").get_data(as_text=True)
     assert "Ivy" in html and "Rex" in html and "Hal" not in html        # In House Residents only
     assert "Scheduled count " + hm in html
@@ -1302,7 +1304,7 @@ def test_headcount_and_unaccounted_case(client, app):
         assert db.execute("SELECT COUNT(*) FROM logbook WHERE incident_id = ?", (inc["id"],)).fetchone()[0] == 1
         assert "Count note: Not in room" in case["last_seen"]
     html = sue.get(r.headers["Location"]).get_data(as_text=True)
-    assert "Unaccounted: Rex (case #1)" in html                          # alert bar
+    assert "Unaccounted: Rex (Case #1)" in html                          # alert bar
     assert "Due now" not in sue.get("/accountability").get_data(as_text=True)
 
     # steps: a note is required; each step goes on the incident report
@@ -1376,13 +1378,13 @@ def test_count_times_validation_and_missed_alert(client, app):
         get_db().execute("""INSERT INTO counts (location_id, kind, started_at, completed_at, by_name, total, present,
                             out_ok, unaccounted) VALUES (1, 'unscheduled', ?, ?, 'Sue', 2, 2, 0, 0)""", (earlier, earlier))
         get_db().commit()
-    assert "Missed count" in client.get("/admin").get_data(as_text=True)
+    assert "Missed Count" in client.get("/admin").get_data(as_text=True)
     html = client.get(f"/reports/daily?date={slot:%Y-%m-%d}").get_data(as_text=True)
     assert "MISSED" in html
     # a count done since then clears the alert (the report still shows the miss)
     st = csrf_from(client, "/accountability")
     client.post("/accountability/count", data={"site_id": 1, "s_1": "PRESENT", "s_2": "PRESENT", "csrf": st})
-    assert "Missed count" not in client.get("/admin").get_data(as_text=True)
+    assert "Missed Count" not in client.get("/admin").get_data(as_text=True)
     assert "MISSED" in client.get(f"/reports/daily?date={slot:%Y-%m-%d}").get_data(as_text=True)
 
 
@@ -1431,7 +1433,7 @@ def test_reports(client, app):
         get_db().commit()
 
     html = client.get("/reports").get_data(as_text=True)
-    assert "Daily accountability report" in html and "Resident summary" in html
+    assert "Daily Accountability Report" in html and "Resident Summary" in html
     html = client.get(f"/reports/daily?date={day}").get_data(as_text=True)
     assert "Rex" in html and "180 min" in html and "No approved plan" in html and "Positive" in html
     html = client.get(f"/reports/residents?start={day}&end={day}").get_data(as_text=True)
@@ -1444,7 +1446,7 @@ def test_reports(client, app):
     ivy = next(l for l in lines if l.startswith("Ivy,"))
     assert ivy.split(",")[4 + 8] == "1"                                 # BA positive
     html = client.get(f"/reports/residents/2?start={day}&end={day}").get_data(as_text=True)
-    assert "Resident activity report" in html and "Late" in html
+    assert "Resident Activity Report" in html and "Late" in html
     assert client.get("/reports/residents/4").status_code == 404        # staff, not a resident
 
     # Case Managers can see reports; Security Monitors can't
@@ -1567,7 +1569,7 @@ def test_medication_administration_log(client, app):
     sue, _ = staff_login(app, "sue", STAFF_PW)
     st = csrf_from(sue, "/mar")
     html = sue.get("/mar").get_data(as_text=True)
-    assert "Medication doses overdue: 1" in html                        # the dose 3 hours ago
+    assert "Medication Doses Overdue: 1" in html                        # the dose 3 hours ago
     slot = f"{current:%Y-%m-%d}T{hm}:00"
     assert f"slot={slot}" in html.replace("%3A", ":") and "Due now" in html
 
@@ -1623,7 +1625,7 @@ def test_medication_administration_log(client, app):
 
     # resident record: summary and every entry, including the voided one
     html = client.get("/mar/resident/1").get_data(as_text=True)
-    assert "Medication administration record" in html and "Wrong resident" in html
+    assert "Medication Administration Record" in html and "Wrong resident" in html
     assert "Said it upsets his stomach" in html and "Headache" in html
 
     # another site can't see or record
@@ -1736,7 +1738,7 @@ def test_home_inspection_and_employment_verification(client, app):
 
     # void the good verification: due again; records can't be edited or deleted
     sue.post("/verifications/checks/2/void", data={"reason": "Wrong resident", "csrf": st})
-    assert "Due now" in cal.get("/verifications").get_data(as_text=True)
+    assert "Due Now" in cal.get("/verifications").get_data(as_text=True)
     with app.app_context():
         db = get_db()
         for sql in ("DELETE FROM vf_checks", "UPDATE vf_checks SET note = 'x' WHERE id = 1",
@@ -1811,7 +1813,7 @@ def test_religious_services_requests(client, app):
         rr = get_db().execute("SELECT * FROM religious_requests").fetchone()
         assert rr["approved_by"] == "Cal" and get_db().execute("SELECT status FROM movement_plans").fetchone()[0] == "APPROVED"
     if now().strftime("%H:%M") > "00:03":
-        assert "Waiting for verification (1)" in sue.get("/movement/religious").get_data(as_text=True)
+        assert "Waiting For Verification (1)" in sue.get("/movement/religious").get_data(as_text=True)
         html = sue.post("/movement/religious/1/verify", data={"bulletin_returned": "0", "verify_note": "",
                                                               "csrf": st}, follow_redirects=True).get_data(as_text=True)
         assert "add a note" in html
@@ -1858,7 +1860,7 @@ def test_movement_plan_itineraries(client, app):
     cal, _ = staff_login(app, "cal", STAFF_PW)
     ct = csrf_from(cal, "/movement/itineraries")
     html = cal.get("/movement/itineraries/new?resident=1").get_data(as_text=True)
-    assert "Conditions statement" in html and "Job Search-JS" in html
+    assert "Conditions Statement" in html and "Job Search-JS" in html
 
     # validation: order of times, stop details, approval needs the acknowledgement
     html = cal.post("/movement/itineraries/new", data={**it_form(s2_arrive="15:00", s2_phone=""), "csrf": ct}
@@ -1926,15 +1928,15 @@ def test_register_numbers(client, app):
     assert normalize_reg("1234-5678") is None and normalize_reg("123456789") is None
     token = _acct_setup(client, app, "")                                 # Ivy=1, Rex=2, Hal=3 residents
     html = client.get("/admin/employees").get_data(as_text=True)
-    assert "Residents without a register number (3)" in html
-    assert "3</span>residents without a Reg. #" in client.get("/admin").get_data(as_text=True)
+    assert "Residents Without A Register Number (3)" in html
+    assert "3</span>Residents Without A Reg. #" in client.get("/admin").get_data(as_text=True)
 
     # bulk assignment: format, duplicates, blanks skipped
     r = client.post("/admin/employees/reg-numbers", data={"reg_1": "11111222", "reg_2": "11111-222", "reg_3": "12-34",
                                                           "csrf": token}, follow_redirects=True)
     html = r.get_data(as_text=True)
     assert "Ivy (11111-222)" in html and "already belongs to Ivy" in html and "isn" in html
-    assert "Residents without a register number (2)" in html
+    assert "Residents Without A Register Number (2)" in html
     client.post("/admin/employees/reg-numbers", data={"reg_2": "22222-333", "csrf": token})
 
     # new resident with a number; staff can't have one; numbers are corrected, not removed
@@ -2117,7 +2119,7 @@ def test_resident_daily_travel_log(client, app):
         acts = {r["action"] for r in db.execute("SELECT action FROM audit_log")}
     assert {"travel_logged", "travel_voided"} <= acts
     html = sue.get(f"/movement/travel?date={today}").get_data(as_text=True)
-    assert "Logs for" in html and "Ivy" in html
+    assert "Logs For" in html and "Ivy" in html
     html = sue.get(f"/movement/travel/print?employee=1&date={today}").get_data(as_text=True)
     assert "RESIDENT DAILY TRAVEL LOG" in html and "Gas station" in html and "Acme Roofing" not in html
     assert "12345-678" in html
@@ -2400,3 +2402,159 @@ def test_live_refresh_is_not_activity(client, app):
     client.get("/admin/logs")                                    # a real page view
     with client.session_transaction() as s:
         assert s["last_seen"] > seen
+
+
+def test_archive_and_restore(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    anon = app.test_client()
+    anon.post("/api/scan", json={"uid": "I1"})                                   # Ivy is onsite
+    html = client.post("/admin/employees/1", data={"action": "archive", "archive_reason": "Released",
+                                                   "csrf": token}, follow_redirects=True).get_data(as_text=True)
+    assert "is onsite" in html
+    with app.app_context():                                                      # she leaves for good
+        db = get_db()
+        db.execute("UPDATE punches SET ts = '2026-01-01T08:00:00'")
+        db.commit()
+    assert anon.post("/api/scan", json={"uid": "I1"}).json["status"] == "out"
+    assert "Give a reason" in client.post("/admin/employees/1", data={"action": "archive", "csrf": token},
+                                          follow_redirects=True).get_data(as_text=True)
+    html = client.post("/admin/employees/1", data={"action": "archive", "archive_reason": "Released",
+                                                   "csrf": token}, follow_redirects=True).get_data(as_text=True)
+    assert "Archived Ivy" in html and "Archived Record" in html and "Released" in html
+
+    # her badge no longer scans, and is free for someone new
+    assert anon.post("/api/scan", json={"uid": "I1"}).json["status"] == "unknown"
+    assert anon.post("/api/scan", json={"uid": "ARCHIVED-1"}).json["status"] == "unknown"
+    client.post("/admin/employees", data={"name": "Max", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    # out of the day-to-day lists, but every record is kept and searchable
+    html = client.get("/admin/employees").get_data(as_text=True)
+    assert "Max" in html and "Ivy" not in html
+    html = client.get("/admin/employees?archived=1").get_data(as_text=True)
+    assert "Ivy" in html and "Max" not in html and "(Released)" in html
+    assert "Ivy" in client.get("/admin/logs?employee=1&start=&end=").get_data(as_text=True)
+    assert "Offsite Now (0)" in client.get("/eta").get_data(as_text=True)        # never shown as overdue
+    assert client.post("/admin/employees/1", data={"action": "save", "name": "X", "tag_uid": "Z9",
+                                                   "category": "in_house_resident", "csrf": token},
+                       follow_redirects=True).status_code == 200
+    with app.app_context():
+        row = get_db().execute("SELECT * FROM employees WHERE id = 1").fetchone()
+        assert row["name"] == "Ivy" and row["archived_tag"] == "I1" and not row["active"]
+        actions = [r[0] for r in get_db().execute("SELECT action FROM audit_log WHERE entity_id = '1'")]
+        assert "employee_archived" in actions
+
+    # restore: her old badge is Max's now, so she needs a new one
+    html = client.post("/admin/employees/1", data={"action": "restore", "csrf": token},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Restored Ivy" in html and "now belongs to Max" in html
+    client.post("/admin/employees/1", data={"action": "save", "name": "Ivy", "tag_uid": "I2", "active": "1",
+                                            "category": "in_house_resident", "csrf": token})
+    with app.app_context():
+        get_db().execute("UPDATE punches SET ts = '2026-01-01T09:00:00' WHERE direction = 'OUT'")
+        get_db().commit()
+    assert anon.post("/api/scan", json={"uid": "I2"}).json["status"] == "in"
+
+
+def test_transfer_between_sites(client, app):
+    token = login(client)
+    client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    client.post("/admin/employees", data={"name": "Rex", "tag_uid": "R1", "category": "in_house_resident",
+                                          "location_id": 1, "csrf": token})
+    anon = app.test_client()
+    anon.post("/api/scan", json={"uid": "R1", "site": "main"})
+    # the edit form can't move someone; only a transfer can
+    client.post("/admin/employees/1", data={"action": "save", "name": "Rex", "tag_uid": "R1", "active": "1",
+                                            "category": "in_house_resident", "location_id": 2, "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT location_id FROM employees WHERE id = 1").fetchone()[0] == 1
+    assert "Give a reason" in client.post("/admin/employees/1", data={"action": "transfer", "to_site": 2,
+                                                                      "csrf": token},
+                                          follow_redirects=True).get_data(as_text=True)
+    html = client.post("/admin/employees/1", data={"action": "transfer", "to_site": 2, "transfer_reason": "Bed space",
+                                                   "csrf": token}, follow_redirects=True).get_data(as_text=True)
+    assert "Transferred Rex to Downtown" in html and "Site History" in html and "Bed space" in html
+    assert "already at Downtown" in client.post("/admin/employees/1", data={"action": "transfer", "to_site": 2,
+                                                                            "transfer_reason": "x", "csrf": token},
+                                                follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT location_id FROM employees WHERE id = 1").fetchone()[0] == 2
+        assert db.execute("SELECT location_id FROM punches").fetchone()[0] == 1          # past scan stays at Main
+        t = db.execute("SELECT * FROM site_transfers").fetchone()
+        assert (t["from_location_id"], t["to_location_id"], t["reason"]) == (1, 2, "Bed space")
+
+
+def test_call_log(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
+                           ("Cal", "C1", "case_manager")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
+                                           "password": STAFF_PW, "csrf": token})
+    staff, _ = staff_login(app, "cal", STAFF_PW)
+    st = csrf_from(staff, "/accountability/calls")
+    assert "Call Log" in staff.get("/accountability").get_data(as_text=True)
+
+    staff.post("/accountability/calls", data={"employee_id": 2, "date": "2026-11-21", "time": "09:05",
+                                              "purpose": "Employment verification", "phone": "555-0100",
+                                              "contact": "J. Smith", "result": "VERIFIED", "note": "on shift", "csrf": st})
+    staff.post("/accountability/calls", data={"employee_id": 1, "date": "2026-11-21", "time": "10:00",
+                                              "purpose": "Whereabouts check", "csrf": st})
+    # rejected: a staff member as subject, a bad time, an unknown purpose or result
+    for bad in [{"employee_id": 3}, {"time": "9am"}, {"purpose": "Gossip"}, {"result": "FOUND"}]:
+        staff.post("/accountability/calls", data={"employee_id": 1, "date": "2026-11-21", "time": "11:00",
+                                                  "purpose": "Whereabouts check", "csrf": st, **bad})
+    with app.app_context():
+        rows = [dict(r) for r in get_db().execute("SELECT * FROM call_log ORDER BY id")]
+    assert len(rows) == 2
+    assert (rows[0]["phone"], rows[0]["contact"], rows[0]["result"], rows[0]["created_by"]) == \
+        ("555-0100", "J. Smith", "VERIFIED", "Cal")
+    assert rows[1]["result"] is None
+
+    r = staff.post("/accountability/calls/2/result", data={"result": "UNVERIFIED", "csrf": st},
+                   headers={"X-Requested-With": "fetch"})
+    assert r.json["ok"] and r.json["by"] == "Cal"
+    assert staff.post("/accountability/calls/2/result", data={"result": "CLEAR", "csrf": st}).status_code == 400
+    html = staff.get("/accountability/calls?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
+    assert "J. Smith" in html and "Employment verification" in html and "Export CSV" not in html
+    html = staff.get("/accountability/calls?start=2026-11-01&end=2026-11-30&result=UNVERIFIED").get_data(as_text=True)
+    assert "<td>Ivy</td>" in html and "<td>Hal</td>" not in html
+
+    # staff can't void; the admin can, with a reason, and the call stays on record
+    staff.post("/accountability/calls/1/void", data={"reason": "x", "csrf": st})
+    client.post("/accountability/calls/1/void", data={"reason": "", "csrf": token})
+    client.post("/accountability/calls/1/void", data={"reason": "Wrong resident", "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT voided_by, void_reason FROM call_log WHERE id = 1").fetchone()[:] == \
+            ("Pat Boss", "Wrong resident")
+    csv_text = client.get("/admin/calls.csv").get_data(as_text=True)
+    assert "Hal,Home Detention Residents,Main Site,2026-11-21T09:05:00,555-0100,J. Smith,Employment verification,Verified" in csv_text
+    # calls show in the Log Book timeline and the resident report like Secondary Log entries did
+    assert "Official Call" in client.get("/reports/residents/1?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
+    assert app.test_client().get("/accountability/calls").status_code == 302
+
+
+def test_official_calls_move_from_secondary_log(app, tmp_path):
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO employees (name, tag_uid, category, created_at) VALUES "
+                   "('Ivy', 'I1', 'in_house_resident', '2026-01-01T00:00:00')")
+        db.execute("""INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at)
+                      VALUES (1, 'official_call', '2026-11-21T09:05:00', 'VERIFIED', 'called work', 'Cal',
+                              '2026-11-21T09:06:00'), (1, 'pat_down', '2026-11-21T09:10:00', 'CLEAR', '', 'Cal',
+                              '2026-11-21T09:10:00')""")
+        db.commit()
+    again = create_app({"TESTING": True, "DATABASE": app.config["DATABASE"], "SECRET_KEY": "test",
+                        "ADMIN_PASSWORD": "pw", "FORCE_PASSWORD_CHANGE": False})    # restart: the move runs
+    create_app({"TESTING": True, "DATABASE": app.config["DATABASE"], "SECRET_KEY": "test",
+                "ADMIN_PASSWORD": "pw", "FORCE_PASSWORD_CHANGE": False})            # and only once
+    with again.app_context():
+        db = get_db()
+        assert [r[0] for r in db.execute("SELECT kind FROM secondary_log")] == ["pat_down"]
+        calls = [dict(r) for r in db.execute("SELECT * FROM call_log")]
+        assert len(calls) == 1 and calls[0]["note"] == "called work" and calls[0]["result"] == "VERIFIED"
+        assert calls[0]["created_by"] == "Cal" and calls[0]["moved_from_secondary"] == 1
+        moved = db.execute("SELECT actor_name, details FROM audit_log WHERE action = 'call_moved_from_secondary'").fetchall()
+        assert len(moved) == 1 and '"secondary_log_id": 1' in moved[0]["details"]

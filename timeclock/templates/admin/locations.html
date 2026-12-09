@@ -7,23 +7,23 @@
   kiosk tablet or computer and bookmark it.</p>
 
 <section class="card">
-  <h2>Add a site</h2>
+  <h2>Add A Site</h2>
   <form method="post" class="row" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label class="grow">Name <input name="name" value="{{ v.name or '' }}" required placeholder="e.g. Downtown Center"></label>
-    <label>Kiosk code
+    <label>Kiosk Code
       <input name="code" value="{{ v.code or '' }}" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40"
              placeholder="e.g. downtown" title="Lower-case letters, numbers and dashes">
     </label>
     <label class="grow">Address <input name="address" value="{{ v.address or '' }}"></label>
     <label>Phone <input name="phone" value="{{ v.phone or '' }}" inputmode="tel"></label>
-    <button class="primary">Add site</button>
+    <button class="primary">Add Site</button>
   </form>
 </section>
 
 <section class="card">
   <table>
-    <tr><th>Site</th><th>Kiosk link</th><th>Address</th><th>Phone</th><th>Active people</th><th>Residents</th><th>Status</th><th></th></tr>
+    <tr><th>Site</th><th>Kiosk Link</th><th>Address</th><th>Phone</th><th>Active People</th><th>Residents</th><th>Status</th><th></th></tr>
     {% for s in sites %}
     {% set c = counts.get(s.id) %}
     <tr class="{{ '' if s.active else 'inactive' }}">

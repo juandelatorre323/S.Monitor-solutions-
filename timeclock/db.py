@@ -35,6 +35,7 @@ TEST_RESULTS = {"POS": "Positive", "NEG": "Negative"}
 
 # Secondary Log entry types for residents. Each has two mutually exclusive check boxes;
 # "flag" is the result highlighted in red. Edit labels here to change what staff see.
+# Official calls have their own Call Log (call_log.py).
 SECONDARY_TYPES = {
     "vehicle_search": {"label": "Vehicle Search",
                        "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
@@ -42,8 +43,6 @@ SECONDARY_TYPES = {
                  "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
     "bag_check": {"label": "Bag Check",
                   "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
-    "official_call": {"label": "Official Call",
-                      "results": {"VERIFIED": "Verified", "UNVERIFIED": "Not verified"}, "flag": "UNVERIFIED"},
 }
 
 SCHEMA = """

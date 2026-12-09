@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Scan your tag{% endblock %}
+{% block title %}Scan Badge{% endblock %}
 {% block body_class %}kiosk{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}kiosk-main{% endblock %}
@@ -21,13 +21,13 @@
   <div id="card" class="scan-card idle" aria-live="assertive">
     <div class="scan-icon">◎</div>
     <div id="card-cat" class="scan-cat" hidden></div>
-    <div id="card-title" class="scan-title">Scan your tag</div>
-    <div id="card-sub" class="scan-sub">Hold your RFID badge to the reader to go onsite or offsite</div>
+    <div id="card-title" class="scan-title">Scan Badge</div>
+    <div id="card-sub" class="scan-sub">Hold Your RFID Badge To The Reader To Go Onsite Or Offsite</div>
     <div id="card-alert" class="card-alert" hidden></div>
   </div>
 
   <form id="scan-form" class="manual" autocomplete="off">
-    <input id="uid" name="uid" placeholder="Tag ID (reader types here)" aria-label="Tag ID">
+    <input id="uid" name="uid" placeholder="Tag ID (Reader Types Here)" aria-label="Tag ID">
     <button>Submit</button>
   </form>
 </section>
@@ -42,12 +42,12 @@
 </div>
 
 <aside class="kiosk-right">
-  <h2>Onsite now <span id="present-count" class="pill">0</span></h2>
+  <h2>Onsite Now <span id="present-count" class="pill">0</span></h2>
   <ul id="present" class="present"></ul>
   <div class="admin-link">
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
-    {% if overdue_alert %}<span class="monitor-on">Overdue alerts on</span> ·
-    {% else %}<a href="{{ url_for('staff_login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff alert sign-in</a> ·{% endif %}
+    {% if overdue_alert %}<span class="monitor-on">Overdue Alerts On</span> ·
+    {% else %}<a href="{{ url_for('staff_login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff Sign In</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
   </div>
 </aside>
@@ -59,5 +59,5 @@
   window.SCAN_KEY = {{ scan_key|tojson }};
   window.OVERDUE_URL = {{ (url_for('api_overdue', site=site.code) if overdue_alert else '')|tojson }};
 </script>
-<script src="{{ url_for('static', filename='kiosk.js') }}"></script>
+<script src="{{ url_for('static', filename='kiosk.js', v='20261208') }}"></script>
 {% endblock %}
