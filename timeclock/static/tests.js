@@ -16,6 +16,8 @@
     const box = e.target;
     if (!box.matches(".tests-cell input[type=checkbox]")) return;
     const form = box.form;
+    // Some logs (the Call Log) always need a result: a ticked box can't be unticked, only switched.
+    if (!box.checked && "required" in form.dataset) { box.checked = true; return; }
     if (box.checked) {
       for (const other of form.elements) {
         if (other !== box && other.name === box.name) other.checked = false;

@@ -2501,22 +2501,25 @@ def test_call_log(client, app):
                                               "purpose": "Employment verification", "phone": "555-0100",
                                               "contact": "J. Smith", "result": "VERIFIED", "note": "on shift", "csrf": st})
     staff.post("/accountability/calls", data={"employee_id": 1, "date": "2026-11-21", "time": "10:00",
-                                              "purpose": "Whereabouts check", "csrf": st})
+                                              "purpose": "Whereabouts check", "result": "VERIFIED", "csrf": st})
     # rejected: a staff member as subject, a bad time, an unknown purpose or result
-    for bad in [{"employee_id": 3}, {"time": "9am"}, {"purpose": "Gossip"}, {"result": "FOUND"}]:
+    for bad in [{"employee_id": 3}, {"time": "9am"}, {"purpose": "Gossip"}, {"result": "FOUND"}, {"result": ""}]:
         staff.post("/accountability/calls", data={"employee_id": 1, "date": "2026-11-21", "time": "11:00",
-                                                  "purpose": "Whereabouts check", "csrf": st, **bad})
+                                                  "purpose": "Whereabouts check", "result": "VERIFIED", "csrf": st,
+                                                  **bad})
     with app.app_context():
         rows = [dict(r) for r in get_db().execute("SELECT * FROM call_log ORDER BY id")]
     assert len(rows) == 2
     assert (rows[0]["phone"], rows[0]["contact"], rows[0]["result"], rows[0]["created_by"]) == \
         ("555-0100", "J. Smith", "VERIFIED", "Cal")
-    assert rows[1]["result"] is None
+    assert rows[1]["result"] == "VERIFIED"
 
     r = staff.post("/accountability/calls/2/result", data={"result": "UNVERIFIED", "csrf": st},
                    headers={"X-Requested-With": "fetch"})
     assert r.json["ok"] and r.json["by"] == "Cal"
     assert staff.post("/accountability/calls/2/result", data={"result": "CLEAR", "csrf": st}).status_code == 400
+    assert staff.post("/accountability/calls/2/result", data={"result": "", "csrf": st}).status_code == 400
+    assert "No Result Yet" not in staff.get("/accountability/calls").get_data(as_text=True)
     html = staff.get("/accountability/calls?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
     assert "J. Smith" in html and "Employment verification" in html and "Export CSV" not in html
     html = staff.get("/accountability/calls?start=2026-11-01&end=2026-11-30&result=UNVERIFIED").get_data(as_text=True)

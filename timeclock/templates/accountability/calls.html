@@ -4,10 +4,10 @@
 <p><a href="{{ url_for('accountability') }}">← Accountability</a></p>
 <h1>Call Log</h1>
 <p class="muted">Official calls about residents: whereabouts checks, employment verification, movement plan
-  destinations and similar. Each call has its own time stamp. Result check boxes save as soon as you tick them.</p>
+  destinations and similar. Each call has its own time stamp. Every call is Verified or Not Verified; tick the other box to correct a result. It saves straight away.</p>
 
 <section class="card">
-  <h2>Log A Call</h2>
+  <h2>Accountability Calls</h2>
   {% if residents %}
   <form method="post" class="grid-fields" autocomplete="off">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -31,9 +31,8 @@
     <label>Spoke With <input name="contact" maxlength="120" placeholder="e.g. J. Smith, shift supervisor"></label>
     <fieldset class="result-pick span2">
       <legend>Result</legend>
-      <label class="tick neg"><input type="radio" name="result" value="VERIFIED"> Verified</label>
+      <label class="tick neg"><input type="radio" name="result" value="VERIFIED" required> Verified</label>
       <label class="tick pos"><input type="radio" name="result" value="UNVERIFIED"> Not Verified</label>
-      <label class="tick"><input type="radio" name="result" value="" checked> Not Yet</label>
     </fieldset>
     <label class="span2">Note (Optional) <textarea name="note" rows="2" maxlength="1000"></textarea></label>
     <div><button class="primary">Log Call</button></div>
@@ -54,7 +53,6 @@
     <select name="result">
       <option value="">Any Result</option>
       {% for k, label in results.items() %}<option value="{{ k }}" {% if f.result == k %}selected{% endif %}>{{ label }}</option>{% endfor %}
-      <option value="PENDING" {% if f.result == 'PENDING' %}selected{% endif %}>No Result Yet</option>
     </select>
   </label>
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
@@ -79,7 +77,7 @@
       <td>{{ c.phone }}{% if c.phone and c.contact %}<br>{% endif %}{{ c.contact }}</td>
       <td class="tests-cell {{ 'positive' if c.result == flag }}">
         <form id="call-{{ c.id }}" method="post" action="{{ url_for('set_call_result', call_id=c.id) }}"
-              class="tests-form" data-meta="call-meta-{{ c.id }}">
+              class="tests-form" data-meta="call-meta-{{ c.id }}" data-required>
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         </form>
         {% if c.voided_at %}{{ results.get(c.result, '—') }}
@@ -116,5 +114,5 @@
   </table>
 </section>
 
-<script src="{{ url_for('static', filename='tests.js') }}"></script>
+<script src="{{ url_for('static', filename='tests.js', v='20261209') }}"></script>
 {% endblock %}

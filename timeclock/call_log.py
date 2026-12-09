@@ -1,8 +1,9 @@
 """Call Log (Accountability): official calls about residents' whereabouts.
 
 Staff log each official call: who it was about, when, the number called, who they spoke with, why, and
-whether the resident's whereabouts were verified. Entries are never edited or deleted. The result can be
-set later, and the admin can void an entry with a reason; it stays on record, struck through.
+whether the resident's whereabouts were verified. Every call has a result. Entries are never edited or
+deleted; the result can be corrected, and the admin can void an entry with a reason; it stays on record,
+struck through.
 
 Official calls used to be a Secondary Log type. On start, any left there are moved here, each move
 recorded in the audit log with the old Secondary Log number.
@@ -88,7 +89,7 @@ def _filters():
     result = request.args.get("result") or None
     return {"employee": request.args.get("employee", type=int), "start": request.args.get("start") or None,
             "end": request.args.get("end") or None,
-            "result": result if result in (*RESULTS, "PENDING") else None}
+            "result": result if result in RESULTS else None}
 
 
 def query(f, limit=None):
@@ -100,9 +101,7 @@ def query(f, limit=None):
         if val:
             sql.append("AND " + cond)
             args.append(val)
-    if f.get("result") == "PENDING":
-        sql.append("AND c.result IS NULL AND c.voided_at IS NULL")
-    elif f.get("result"):
+    if f.get("result"):
         sql.append("AND c.result = ?")
         args.append(f["result"])
     sql.append("ORDER BY c.ts DESC, c.id DESC")
@@ -148,8 +147,8 @@ def register(app, staff_required, admin_required):
             flash("Pick an In House or Home Detention Resident.", "error")
         elif not ts:
             flash("Enter a date and a 24-hour time (HH:MM).", "error")
-        elif result and result not in RESULTS:
-            flash("Invalid result.", "error")
+        elif result not in RESULTS:
+            flash("Pick a result: Verified or Not verified.", "error")
         elif purpose not in PURPOSES:
             flash("Pick what the call was for.", "error")
         else:
@@ -173,8 +172,8 @@ def register(app, staff_required, admin_required):
         if row["voided_at"]:
             abort(400, "That call was voided.")
         result = request.form.get("result") or None
-        if result and result not in RESULTS:
-            abort(400, "Invalid result.")
+        if result not in RESULTS:
+            abort(400, "Pick a result: Verified or Not verified.")
         by, at = actor_name(), fmt(now())
         get_db().execute("UPDATE call_log SET result = ?, updated_by = ?, updated_at = ? WHERE id = ?",
                          (result, by, at, call_id))
