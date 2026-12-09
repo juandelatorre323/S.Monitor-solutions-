@@ -145,8 +145,8 @@ body.kiosk { min-height: 100vh; }
 .tick { flex-direction: row; align-items: center; gap: .3rem; font-size: .85rem; color: var(--text); cursor: pointer; }
 .tick + .tick { margin-top: .2rem; }
 .tick input { width: 1.05rem; height: 1.05rem; margin: 0; }
-.tick.pos input { accent-color: var(--err); }
-.tick.neg input { accent-color: var(--in); }
+.tick.pos input { accent-color: var(--err); --box: var(--err); }
+.tick.neg input { accent-color: var(--in); --box: var(--in); }
 .tests-cell.positive { background: var(--err-bg); }
 .tests-cell.positive .tick.pos { color: var(--err); font-weight: 700; }
 .tests-meta { font-size: .85rem; min-width: 9rem; }
@@ -362,9 +362,9 @@ tr.voided .details .text, tr.voided td > .text { text-decoration: line-through; 
 .slot-missed { border-color: var(--err); background: var(--err-bg); color: var(--err); font-weight: 600; }
 .marks { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
 .marks .tick { font-size: .9rem; white-space: nowrap; }
-.mark-present input { accent-color: var(--in); }
-.mark-out input { accent-color: var(--out); }
-.mark-unaccounted input { accent-color: var(--err); }
+.mark-present input { accent-color: var(--in); --box: var(--in); }
+.mark-out input { accent-color: var(--out); --box: var(--out); }
+.mark-unaccounted input { accent-color: var(--err); --box: var(--err); }
 .mark-unaccounted:has(input:checked) { color: var(--err); font-weight: 700; }
 .count-sheet td input:not([type=radio]) { width: 100%; min-width: 8rem; }
 .steps { list-style: none; margin: 0 0 1rem; padding: 0; }
@@ -455,3 +455,15 @@ table.itinerary.hd th:nth-child(4) { width: 12rem; }
 input.num { width: 5.5rem; }
 .row.tight { align-items: center; }
 input.num.small-num { width: 4.2rem; }
+
+/* Pick-one choices (radio buttons) look like the square tick boxes used everywhere else, not circles.
+   They still allow only one choice per question. --box sets the ticked colour. */
+input[type=radio] { -webkit-appearance: none; appearance: none; flex: none; display: inline-grid; place-content: center;
+  width: 1.05rem; height: 1.05rem; min-height: 0; margin: 0; padding: 0; border: 2px solid var(--muted);
+  border-radius: 3px; background: var(--panel); cursor: pointer; vertical-align: middle; }
+input[type=radio]:checked { background: var(--box, var(--accent)); border-color: var(--box, var(--accent)); }
+input[type=radio]:checked::before { content: ""; width: .5rem; height: .28rem; margin-top: -.12rem;
+  border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg); }
+input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=radio]:disabled { opacity: .5; cursor: default; }
+@media (max-width: 760px) { input[type=radio] { width: 1.2rem; height: 1.2rem; } }

@@ -11,7 +11,7 @@
   <link rel="manifest" href="{{ url_for('manifest') }}">
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261209') }}">
 </head>
 {# Live updates (app.js): the counters this page shows, and their values when it was drawn. #}
 <body class="{% block body_class %}{% endblock %}" data-live-url="{{ url_for('api_changes') }}"
