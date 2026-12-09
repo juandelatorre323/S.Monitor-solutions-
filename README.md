@@ -18,6 +18,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **The admin sees every site.** A site switcher in the top bar narrows every page (dashboard, employees, logs, exports and so on) to one site. With *All sites* selected, the dashboard shows a per-site summary (onsite now, active people, residents overdue, kiosk link), and new Log Book entries and incident reports ask which site they're for.
   - **One kiosk link per site:** for example `/kiosk/downtown`. Open it on that site's kiosk and bookmark it. Each scan records the site it was made at, so a staff member visiting another site shows in that site's *Onsite now* list, and in exports as *scanned_at_site*. The overdue alert on a kiosk lists that site's residents only. With one active site, `/` is its kiosk. With several, `/` asks which site the kiosk is at.
   - **Transferring someone to another site:** on their Edit page, use **Transfer To Another Site** and give a reason. From then on they belong to the new site. Their past scans and log entries stay with the site where they happened. Each transfer is listed under **Site History** and in the audit log of both sites. A person's site can only be changed this way, so every move is on record.
+  - **Back to the kiosk when left idle:** opening the kiosk marks that browser tab as a kiosk. If someone in that tab goes on to another page, such as Staff Sign In, Admin or the Staff Log, and walks away, the page goes back to the kiosk after 2 minutes with nobody touching it. A countdown shows for the last 15 seconds; a tap keeps the page open. Staying signed in is unchanged. Other tabs and computers aren't affected. Change the time with `KIOSK_IDLE_SECONDS` (0 turns it off).
   - **Deactivating or deleting a site:** unticking *Active* takes its kiosk offline. A site can only be deleted while nobody belongs to it and it has no records.
 - **Register numbers (Reg. #)** for residents: each In House or Home Detention Resident's federal register number is kept on their record.
   - **Format:** 5 digits, a dash, then 3 digits (e.g. 12345-678). `12345678` and `12345 678` are accepted and tidied. No two people can have the same number, which a unique database index also enforces.
@@ -210,6 +211,7 @@ Set these as environment variables:
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
 | `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
+| `KIOSK_IDLE_SECONDS` | `120` | In a browser tab that opened the kiosk, other pages go back to the kiosk after this long untouched. `0` turns it off. |
 | `HD_CONTACT_HOURS` | `4` | Flag Home Detention Residents not reached within this many hours |
 | `HOST` / `PORT` | `127.0.0.1` / `5000` | Where the server listens |
 

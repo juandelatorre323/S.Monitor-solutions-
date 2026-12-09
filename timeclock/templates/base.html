@@ -11,11 +11,12 @@
   <link rel="manifest" href="{{ url_for('manifest') }}">
   <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icon-180.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261209') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='20261209b') }}">
 </head>
 {# Live updates (app.js): the counters this page shows, and their values when it was drawn. #}
 <body class="{% block body_class %}{% endblock %}" data-live-url="{{ url_for('api_changes') }}"
-      data-live-watch="{% block live_watch %}logs{% endblock %}" data-live-version='{{ live_version()|tojson }}'>
+      data-live-watch="{% block live_watch %}logs{% endblock %}" data-live-version='{{ live_version()|tojson }}'
+      data-kiosk-idle="{{ kiosk_idle }}">
   {% block nav %}
   {% if staff_user and not is_admin %}
   <header class="topbar">
@@ -111,6 +112,7 @@
     {% block content %}{% endblock %}
   </main>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script src="{{ url_for('static', filename='kiosk-return.js', v='20261209') }}"></script>
   {% block checkin_alerts %}
   {% if staff_user or is_admin %}
   {# Pop-up notice when a resident scans in (see checkins.js). #}

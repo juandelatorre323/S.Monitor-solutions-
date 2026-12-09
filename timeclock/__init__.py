@@ -93,6 +93,9 @@ def create_app(test_config=None):
         EMPLOYMENT_VERIFY_DAYS=int(os.environ.get("EMPLOYMENT_VERIFY_DAYS", "30")),
         # A resident's scan-in pops up on staff pages for this long, until BA/UA is recorded.
         CHECKIN_ALERT_MINUTES=int(os.environ.get("CHECKIN_ALERT_MINUTES", "30")),
+        # In a browser tab that opened the kiosk, any other page goes back to the kiosk after this
+        # many seconds with nobody touching it (kiosk-return.js). 0 turns it off.
+        KIOSK_IDLE_SECONDS=int(os.environ.get("KIOSK_IDLE_SECONDS", "120")),
         # Home Detention Residents not reached within this many hours are flagged.
         HD_CONTACT_HOURS=int(os.environ.get("HD_CONTACT_HOURS", "4")),
         # Largest request accepted (resident photo uploads are the only big ones).
@@ -144,6 +147,7 @@ def create_app(test_config=None):
     @app.context_processor
     def _ctx():
         return {"company": app.config["COMPANY_NAME"], "csrf_token": _csrf_token,
+                "kiosk_idle": max(0, app.config["KIOSK_IDLE_SECONDS"]),
                 "is_admin": session.get("admin", False),
                 "categories": CATEGORIES, "staff_categories": STAFF_CATEGORIES,
                 "resident_categories": RESIDENT_CATEGORIES, "test_results": TEST_RESULTS,

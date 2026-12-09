@@ -2561,3 +2561,15 @@ def test_official_calls_move_from_secondary_log(app, tmp_path):
         assert calls[0]["created_by"] == "Cal" and calls[0]["moved_from_secondary"] == 1
         moved = db.execute("SELECT actor_name, details FROM audit_log WHERE action = 'call_moved_from_secondary'").fetchall()
         assert len(moved) == 1 and '"secondary_log_id": 1' in moved[0]["details"]
+
+
+def test_kiosk_return_after_idle(client, app, tmp_path):
+    kiosk = client.get("/").get_data(as_text=True)
+    assert 'class="kiosk"' in kiosk and "kiosk-return.js" in kiosk          # the kiosk marks its tab
+    page = client.get("/admin/login").get_data(as_text=True)
+    assert 'data-kiosk-idle="120"' in page and "kiosk-return.js" in page
+    off = create_app({"TESTING": True, "DATABASE": str(tmp_path / "off.db"), "SECRET_KEY": "x",
+                      "ADMIN_PASSWORD": "pw", "KIOSK_IDLE_SECONDS": 0})
+    assert 'data-kiosk-idle="0"' in off.test_client().get("/admin/login").get_data(as_text=True)
+    js = client.get("/static/kiosk-return.js").get_data(as_text=True)
+    assert "sessionStorage" in js and "window.top !== window" in js

@@ -467,3 +467,8 @@ input[type=radio]:checked::before { content: ""; width: .5rem; height: .28rem; m
 input[type=radio]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 input[type=radio]:disabled { opacity: .5; cursor: default; }
 @media (max-width: 760px) { input[type=radio] { width: 1.2rem; height: 1.2rem; } }
+
+/* Countdown before an idle page goes back to the kiosk (kiosk-return.js). */
+.idle-return { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 1000;
+  padding: .8rem 1.2rem; border-radius: 10px; border: 1px solid var(--warn); background: var(--warn-bg);
+  color: var(--text); font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); cursor: pointer; }
