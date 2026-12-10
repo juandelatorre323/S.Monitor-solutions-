@@ -218,7 +218,7 @@ def _start_session():
 
 
 def _end_session():
-    for k in ("admin", "admin_id", "staff_id", "auth_at", "last_seen"):
+    for k in ("admin", "admin_id", "staff_id", "auth_at", "last_seen", "via_badge"):
         session.pop(k, None)
     g.pop("admin_user", None)
     g.pop("staff_user", None)
@@ -269,7 +269,8 @@ def register(app):
             return None
         t = time.time()
         last, started = session.get("last_seen", t), session.get("auth_at", t)
-        idle = t - last > cfg["SESSION_IDLE_MINUTES"] * 60
+        idle_minutes = cfg["BADGE_IDLE_MINUTES"] if session.get("via_badge") else cfg["SESSION_IDLE_MINUTES"]
+        idle = t - last > idle_minutes * 60
         if idle or t - started > cfg["SESSION_MAX_HOURS"] * 3600:
             who = actor()
             _end_session()
@@ -330,7 +331,12 @@ def register(app):
         Monitors). The username decides which account it is; each lands on their own start page."""
         setup = admin_count() == 0
         if request.method == "POST":
-            if not request.form.get("accept"):
+            if request.form.get("badge") is not None and not setup:
+                # Tapping a badge accepts the notice shown beside the badge box.
+                result = _badge_sign_in(request.form.get("badge", ""))
+                if result:
+                    return result
+            elif not request.form.get("accept"):
                 flash("Read the notice and tick the box to continue.", "error")
             elif setup and request.form.get("setup_key") is not None:
                 return first_admin()
@@ -338,7 +344,54 @@ def register(app):
                 result = _sign_in(request.form.get("username", "").strip(), request.form.get("password", ""))
                 if result:
                     return result
-        return render_template("login.html", setup=setup, default_key=cfg["ADMIN_PASSWORD"] == "admin")
+        from . import kiosks                            # kiosks imports this module
+        kiosk = kiosks.device()
+        return render_template("login.html", setup=setup, default_key=cfg["ADMIN_PASSWORD"] == "admin",
+                               badge_kiosk=kiosk, signed_in_as=_signed_in_name())
+
+    def _signed_in_name():
+        row = current_staff() or current_admin()
+        return row["name"] if row else None
+
+    def _badge_sign_in(raw):
+        """Quick sign-in by tapping a staff badge. Only on approved kiosks: badge numbers aren't secret
+        (they're printed on some cards and readable by any reader), so a badge alone mustn't work from an
+        unknown device. Staff only, at their own site, with a Staff Log login already set up."""
+        from . import kiosks
+        from .db import normalize_uid
+        kiosk = kiosks.device()
+        uid = normalize_uid(raw)
+        if kiosk is None:
+            flash("Badge sign-in only works on an approved kiosk. Sign in with your username and password.",
+                  "error")
+            return None
+        emp = get_db().execute("SELECT * FROM employees WHERE tag_uid = ?", (uid,)).fetchone() if uid else None
+        reason = None
+        if emp is None:
+            reason = "unknown badge"
+        elif not (emp["username"] and emp["password_hash"]) or not staff_allowed(emp):
+            reason = "no staff login"
+        elif emp["location_id"] != kiosk["location_id"]:
+            reason = "another site's kiosk"
+        elif _locked(emp):
+            reason = "locked"
+        elif must_change(emp):
+            reason = "password change due"
+        if reason:
+            audit("login_failed", "employees", emp["id"] if emp else "",
+                  {"badge": True, "reason": reason, "kiosk": kiosk["name"]},
+                  who=("anonymous", None, "Anonymous"), site_id=kiosk["location_id"])
+            flash({"unknown badge": "That badge isn't registered to anyone.",
+                   "no staff login": "This badge can't be used to sign in. Badge sign-in is for Administrative "
+                                     "staff, Case Managers and Security Monitors with a Staff Log login.",
+                   "another site's kiosk": "This badge belongs to someone at another site. Sign in with your "
+                                           "username and password.",
+                   "locked": "This account is locked after too many failed attempts. Ask an admin to unlock it.",
+                   "password change due": "Sign in with your username and password once to choose a new "
+                                          "password. After that your badge works."}[reason], "error")
+            return None
+        return _signed_in("employees", emp, via_badge=True, how={"badge": True, "kiosk": kiosk["name"]})
+
 
     # Old addresses still work, including links and bookmarks to the separate staff page.
     app.add_url_rule("/staff/login", endpoint="staff_login", view_func=login, methods=["GET", "POST"])
@@ -380,13 +433,26 @@ def register(app):
     def _who(table, row):
         return ("admin" if table == "admins" else "staff", row["id"], row["name"])
 
-    def _signed_in(table, row):
-        """Start a session for this account, dropping any other account signed in on this browser."""
+    def _signed_in(table, row, via_badge=False, how=None):
+        """Start a session for this account. Whoever was signed in on this browser before is signed
+        out first (and the audit log says so), so a shared screen never carries one person's session
+        into another's."""
         _record_success(table, row)
-        for k in ("admin", "admin_id", "staff_id"):
+        before_staff, before_admin = current_staff(), current_admin()
+        previous = None
+        if before_staff and not (table == "employees" and before_staff["id"] == row["id"]):
+            previous = ("staff", before_staff["id"], before_staff["name"])
+        elif before_admin and not (table == "admins" and before_admin["id"] == row["id"]):
+            previous = ("admin", before_admin["id"], before_admin["name"])
+        if previous:
+            audit("logout", details={"reason": f"{row['name']} signed in on this device"}, who=previous)
+            flash(f"{previous[2]} was signed out.", "ok")
+        for k in ("admin", "admin_id", "staff_id", "via_badge"):
             session.pop(k, None)
         g.pop("admin_user", None)
         g.pop("staff_user", None)
+        if via_badge:
+            session["via_badge"] = True
         if table == "admins":
             session["admin"], session["admin_id"] = True, row["id"]
             home = url_for("dashboard")
@@ -394,7 +460,7 @@ def register(app):
             session["staff_id"] = row["id"]
             home = url_for("staff_log")
         _start_session()
-        audit("login", table, row["id"], who=_who(table, row),
+        audit("login", table, row["id"], details=how or "", who=_who(table, row),
               site_id=row["location_id"] if table == "employees" else None)
         if must_change(row):
             return redirect(url_for("account_password"))

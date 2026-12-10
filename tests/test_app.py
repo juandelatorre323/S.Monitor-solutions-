@@ -2972,3 +2972,74 @@ def test_one_sign_in_page_for_admins_and_staff(client, app):
     # signing out returns to the sign-in page
     t = csrf_from(staff, "/staff")
     assert staff.post("/staff/logout", data={"csrf": t}).headers["Location"].endswith("/login")
+
+
+def test_badge_sign_in_on_approved_kiosk(client, app):
+    token = _acct_setup(client, app, "")                    # Ivy=1 resident, Sue=4 monitor (S1), Cal=5 case manager (C1)
+
+    def badge(c, uid, next_=""):
+        url = "/login" + (f"?next={next_}" if next_ else "")
+        t = csrf_from(c, url)
+        return c.post(url, data={"badge": uid, "csrf": t})
+
+    # not an approved kiosk: no badge box, and a badge is refused
+    phone = app.test_client()
+    assert 'name="badge"' not in phone.get("/login").get_data(as_text=True)
+    assert "only works on an approved kiosk" in badge(phone, "S1").get_data(as_text=True)
+    assert phone.get("/staff").status_code == 302
+
+    # approve a kiosk: the admin signs in on it, approves it, signs out
+    kiosk = app.test_client()
+    login(kiosk)
+    t = csrf_from(kiosk, "/admin/kiosks")
+    kiosk.post("/admin/kiosks", data={"name": "Front Desk", "location_id": 1, "csrf": t})
+    t = csrf_from(kiosk, "/admin")
+    kiosk.post("/admin/logout", data={"csrf": t})
+    assert 'name="badge"' in kiosk.get("/login").get_data(as_text=True)
+
+    # staff must have chosen their own password first (logins set by an admin are temporary)
+    app.config["FORCE_PASSWORD_CHANGE"] = True
+    assert "once to choose a new password" in badge(kiosk, "S1").get_data(as_text=True)
+    with app.app_context():
+        get_db().execute("UPDATE employees SET must_change_password = 0")
+        get_db().commit()
+
+    # residents and unknown badges can't sign in
+    assert "Badge sign-in is for Administrative" in badge(kiosk, "I1").get_data(as_text=True)
+    assert "registered to anyone" in badge(kiosk, "ZZZZ").get_data(as_text=True)
+
+    # a staff badge signs in; badge numbers are matched however the reader formats them
+    r = badge(kiosk, "s1")
+    assert r.headers["Location"].endswith("/staff")
+    assert "Sue" in kiosk.get("/staff").get_data(as_text=True)
+
+    # another staff member's badge signs Sue out
+    r = badge(kiosk, "C1", next_="/movement/travel")
+    assert r.headers["Location"].endswith("/movement/travel")
+    html = kiosk.get("/staff").get_data(as_text=True)
+    assert "Sue was signed out" in html and "Cal" in html
+    with app.app_context():
+        rows = get_db().execute("SELECT action, actor_name, details FROM audit_log WHERE action IN ('login', 'logout') "
+                                "ORDER BY id").fetchall()
+    assert ("logout", "Sue") in [(r["action"], r["actor_name"]) for r in rows]
+    assert any(r["action"] == "login" and r["actor_name"] == "Cal" and "Front Desk" in r["details"] for r in rows)
+
+    # a password sign-in by someone else does the same
+    t = csrf_from(kiosk, "/login")
+    assert "is signed in on this device" in kiosk.get("/login").get_data(as_text=True)
+    kiosk.post("/login", data={"username": "sue", "password": STAFF_PW, "accept": "1", "csrf": t})
+    assert "Cal was signed out" in kiosk.get("/staff").get_data(as_text=True)
+
+    # badge sign-ins time out sooner than password sign-ins
+    badge(kiosk, "S1")
+    with kiosk.session_transaction() as sess:
+        assert sess.get("via_badge") is True
+        sess["last_seen"] -= (app.config["BADGE_IDLE_MINUTES"] + 1) * 60
+    assert kiosk.get("/staff").status_code == 302
+
+    # a kiosk at another site doesn't accept this site's badges
+    with app.app_context():
+        get_db().execute("INSERT INTO locations (name, code, created_at) VALUES ('North', 'north', '2026-01-01T00:00:00')")
+        get_db().execute("UPDATE employees SET location_id = 2 WHERE id = 4")
+        get_db().commit()
+    assert "belongs to someone at another site" in badge(kiosk, "S1").get_data(as_text=True)

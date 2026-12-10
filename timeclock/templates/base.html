@@ -34,6 +34,7 @@
       <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
       <span class="muted">{{ staff_user.name }} · {{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>
       <a href="{{ url_for('account_password') }}">Password</a>
+      <a href="{{ url_for('login') }}" title="Sign in as another staff member; {{ staff_user.name }} is signed out">Switch User</a>
       <form method="post" action="{{ url_for('staff_logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="link">Log Out</button>

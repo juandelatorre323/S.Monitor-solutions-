@@ -172,6 +172,15 @@ To use it from phones **outside** the building's network, put it behind a revers
 2. Under **Staff Log login**, choose a username and a password of at least 8 characters, then click **Create login**. Each username can belong to only one person, across admin and staff logins.
 3. The person signs in on the same sign-in page as admins: the **Sign In** link on the kiosk, or `/login`. The old addresses `/admin/login` and `/staff/login` open the same page.
 
+**Badge sign-in.** On an approved kiosk (Admin, then **Kiosks**), the sign-in page also has a **Tap Your Staff Badge** box. Staff tap their badge on the reader instead of typing a username and password. Badge numbers aren't secret, so these limits apply:
+- It only works on an approved kiosk. Anywhere else, staff sign in with their password.
+- It only works for staff with a Staff Log login, at a kiosk at their own site. Residents' badges can't sign in.
+- Staff must sign in with their password once first, to choose their own password.
+- A badge sign-in ends after `BADGE_IDLE_MINUTES` (default 5) without use.
+- Locked accounts stay locked, and every badge sign-in is in the audit log with the kiosk's name.
+
+**One person at a time.** When someone signs in on a device where another person is already signed in, by badge or password, the first person is signed out. The page says so, and the audit log records it. Staff pages have a **Switch User** link for this.
+
 Access is checked on every page load. If someone is deactivated, moved to a resident category or has their login removed, they lose access immediately, even if they are already signed in. Passwords are stored hashed, never in plain text. The admin can view the Staff Log too.
 
 ## Connecting an RFID reader
@@ -232,6 +241,7 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 | `HOME_INSPECT_DAYS` | `30` | Days after its last Verified inspection that an approved residence is due again |
 | `EMPLOYMENT_VERIFY_DAYS` | `30` | Days after its last Verified check that a verified job is due again |
 | `SESSION_IDLE_MINUTES` | `15` | Sign out after this many minutes without activity. Background refreshes don't count as activity. |
+| `BADGE_IDLE_MINUTES` | `5` | Minutes without use before a badge sign-in on a kiosk ends |
 | `SESSION_MAX_HOURS` | `12` | Sign out this many hours after signing in, whatever the activity |
 | `LOCKOUT_ATTEMPTS` | `5` | Failed sign-ins in a row before the account is locked |
 | `LOCKOUT_MINUTES` | `15` | How long a locked account stays locked (an admin can unlock it sooner) |

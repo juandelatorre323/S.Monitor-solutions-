@@ -25,15 +25,30 @@
 </form>
 {% else %}
 <h1>Sign In</h1>
-<p class="muted">For admins, Administrative staff, Case Managers and Security Monitors. Use your own username and
-  password; you'll go straight to your own start page.</p>
+<p class="muted">For admins, Administrative staff, Case Managers and Security Monitors. You'll go straight to your own
+  start page.</p>
+{% if signed_in_as %}<div class="flash ok"><strong>{{ signed_in_as }}</strong> is signed in on this device.
+  Signing in as someone else signs them out.</div>{% endif %}
+{% if badge_kiosk %}
+<form method="post" class="card stack badge-signin" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <h2>Tap Your Staff Badge</h2>
+  <label>Badge <input type="password" name="badge" autofocus required autocomplete="off" inputmode="none"
+    aria-describedby="badge-help" placeholder="Tap your badge on the reader"></label>
+  <p class="muted small-print" id="badge-help">Quick sign-in for staff on this approved kiosk ({{ badge_kiosk.name }}).
+    By tapping your badge you accept the notice below. It signs you out after a few minutes without use.</p>
+  <button class="primary">Sign In With Badge</button>
+</form>
+<p class="muted">Or sign in with your username and password:</p>
+{% endif %}
 <form method="post" class="card stack">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  <label>Username <input name="username" autofocus required autocomplete="username"></label>
+  <label>Username <input name="username" {{ '' if badge_kiosk else 'autofocus' }} required autocomplete="username"></label>
   <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
   {% include "_banner.html" %}
   <button class="primary">Sign In</button>
-  <p class="muted">No login yet? Ask an admin to set one up.</p>
+  <p class="muted">No login yet? Ask an admin to set one up.{% if not badge_kiosk %} Staff can also sign in by tapping
+    their badge, on an approved kiosk.{% endif %}</p>
 </form>
 {% endif %}
 <p><a href="{{ url_for('kiosk') }}">← Back To Kiosk</a></p>

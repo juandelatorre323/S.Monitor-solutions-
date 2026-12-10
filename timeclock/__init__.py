@@ -75,6 +75,8 @@ def create_app(test_config=None):
         COMPANY_NAME=os.environ.get("COMPANY_NAME", "S.Monitor Solutions"),
         # Security settings (see README, "Security and audit").
         SESSION_IDLE_MINUTES=int(os.environ.get("SESSION_IDLE_MINUTES", "15")),
+        # Sign-ins with a badge (shared kiosk screens) end sooner when nobody's using them.
+        BADGE_IDLE_MINUTES=int(os.environ.get("BADGE_IDLE_MINUTES", "5")),
         SESSION_MAX_HOURS=int(os.environ.get("SESSION_MAX_HOURS", "12")),
         LOCKOUT_ATTEMPTS=int(os.environ.get("LOCKOUT_ATTEMPTS", "5")),
         LOCKOUT_MINUTES=int(os.environ.get("LOCKOUT_MINUTES", "15")),
