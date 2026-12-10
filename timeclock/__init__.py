@@ -275,7 +275,7 @@ def create_app(test_config=None):
         @wraps(view)
         def wrapped(*a, **kw):
             if not (_current_staff() or session.get("admin")):
-                return redirect(url_for("staff_login", next=request.path))
+                return redirect(url_for("login", next=request.path))
             return view(*a, **kw)
         return wrapped
 
@@ -950,6 +950,9 @@ def _set_staff_login(emp):
     password = request.form.get("password", "")
     if not username or any(ch.isspace() for ch in username):
         flash("Enter a username with no spaces.", "error")
+        return back
+    if security.username_taken(username, "employees", emp["id"]):
+        flash(f"The username {username!r} is already taken.", "error")
         return back
     if not password and not emp["password_hash"]:
         flash("Set a password.", "error")

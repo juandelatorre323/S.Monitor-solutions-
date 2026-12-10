@@ -56,7 +56,7 @@
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
     {% if is_admin %}<a href="{{ url_for('kiosk_devices') }}">Kiosks</a> ·{% endif %}
     {% if overdue_alert %}<span class="monitor-on">Overdue Alerts On</span> ·
-    {% else %}<a href="{{ url_for('staff_login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff Sign In</a> ·{% endif %}
+    {% else %}<a href="{{ url_for('login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Sign In</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
   </div>
 </aside>

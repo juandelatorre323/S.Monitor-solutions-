@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block live_watch %}{% endblock %}
-{% block title %}{{ 'Set Up Admin Account' if setup else 'Admin Sign In' }}{% endblock %}
+{% block title %}{{ 'Set Up Admin Account' if setup else 'Sign In' }}{% endblock %}
 {% block nav %}{% endblock %}
 {% block main_class %}page narrow{% endblock %}
 {% block content %}
@@ -24,13 +24,16 @@
   {% endif %}
 </form>
 {% else %}
-<h1>Admin Sign In</h1>
+<h1>Sign In</h1>
+<p class="muted">For admins, Administrative staff, Case Managers and Security Monitors. Use your own username and
+  password; you'll go straight to your own start page.</p>
 <form method="post" class="card stack">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <label>Username <input name="username" autofocus required autocomplete="username"></label>
   <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
   {% include "_banner.html" %}
   <button class="primary">Sign In</button>
+  <p class="muted">No login yet? Ask an admin to set one up.</p>
 </form>
 {% endif %}
 <p><a href="{{ url_for('kiosk') }}">← Back To Kiosk</a></p>

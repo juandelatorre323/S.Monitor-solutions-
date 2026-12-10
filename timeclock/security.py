@@ -224,6 +224,17 @@ def _end_session():
     g.pop("staff_user", None)
 
 
+def username_taken(username, table=None, row_id=None):
+    """True if an admin or staff account other than (table, row_id) already uses this username.
+    Admins and staff sign in on the same page, so a username must be unique across both."""
+    db = get_db()
+    for t in ("admins", "employees"):
+        row = db.execute(f"SELECT id FROM {t} WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+        if row is not None and not (t == table and row["id"] == row_id):
+            return True
+    return False
+
+
 def safe_next(default):
     nxt = request.args.get("next", "")
     return nxt if nxt.startswith("/") and not nxt.startswith("//") else default
@@ -312,44 +323,82 @@ def register(app):
     def admin_count():
         return get_db().execute("SELECT COUNT(*) FROM admins").fetchone()[0]
 
+    @app.route("/login", methods=["GET", "POST"])
     @app.route("/admin/login", methods=["GET", "POST"])
     def login():
+        """The one sign-in page, for admins and for staff (Administrative, Case Managers and Security
+        Monitors). The username decides which account it is; each lands on their own start page."""
         setup = admin_count() == 0
         if request.method == "POST":
             if not request.form.get("accept"):
                 flash("Read the notice and tick the box to continue.", "error")
-            elif setup:
+            elif setup and request.form.get("setup_key") is not None:
                 return first_admin()
             else:
-                username = request.form.get("username", "").strip()
-                password = request.form.get("password", "")
-                row = get_db().execute("SELECT * FROM admins WHERE username = ? COLLATE NOCASE",
-                                       (username,)).fetchone() if username else None
-                if row is not None and _locked(row):
-                    audit("login_failed", "admins", row["id"], {"username": username, "reason": "locked"},
-                          who=("admin", row["id"], row["name"]))
-                    flash("This account is locked after too many failed attempts. Try again later or ask "
-                          "another admin to unlock it.", "error")
-                elif row is not None and row["active"] and check_password_hash(row["password_hash"], password):
-                    _record_success("admins", row)
-                    session.pop("staff_id", None)
-                    session["admin"], session["admin_id"] = True, row["id"]
-                    _start_session()
-                    g.pop("admin_user", None)
-                    audit("login", "admins", row["id"], who=("admin", row["id"], row["name"]))
-                    if must_change(row):
-                        return redirect(url_for("account_password"))
-                    nxt = request.args.get("next", "")
-                    return redirect(nxt if nxt.startswith("/admin") else url_for("dashboard"))
-                else:
-                    if row is not None and row["active"]:
-                        _record_failure("admins", row, cfg)
-                    else:
-                        audit("login_failed", "admins", "", {"username": username[:80]},
-                              who=("anonymous", None, "Anonymous"))
-                    flash("Wrong username or password.", "error")
-        return render_template("admin/login.html", setup=setup,
-                               default_key=cfg["ADMIN_PASSWORD"] == "admin")
+                result = _sign_in(request.form.get("username", "").strip(), request.form.get("password", ""))
+                if result:
+                    return result
+        return render_template("login.html", setup=setup, default_key=cfg["ADMIN_PASSWORD"] == "admin")
+
+    # Old addresses still work, including links and bookmarks to the separate staff page.
+    app.add_url_rule("/staff/login", endpoint="staff_login", view_func=login, methods=["GET", "POST"])
+
+    def _sign_in(username, password):
+        """Check the username and password against admin and staff accounts. Returns a redirect on
+        success, or None after flashing why it failed."""
+        db = get_db()
+        accounts = []
+        if username:
+            admin = db.execute("SELECT * FROM admins WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+            if admin is not None:
+                accounts.append(("admins", admin))
+            emp = db.execute("SELECT * FROM employees WHERE username = ? COLLATE NOCASE", (username,)).fetchone()
+            if emp is not None and emp["password_hash"]:
+                accounts.append(("employees", emp))
+        usable = [(t, r) for t, r in accounts
+                  if (r["active"] if t == "admins" else staff_allowed(r))]
+        locked = []
+        for table, row in usable:
+            if _locked(row):
+                locked.append((table, row))
+            elif check_password_hash(row["password_hash"], password):
+                return _signed_in(table, row)
+        if locked:
+            for table, row in locked:
+                audit("login_failed", table, row["id"], {"username": username, "reason": "locked"},
+                      who=_who(table, row), site_id=row["location_id"] if table == "employees" else None)
+            flash("This account is locked after too many failed attempts. Try again later or ask an admin to "
+                  "unlock it.", "error")
+            return None
+        for table, row in usable:
+            _record_failure(table, row, cfg)
+        if not usable:
+            audit("login_failed", "", "", {"username": username[:80]}, who=("anonymous", None, "Anonymous"))
+        flash("Wrong username or password. If you don't have a login yet, ask an admin to set one up.", "error")
+        return None
+
+    def _who(table, row):
+        return ("admin" if table == "admins" else "staff", row["id"], row["name"])
+
+    def _signed_in(table, row):
+        """Start a session for this account, dropping any other account signed in on this browser."""
+        _record_success(table, row)
+        for k in ("admin", "admin_id", "staff_id"):
+            session.pop(k, None)
+        g.pop("admin_user", None)
+        g.pop("staff_user", None)
+        if table == "admins":
+            session["admin"], session["admin_id"] = True, row["id"]
+            home = url_for("dashboard")
+        else:
+            session["staff_id"] = row["id"]
+            home = url_for("staff_log")
+        _start_session()
+        audit("login", table, row["id"], who=_who(table, row),
+              site_id=row["location_id"] if table == "employees" else None)
+        if must_change(row):
+            return redirect(url_for("account_password"))
+        return redirect(safe_next(home))
 
     def first_admin():
         """Create the first admin account. Needs the ADMIN_PASSWORD setup key."""
@@ -362,6 +411,8 @@ def register(app):
             problem = "The setup key is wrong. It's the ADMIN_PASSWORD (or ADMIN_PASSWORD_2) the server was started with."
         elif not name or not username or any(ch.isspace() for ch in username):
             problem = "Enter your full name and a username with no spaces."
+        elif username_taken(username):
+            problem = f"The username {username!r} is already used by a staff login. Choose another."
         elif password != f.get("confirm", ""):
             problem = "The two passwords don't match."
         else:
@@ -388,43 +439,9 @@ def register(app):
         if admin:
             audit("logout", who=("admin", admin["id"], admin["name"]))
         _end_session()
-        return redirect(url_for("kiosk"))
+        return redirect(url_for("login"))
 
     # -------------------------------------------------------------- staff sign-in
-
-    @app.route("/staff/login", methods=["GET", "POST"])
-    def staff_login():
-        if request.method == "POST":
-            username = request.form.get("username", "").strip()
-            password = request.form.get("password", "")
-            emp = get_db().execute("SELECT * FROM employees WHERE username = ? COLLATE NOCASE",
-                                   (username,)).fetchone() if username else None
-            if not request.form.get("accept"):
-                flash("Read the notice and tick the box to continue.", "error")
-            elif emp is not None and emp["password_hash"] and _locked(emp):
-                audit("login_failed", "employees", emp["id"], {"username": username, "reason": "locked"},
-                      who=("staff", emp["id"], emp["name"]), site_id=emp["location_id"])
-                flash("This account is locked after too many failed attempts. Try again later or ask an "
-                      "admin to unlock it.", "error")
-            elif emp and emp["password_hash"] and check_password_hash(emp["password_hash"], password) \
-                    and staff_allowed(emp):
-                _record_success("employees", emp)
-                session["staff_id"] = emp["id"]
-                _start_session()
-                g.pop("staff_user", None)
-                audit("login", "employees", emp["id"], who=("staff", emp["id"], emp["name"]),
-                      site_id=emp["location_id"])
-                if must_change(emp):
-                    return redirect(url_for("account_password"))
-                return redirect(safe_next(url_for("staff_log")))
-            else:
-                if emp is not None and emp["password_hash"] and staff_allowed(emp):
-                    _record_failure("employees", emp, cfg)
-                else:
-                    audit("login_failed", "employees", "", {"username": username[:80]},
-                          who=("anonymous", None, "Anonymous"))
-                flash("Wrong username or password, or this account doesn't have Staff Log access.", "error")
-        return render_template("staff/login.html")
 
     @app.post("/staff/logout")
     def staff_logout():
@@ -434,7 +451,7 @@ def register(app):
         session.pop("staff_id", None)
         if not session.get("admin"):
             _end_session()
-        return redirect(url_for("staff_login"))
+        return redirect(url_for("login"))
 
     # -------------------------------------------------------------- change own password
 
@@ -443,7 +460,7 @@ def register(app):
         staff, admin = current_staff(), current_admin()
         row, table = (staff, "employees") if staff else (admin, "admins")
         if row is None:
-            return redirect(url_for("staff_login", next=request.path))
+            return redirect(url_for("login", next=request.path))
         if request.method == "POST":
             current, new, confirm = (request.form.get(k, "") for k in ("current", "password", "confirm"))
             if not check_password_hash(row["password_hash"], current):
@@ -477,6 +494,8 @@ def register(app):
             problem = None
             if not name or not username or any(ch.isspace() for ch in username):
                 problem = "Enter a full name and a username with no spaces."
+            elif username_taken(username):
+                problem = f"The username {username!r} is already taken."
             else:
                 problem = password_problem(password, username, name, cfg["PASSWORD_MIN_LENGTH"])
             if problem:

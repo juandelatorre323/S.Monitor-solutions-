@@ -142,7 +142,7 @@ def register(app, current_staff):
         @wraps(view)
         def wrapped(*a, **kw):
             if not (current_staff() or session.get("admin")):
-                return redirect(url_for("staff_login", next=request.path))
+                return redirect(url_for("login", next=request.path))
             if not allowed():
                 abort(403)
             return view(*a, **kw)

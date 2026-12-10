@@ -144,7 +144,7 @@ pip install -r requirements.txt
 ADMIN_PASSWORD='choose-a-password' python run.py
 ```
 
-Open http://localhost:5000 for the kiosk and http://localhost:5000/admin for the admin area. The first time you open the admin area, it asks you to create the first admin account. Enter the `ADMIN_PASSWORD` as the setup key. After that, every admin signs in with their own username and password (see [Security and audit](#security-and-audit)).
+Open http://localhost:5000 for the kiosk and http://localhost:5000/login to sign in. There is one sign-in page for admins and staff alike: each person goes to their own start page (the admin dashboard, or the Staff Log for staff). The first time, the sign-in page asks you to create the first admin account. Enter the `ADMIN_PASSWORD` as the setup key. After that, every admin signs in with their own username and password (see [Security and audit](#security-and-audit)).
 
 To reach the kiosk from other devices on your network (for example a tablet at the door), run it with `HOST=0.0.0.0 python run.py` and browse to `http://<server-ip>:5000`.
 
@@ -156,7 +156,7 @@ Every page works in a mobile web browser (iPhone Safari, Android Chrome):
 - **Tables become cards:** each row of the logs, ETA Log, Log Book, Movement Plans and the other lists shows as its own card, with the column name beside each value. Check boxes such as BA/UA, Verified and the Secondary Log results work the same.
 - **Forms:** fields stack one per line and use a 16px font, so iPhones don't zoom in when you tap one.
 - **Kiosk:** the clock and scan card shrink to fit and the *Onsite now* list moves underneath. On a touch screen the tag field no longer grabs focus every second, so the on-screen keyboard only appears when you tap the field. A Bluetooth or USB keyboard-wedge reader still works once the field has been tapped.
-- **Add to Home Screen:** in Safari use *Share → Add to Home Screen*; in Chrome use *⋮ → Add to Home screen* (or *Install app*). It opens full screen with its own icon, starting at the Staff Log sign-in.
+- **Add to Home Screen:** in Safari use *Share → Add to Home Screen*; in Chrome use *⋮ → Add to Home screen* (or *Install app*). It opens full screen with its own icon, starting at the sign-in page.
 
 **Reaching the server from a phone:**
 
@@ -169,8 +169,8 @@ To use it from phones **outside** the building's network, put it behind a revers
 ## Giving staff access to the Staff Log
 
 1. In the admin area, open **Employees**, then **Edit** on the person. They must be in Administrative, Case Managers or Security Monitors.
-2. Under **Staff Log login**, choose a username and a password of at least 8 characters, then click **Create login**.
-3. The person signs in from the **Staff Log** link on the kiosk, or at `/staff`.
+2. Under **Staff Log login**, choose a username and a password of at least 8 characters, then click **Create login**. Each username can belong to only one person, across admin and staff logins.
+3. The person signs in on the same sign-in page as admins: the **Sign In** link on the kiosk, or `/login`. The old addresses `/admin/login` and `/staff/login` open the same page.
 
 Access is checked on every page load. If someone is deactivated, moved to a resident category or has their login removed, they lose access immediately, even if they are already signed in. Passwords are stored hashed, never in plain text. The admin can view the Staff Log too.
 

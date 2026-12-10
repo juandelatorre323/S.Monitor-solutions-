@@ -170,7 +170,7 @@ def register(app, current_staff):
         def wrapped(*a, **kw):
             staff = current_staff()
             if not (staff or session.get("admin")):
-                return redirect(url_for("staff_login", next=request.full_path))
+                return redirect(url_for("login", next=request.full_path))
             if not (session.get("admin") or staff["category"] in REPORT_CATEGORIES):
                 abort(403)
             return view(*a, **kw)

@@ -2919,3 +2919,56 @@ def test_visitor_log(client, app):
     assert "Wrong person" in csv_text and "'=1+1" in csv_text
     anon = app.test_client()
     assert anon.get("/accountability/visitors").status_code == 302 and anon.get("/admin/visitors.csv").status_code == 302
+
+
+def test_one_sign_in_page_for_admins_and_staff(client, app):
+    token = _acct_setup(client, app, "")                                  # admin "boss"; staff "sue" and "cal"
+
+    def sign_in(username, password, next_=""):
+        c = app.test_client()
+        url = "/login" + (f"?next={next_}" if next_ else "")
+        t = csrf_from(c, url)
+        return c, c.post(url, data={"username": username, "password": password, "accept": "1", "csrf": t})
+
+    page = app.test_client().get("/login").get_data(as_text=True)
+    assert "<h1>Sign In</h1>" in page and "Case Managers" in page
+    # the old addresses show the same page
+    assert "<h1>Sign In</h1>" in app.test_client().get("/staff/login").get_data(as_text=True)
+    assert "<h1>Sign In</h1>" in app.test_client().get("/admin/login").get_data(as_text=True)
+
+    # each account lands on its own start page
+    admin, r = sign_in("boss", ADMIN_PW)
+    assert r.headers["Location"].endswith("/admin")
+    staff, r = sign_in("SUE", STAFF_PW)                                    # usernames ignore case
+    assert r.headers["Location"].endswith("/staff")
+    assert staff.get("/admin").status_code == 302                         # staff can't open admin pages
+    _, r = sign_in("sue", STAFF_PW, next_="/movement/travel")
+    assert r.headers["Location"].endswith("/movement/travel")
+    _, r = sign_in("sue", "wrong-password")
+    assert "Wrong username or password" in r.get_data(as_text=True)
+
+    # signing in as someone else replaces the earlier account on that browser
+    t = csrf_from(admin, "/login")
+    admin.post("/login", data={"username": "sue", "password": STAFF_PW, "accept": "1", "csrf": t})
+    assert admin.get("/admin").status_code == 302
+
+    # a username can't be used for both an admin and a staff login
+    r = client.post("/admin/users", data={"name": "Sue Two", "username": "Sue", "password": "Another-long-pass-77",
+                                          "csrf": token}, follow_redirects=True)
+    assert "already taken" in r.get_data(as_text=True)
+    r = client.post("/admin/employees/5", data={"action": "set_login", "username": "boss", "password": STAFF_PW,
+                                                "csrf": token}, follow_redirects=True)
+    assert "already taken" in r.get_data(as_text=True)
+
+    # an older database with the same username on both: each password signs into its own account
+    with app.app_context():
+        get_db().execute("UPDATE employees SET username = 'boss' WHERE id = 5")   # Cal
+        get_db().commit()
+    _, r = sign_in("boss", ADMIN_PW)
+    assert r.headers["Location"].endswith("/admin")
+    _, r = sign_in("boss", STAFF_PW)
+    assert r.headers["Location"].endswith("/staff")
+
+    # signing out returns to the sign-in page
+    t = csrf_from(staff, "/staff")
+    assert staff.post("/staff/logout", data={"csrf": t}).headers["Location"].endswith("/login")

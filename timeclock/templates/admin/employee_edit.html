@@ -154,8 +154,8 @@
 <section class="card">
   <h2>Staff Log Login</h2>
   {% if emp.category in staff_categories %}
-    <p class="muted">Lets {{ emp.name }} sign in at <a href="{{ url_for('staff_login') }}">Staff Log</a> to view past
-      Onsite/Offsite scans. Read-only: they can't change or delete anything.</p>
+    <p class="muted">Lets {{ emp.name }} sign in on the <a href="{{ url_for('login') }}">sign-in page</a> (the same
+      one admins use) to reach the staff pages. The username must be different from every other admin and staff login.</p>
     <form method="post" class="stack" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf_token() }}">
       <label>Username <input name="username" value="{{ emp.username or '' }}" required autocomplete="off"></label>
