@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Visitor Log{% endblock %}
+{% block content %}
+<div class="row space-between">
+  <h1>Visitor Log{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
+  <div class="row no-print"><button type="button" onclick="window.print()">Print</button></div>
+</div>
+{% include "accountability/_tabs.html" %}
+<p class="muted no-print">Visits to In House Residents. Sign every visitor in and out: anyone not signed out is listed on the
+  fire drill roster. Entries can't be edited or deleted.</p>
+
+<section class="card">
+  <h2>Here Now ({{ here|length }})</h2>
+  {% if here %}
+  <table>
+    <tr><th>Visitor</th><th>Visiting</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}<th>Arrived</th><th>Visitor Badge</th><th class="no-print"></th></tr>
+    {% for x in here %}
+    <tr class="{{ 'flag-row' if x.arrived_at[:10] < today }}">
+      <td><strong>{{ x.visitor }}</strong><br><small class="muted">{{ x.type }}</small></td>
+      <td>{{ x.name }}</td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[x.location_id] }}</td>{% endif %}
+      <td>{{ x.arrived_at|dt('hm') }}{% if x.arrived_at[:10] < today %}<br><span class="tag off">Since An Earlier Day</span>{% endif %}</td>
+      <td>{{ x.badge or '—' }}</td>
+      <td class="no-print">
+        <form method="post" action="{{ url_for('visitor_out', visit_id=x.id) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="primary small">Sign Out</button></form>
+        <details class="extend"><summary class="btn small">Left Earlier</summary>
+          <form method="post" action="{{ url_for('visitor_out', visit_id=x.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Date <input type="date" name="date" value="{{ x.arrived_at[:10] }}" required></label>
+            <label>Time (24h) <input name="time" required placeholder="HH:MM" size="6" pattern="([01][0-9]|2[0-3]):[0-5][0-9]"></label>
+            <button class="small">Sign Out</button>
+          </form></details>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No visitors are signed in.</p>{% endif %}
+</section>
+
+<section class="card no-print">
+  <h2>Sign In A Visitor</h2>
+  {% if residents %}
+  {% set on_post = request.method == 'POST' %}
+  <form method="post" action="{{ url_for('visitor_add') }}" class="grid-fields" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Visitor's Full Name <input name="visitor" required maxlength="120" value="{{ v.visitor }}"></label>
+    <label>In House Resident
+      <select name="employee_id" required>
+        <option value="">Choose A Resident…</option>
+        {% for r in residents %}<option value="{{ r.id }}" {% if v.employee_id == r.id|string %}selected{% endif %}>{{ r.name }}{% if r.flag %} ({{ isolation_labels[r.flag] }}){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Visitor Is
+      <select name="type" required>{% for t in types %}<option {% if v.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    <label>ID Checked
+      <select name="id_type" required><option value="">Choose…</option>{% for t in id_types %}<option {% if v.id_type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    <label>Date <input type="date" name="date" value="{{ v.date or today }}" required></label>
+    <label>Time In (24h) <input name="time" value="{{ v.time or now_hm }}" required placeholder="HH:MM" size="6"
+      pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45"></label>
+    <label>Phone (Optional) <input name="phone" maxlength="40" inputmode="tel" value="{{ v.phone }}"></label>
+    <label>Visitor Badge No. (Optional) <input name="badge" maxlength="20" value="{{ v.badge }}"></label>
+    <label class="check"><input type="checkbox" name="approved" value="1" {% if v.approved %}checked{% endif %}> On The Approved Visitor List</label>
+    {% if residents|selectattr('flag')|list %}
+    <label class="check"><input type="checkbox" name="isolation_ok" value="1"> Visit Cleared During Isolation Or Quarantine</label>
+    {% endif %}
+    <label class="span2">Note (Optional) <textarea name="note" rows="2" maxlength="1000">{{ v.note }}</textarea></label>
+    <div><button class="primary">Sign In Visitor</button></div>
+  </form>
+  {% else %}<p class="muted">There are no active In House Residents yet.</p>{% endif %}
+</section>
+
+<form method="get" action="{{ url_for('visitor_log') }}" class="card row filters no-print">
+  <label>Resident <select name="employee"><option value="">All Residents</option>
+    {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}</select></label>
+  <label>Visitor <input name="q" value="{{ f.q }}" maxlength="80"></label>
+  <label>From <input type="date" name="start" value="{{ f.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ f.end }}"></label>
+  <button class="primary">Filter</button>
+  <a class="btn" href="{{ url_for('visitor_log') }}">Reset</a>
+  {% if is_admin %}<a class="btn" href="{{ url_for('export_visitors', **f) }}">Export CSV</a>{% endif %}
+</form>
+
+<section class="card">
+  <h2>Visits ({{ entries|length }})</h2>
+  <table>
+    <tr><th>Arrived</th><th>Left</th><th>Visitor</th><th>Visiting</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
+      <th>ID Checked</th><th>Note</th><th>Signed In / Out By</th>{% if is_admin %}<th class="no-print"></th>{% endif %}</tr>
+    {% for x in entries %}
+    <tr class="{{ 'voided' if x.voided_at }}">
+      <td><span class="text">{{ x.arrived_at|dt }}</span>{% if x.voided_at %}<div class="void-note">VOID · {{ x.voided_by }} {{ x.voided_at|dt('hm') }} · “{{ x.void_reason }}”</div>{% endif %}</td>
+      <td>{% if x.left_at %}{{ x.left_at|dt('hm') }}{% elif x.voided_at %}—{% else %}<span class="tag in">Here</span>{% endif %}</td>
+      <td><strong>{{ x.visitor }}</strong><br><small class="muted">{{ x.type }}{% if x.phone %} · {{ x.phone }}{% endif %}</small></td>
+      <td>{{ x.name }}</td>
+      {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[x.location_id] }}</td>{% endif %}
+      <td>{{ x.id_type }}<br><small class="{{ 'muted' if x.approved else 'bad' }}">{{ 'On approved list' if x.approved else 'Not on approved list' }}</small></td>
+      <td>{{ x.note or '—' }}</td>
+      <td class="muted">{{ x.created_by }}{% if x.left_by %}<br>{{ x.left_by }}{% endif %}</td>
+      {% if is_admin %}<td class="no-print">{% if not x.voided_at %}
+        <details class="extend"><summary class="btn small">Void</summary>
+          <form method="post" action="{{ url_for('visitor_void', visit_id=x.id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Reason <input name="reason" required maxlength="300"></label><button class="danger small">Void</button>
+          </form></details>{% endif %}</td>{% endif %}
+    </tr>
+    {% else %}<tr><td colspan="9" class="muted">No visits in this range.</td></tr>{% endfor %}
+  </table>
+</section>
+{% endblock %}

@@ -53,6 +53,11 @@ COMMON_PASSWORDS = {
 }
 
 ACTIONS = {
+    "bed_assigned": "Bed assigned", "bed_released": "Bed released", "room_changed": "Room or bed changed",
+    "isolation_started": "Isolation / quarantine started", "isolation_ended": "Isolation / quarantine ended",
+    "isolation_viewed": "Isolation / quarantine viewed", "roster_printed": "Roster opened to print",
+    "visitor_in": "Visitor signed in", "visitor_out": "Visitor signed out", "visitor_voided": "Visitor entry voided",
+    "tests_viewed": "BA/UA results viewed",
     "login": "Signed in", "login_failed": "Failed sign-in", "account_locked": "Account locked",
     "account_unlocked": "Account unlocked", "logout": "Signed out", "session_timeout": "Session timed out",
     "password_changed": "Password changed", "password_set": "Password set by admin",
@@ -142,6 +147,18 @@ def audit(action, entity="", entity_id="", details="", site_id=None, who=None):
                    FROM (SELECT COALESCE((SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1), '') AS h) p""",
                row + row)
     db.commit()
+
+
+def audit_seen(action, entity="", entity_id="", details=None, site_id=None):
+    """Record that someone looked at health information. Open pages redraw themselves, so the same
+    person seeing the same thing again within 10 minutes isn't recorded twice."""
+    _, a_id, a_name = actor()
+    text = json.dumps(details or {}, sort_keys=True, default=str)[:4000]
+    if get_db().execute(
+            """SELECT 1 FROM audit_log WHERE at >= ? AND action = ? AND entity = ? AND entity_id = ? AND details = ?
+               AND actor_id IS ? AND actor_name = ? LIMIT 1""",
+            (fmt(now() - timedelta(minutes=10)), action, entity, str(entity_id), text, a_id, a_name)).fetchone() is None:
+        audit(action, entity, entity_id, text, site_id=site_id)
 
 
 def verify_chain():

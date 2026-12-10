@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Set Up Rooms{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('beds', site=site.id) }}">← Beds And Rooms</a></p>
+<h1>Set Up Rooms · {{ site.name }}</h1>
+{% macro hidden(action, room=None, bed=None) %}
+<input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="site" value="{{ site.id }}">
+<input type="hidden" name="action" value="{{ action }}">
+{% if room %}<input type="hidden" name="room_id" value="{{ room.id }}">{% endif %}
+{% if bed %}<input type="hidden" name="bed_id" value="{{ bed.id }}">{% endif %}
+{% endmacro %}
+<section class="card">
+  <h2>Add A Room</h2>
+  <form method="post" class="row" autocomplete="off">
+    {{ hidden('add_room') }}
+    <label class="grow">Room Name <input name="name" required maxlength="60" placeholder="e.g. Room 101"></label>
+    <label>Beds <input type="number" name="beds" min="1" max="{{ max_beds }}" value="2" required></label>
+    <label class="check"><input type="checkbox" name="isolation" value="1"> Isolation Or Quarantine Room</label>
+    <button class="primary">Add Room</button>
+  </form>
+</section>
+{% for r in rooms %}
+<section class="card">
+  <form method="post" class="row" autocomplete="off">
+    {{ hidden('edit_room', r) }}
+    <label class="grow">Room Name <input name="name" value="{{ r.name }}" required maxlength="60"></label>
+    <label class="check"><input type="checkbox" name="isolation" value="1" {% if r.isolation %}checked{% endif %}> Isolation Or Quarantine Room</label>
+    <button>Save Room</button>
+  </form>
+  <table>
+    <tr><th>Bed Label And Status</th><th>Resident</th><th></th></tr>
+    {% for b in r.beds %}
+    <tr>
+      <td><form method="post" class="row" autocomplete="off">
+        {{ hidden('edit_bed', r, b) }}
+        <label>Label <input name="label" value="{{ b.label }}" required maxlength="20" size="6"></label>
+        <label>Out Of Service Because <input name="out_of_service" value="{{ b.out_of_service }}" maxlength="120" placeholder="Leave blank if usable"></label>
+        <button class="small">Save</button>
+      </form></td>
+      <td>{{ b.person.name if b.person else '—' }}</td>
+      <td class="actions">{% if not b.person %}<form method="post" class="inline">{{ hidden('remove_bed', r, b) }}<button class="small">Remove Bed</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <div class="row">
+    <form method="post" class="inline">{{ hidden('add_bed', r) }}<button class="small">Add A Bed</button></form>
+    <form method="post" class="inline">{{ hidden('remove_room', r) }}<button class="small">Remove Room</button></form>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

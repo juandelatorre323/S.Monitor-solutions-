@@ -25,7 +25,7 @@ from flask import Response, abort, flash, redirect, render_template, request, se
 
 from . import sites
 from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
-from .security import actor_name, audit
+from .security import actor_name, audit, audit_seen
 
 EDITOR_CATEGORIES = ("administrative", "case_manager")
 ROUTES = ["Oral", "Sublingual", "Topical", "Inhaled", "Injection", "Eye drops", "Ear drops", "Nasal", "Patch",
@@ -156,6 +156,7 @@ def register(app, staff_required, current_staff):
                        AND m.status = 'ACTIVE' AND m.name LIKE ?))"""
             params += [f"%{q}%", f"%{q}%"]
         rows = get_db().execute(sql + " ORDER BY e.name COLLATE NOCASE", params).fetchall()
+        audit_seen("med_viewed", "medications", "", {"record": "Medication lists", **({"search": q[:60]} if q else {})})
         from .mar import day_tally           # mar.py builds on this module
         return render_template("medications/list.html", rows=rows, q=q, editable=can_edit(),
                                tally=day_tally(sites.current_site_id()))

@@ -142,8 +142,11 @@ def open_cases(site_id=None):
 # ------------------------------------------------------------------ count sheet
 
 def roster(site_id):
-    """Active In House Residents of a site, with what their latest scan says."""
+    """Active In House Residents of a site, with what their latest scan says, in room and bed order."""
+    from . import beds                    # imported here: beds imports this module
     eta.sync()
+    beds.sync()
+    housing = beds.housing(site_id)
     marks = ",".join("?" * len(COUNTED_CATEGORIES))
     rows = get_db().execute(
         f"""SELECT e.id, e.name, e.category, p.direction, p.ts, p.location_id AS at_site,
@@ -165,8 +168,10 @@ def roster(site_id):
             system = "offsite"
         else:
             system = "onsite" if r["at_site"] == site_id else "other_site"
-        out.append({**dict(r), "system": system,
+        out.append({**dict(r), **housing[r["id"]], "system": system,
                     "overdue": bool(system == "offsite" and r["eta"] and r["eta"] < current)})
+    # Room by room, the way a count is walked. People with no bed come last, by name.
+    out.sort(key=lambda r: (not r["room"], beds.natural(r["room"]), beds.natural(r["bed"])))
     return out
 
 

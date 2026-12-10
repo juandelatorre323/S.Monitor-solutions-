@@ -480,3 +480,27 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 
 /* Kiosk: holds keyboard focus for the badge reader, out of sight (kiosk.js). */
 .scan-focus { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* Beds and rooms. */
+.roster-buttons { align-items: center; }
+a.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bed-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; align-items: start; }
+.bed-rooms .card { margin: 0; }
+#bed-board { margin-bottom: 1rem; }
+.bed-people { display: flex; flex-wrap: wrap; gap: .5rem; }
+.bed-room.isolation { border-color: var(--warn); border-width: 2px; }
+.bed-room.conflict { border-color: var(--err); border-width: 2px; }
+.bed-room h2 { margin-bottom: .4rem; }
+.bed { border: 1px dashed var(--line); border-radius: 8px; padding: .45rem .55rem; margin-top: .5rem; min-height: 3.6rem; }
+.bed.closed { background: var(--bg); opacity: .75; }
+.bed-label { display: block; font-size: .75rem; color: var(--muted); }
+.bed-person { display: inline-flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding: .4rem .6rem; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--bg); cursor: grab; min-height: 2.4rem; user-select: none; -webkit-user-select: none; }
+.bed .bed-person { display: flex; }
+.bed-person.flagged { border-color: var(--err); border-left-width: 5px; }
+.bed-person.picked { outline: 3px solid var(--accent); }
+.picking [data-place]:not([data-closed]) { border-color: var(--accent); cursor: pointer; }
+#bed-board .over { background: var(--out-bg); border-style: solid; border-color: var(--accent); }
+#bed-board [data-place]:focus-visible, .bed-person:focus-visible { outline: 2px solid var(--accent); }
+dialog.card { color: var(--text); max-width: 30rem; }
+dialog.card::backdrop { background: rgba(0, 0, 0, .5); }

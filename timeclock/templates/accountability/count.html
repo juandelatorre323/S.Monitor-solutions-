@@ -2,7 +2,8 @@
 {% block title %}Count · {{ site.name }}{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('accountability') }}">← Accountability</a></p>
-<h1>Count · {{ site.name }}</h1>
+<div class="row space-between"><h1>Count · {{ site.name }}</h1>
+  <a class="btn no-print" target="_blank" href="{{ url_for('print_roster', kind='count', site=site.id, print=1) }}">Print Headcount Sheet</a></div>
 <p>
   {% if slot %}<span class="tag in">Scheduled count {{ slot[11:16] }}</span>
   {% else %}<span class="tag pending">Extra count</span> <span class="muted">No scheduled count is due right now, so this is
@@ -22,6 +23,8 @@
     {% set m = marks.get(r.id, '') %}
     <tr class="{{ 'overdue' if r.overdue }}">
       <td><strong>{{ r.name }}</strong>
+        {% if r.room %}<br><small class="muted">{{ r.room }} · Bed {{ r.bed }}</small>{% endif %}
+        {% if r.flag %}<br><span class="tag off">{{ isolation_labels[r.flag] }}</span>{% endif %}
         {% if r.case_id %}<br><a class="tag off" href="{{ url_for('case_view', case_id=r.case_id) }}">Open Case #{{ r.case_id }}</a>{% endif %}</td>
       <td>
         <span class="tag {{ {'onsite': 'in', 'offsite': 'out'}.get(r.system, 'pending') }}">{{ system_labels[r.system] }}</span>

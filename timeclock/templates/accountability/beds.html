@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Beds And Rooms{% endblock %}
+{% macro chip(p) %}
+<div class="bed-person {{ 'flagged' if p.flag }}" draggable="true" tabindex="0" role="button" aria-pressed="false"
+     data-emp="{{ p.id }}" data-name="{{ p.name }}">
+  <strong>{{ p.name }}</strong>
+  {% if p.flag %}<span class="tag off">{{ isolation_labels[p.flag] }}</span>{% endif %}
+  {% if p.direction == 'OUT' %}<span class="tag out">Offsite</span>{% endif %}
+</div>
+{% endmacro %}
+{% block content %}
+<div class="row space-between">
+  <h1>Beds And Rooms{% if sites_list|length > 1 %} · {{ site.name }}{% endif %}</h1>
+  <div class="row no-print">
+    {% if can_set_up %}<a class="btn" href="{{ url_for('bed_rooms', site=site.id) }}">Set Up Rooms</a>{% endif %}
+  </div>
+</div>
+{% include "accountability/_tabs.html" %}
+{% if sites_list|length > 1 and not current_site %}
+<p class="chips">{% for s in sites_list if s.active %}<a class="chip {{ 'on' if s.id == site.id }}" href="{{ url_for('beds', site=s.id) }}">{{ s.name }}</a>{% endfor %}</p>
+{% endif %}
+
+<section class="card row roster-buttons">
+  <strong>Print A Roster</strong>
+  <a class="btn primary" target="_blank" href="{{ url_for('print_roster', kind='fire', site=site.id, print=1) }}">Fire Drill</a>
+  <a class="btn primary" target="_blank" href="{{ url_for('print_roster', kind='count', site=site.id, print=1) }}">Headcount</a>
+  <a class="btn primary" target="_blank" href="{{ url_for('print_roster', kind='day', site=site.id, print=1) }}">24-Hour Headcount</a>
+</section>
+
+{% if rooms %}
+<div class="stats">
+  <div class="stat"><span>{{ tally.taken }} / {{ tally.beds }}</span>Beds Taken</div>
+  <div class="stat"><span>{{ tally.beds - tally.taken - tally.closed }}</span>Open Beds{% if tally.closed %} ({{ tally.closed }} out of service){% endif %}</div>
+  <div class="stat {{ 'alert' if pool }}"><span>{{ pool|length }}</span>No Bed Assigned</div>
+  <div class="stat {{ 'alert' if flagged }}"><span>{{ flagged|length }}</span>Isolation Or Quarantine</div>
+</div>
+
+{% set hint = 'Drag a resident to a bed. On a touch screen, tap the resident, then the bed.' %}
+<p class="muted" id="bed-hint" data-text="{{ hint }}" aria-live="polite">{{ hint }}</p>
+<div id="bed-board" data-url="{{ url_for('bed_move') }}" data-csrf="{{ csrf_token() }}">
+  <section class="card bed-pool" data-place data-bed="" tabindex="0" aria-label="No bed assigned">
+    <h2>No Bed Assigned ({{ pool|length }})</h2>
+    <div class="bed-people">{% for p in pool %}{{ chip(p) }}{% else %}<span class="muted">Everyone has a bed.</span>{% endfor %}</div>
+  </section>
+  <div class="bed-rooms">
+    {% for r in rooms %}
+    <section class="card bed-room {{ 'isolation' if r.isolation }} {{ 'conflict' if r.conflict }}">
+      <h2>{{ r.name }} <small class="muted">{{ r.beds|selectattr('person')|list|length }}/{{ r.beds|length }}</small></h2>
+      {% if r.isolation %}<span class="tag pending">Isolation Room</span>{% endif %}
+      {% if r.conflict %}<span class="tag off">Check Who Shares This Room</span>{% endif %}
+      {% for b in r.beds %}
+      <div class="bed {{ 'closed' if b.out_of_service }}" data-place data-bed="{{ b.id }}" data-occupant="{{ b.person.id if b.person }}"
+           {% if b.out_of_service %}data-closed{% endif %} {% if not b.person %}tabindex="0" role="button"{% endif %}
+           aria-label="{{ r.name }}, bed {{ b.label }}{{ ': ' ~ b.person.name if b.person else ', open' }}">
+        <span class="bed-label">Bed {{ b.label }}</span>
+        {% if b.person %}{{ chip(b.person) }}
+        {% elif b.out_of_service %}<span class="muted">Out of service: {{ b.out_of_service }}</span>
+        {% else %}<span class="muted">Open</span>{% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<section class="card"><p>No rooms are set up for {{ site.name }} yet.
+  {% if can_set_up %}<a href="{{ url_for('bed_rooms', site=site.id) }}">Set up the rooms and beds</a>.{% else %}Ask an admin or case manager to set them up.{% endif %}</p></section>
+{% endif %}
+
+<section class="card">
+  <h2>Isolation And Quarantine</h2>
+  {% if flagged %}
+  <table>
+    <tr><th>Resident</th><th>Flag</th><th>Reason</th><th>Since</th><th>Review By</th><th class="no-print"></th></tr>
+    {% for p in flagged %}
+    <tr>
+      <td><strong>{{ p.name }}</strong></td>
+      <td><span class="tag off">{{ isolation_labels[p.flag] }}</span></td>
+      <td>{{ p.reason }}</td>
+      <td>{{ p.started_at|dt('hm') }}<br><small class="muted">{{ p.started_by }}</small></td>
+      <td class="{{ 'bad' if p.review_on and p.review_on <= today }}">{% if p.review_on %}{{ (p.review_on ~ 'T00:00:00')|dt('date') }}{% else %}—{% endif %}</td>
+      <td class="no-print">
+        <details class="extend"><summary class="btn small">End</summary>
+          <form method="post" action="{{ url_for('isolation_end', flag_id=p.flag_id) }}" class="stack">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <label>Why It's Ending <input name="note" required maxlength="500" placeholder="e.g. Cleared by the nurse"></label>
+            <button class="small">End {{ isolation_labels[p.flag] }}</button>
+          </form></details>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">Nobody is in isolation or quarantine.</p>{% endif %}
+  {% set free = residents|rejectattr('flag')|list %}
+  {% if free %}
+  <details class="extend no-print"><summary class="btn">Flag A Resident</summary>
+    <form method="post" action="{{ url_for('isolation_add') }}" class="grid-fields" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Resident <select name="employee_id" required><option value="">Choose A Resident…</option>
+        {% for p in free %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></label>
+      <label>Flag <select name="kind" required>{% for k, label in isolation_labels.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Review By (Optional) <input type="date" name="review_on"></label>
+      <label class="span2">Reason <input name="reason" required maxlength="500" placeholder="Only what staff need to know"></label>
+      <div><button class="primary">Flag Resident</button></div>
+    </form>
+  </details>
+  {% endif %}
+  <p class="muted small-print">The reason is health information: who opens this page is recorded, and reasons are never printed on rosters.</p>
+</section>
+
+{% if history %}
+<section class="card">
+  <details><summary>Recent Bed Assignments</summary>
+  <table>
+    <tr><th>Resident</th><th>Room And Bed</th><th>From</th><th>To</th></tr>
+    {% for a in history %}
+    <tr><td>{{ a.name }}</td><td>{{ a.room_name }} · Bed {{ a.bed_label }}</td>
+      <td>{{ a.started_at|dt('hm') }}<br><small class="muted">{{ a.started_by }}</small></td>
+      <td>{% if a.ended_at %}{{ a.ended_at|dt('hm') }}<br><small class="muted">{{ a.ended_by }}</small>{% else %}<span class="tag in">Now</span>{% endif %}</td></tr>
+    {% endfor %}
+  </table></details>
+</section>
+{% endif %}
+
+<dialog id="bed-dialog" class="card" aria-label="Bed assignment">
+  <form method="dialog" class="stack">
+    <div class="bed-messages"></div>
+    <div class="row"><button value="no">Cancel</button><button class="primary" value="yes">Move Anyway</button></div>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='beds.js', v='20261209') }}"></script>
+{% endblock %}

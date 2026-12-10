@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from flask import abort, flash, jsonify, redirect, render_template, request, session, url_for
 
 from . import eta, homedetention, sites
-from .security import actor_name, audit
+from .security import actor_name, audit, audit_seen
 from .call_log import ALL_ENTRIES_SQL, ENTRY_TYPE
 from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, TEST_RESULTS,
                  fmt, get_db, now)
@@ -106,6 +106,7 @@ def register(app, staff_required, current_staff):
         entries = [dict(r, source="entry") for r in get_db().execute(" ".join(sql), args)]
         if show_system and kind in ("", "system"):
             eta.sync()
+            audit_seen("tests_viewed", "logbook", "", {"employee_id": emp_id, "start": start, "end": end})
             entries += [dict(ev, source="system")
                         for ev in system_events(start, end, emp_id, sites.current_site_id())]
         if kind == "system":

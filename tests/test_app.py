@@ -2717,3 +2717,205 @@ def test_scan_key_is_not_on_the_kiosk_page(client, app):
     app.config["SCAN_API_KEY"] = "s3cret-key"
     html = client.get("/").get_data(as_text=True)
     assert "s3cret-key" not in html and "window.CAN_SCAN = false" in html
+
+
+def test_health_record_views_are_logged(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+    client.post("/api/scan", json={"uid": "I1"})
+    pages = {"/staff": "tests_viewed", "/admin/logs": "tests_viewed", "/logbook": "tests_viewed",
+             "/checkin/1": "tests_viewed", "/medications": "med_viewed", "/medications/log": "med_viewed",
+             "/medications/log/counts": "med_viewed"}
+
+    def count(action):
+        with app.app_context():
+            return get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = ? AND actor_name = 'Pat Boss'",
+                                    (action,)).fetchone()[0]
+    for path, action in pages.items():
+        before = count(action)
+        assert client.get(path).status_code == 200, path
+        assert count(action) == before + 1, path
+        client.get(path, headers={"X-Live-Refresh": "1"})            # an open page redrawing itself
+        assert count(action) == before + 1, path
+    assert "BA/UA results viewed" in client.get("/admin/audit").get_data(as_text=True)
+    with app.test_request_context():
+        from timeclock.security import verify_chain
+        assert verify_chain()[0]
+
+
+# ---------------------------------------------------------------- beds, rosters and visitors
+
+def _house(client, *names):
+    """Sign in, add In House Residents (ids from 1) and a two-bed and a one-bed room. Returns the token."""
+    token = login(client)
+    for i, name in enumerate(names):
+        client.post("/admin/employees", data={"name": name, "tag_uid": f"R{i}", "category": "in_house_resident",
+                                              "csrf": token})
+    for room, beds, iso in (("Room 10", 2, ""), ("Room 2", 1, "1")):
+        client.post("/accountability/beds/rooms", data={"action": "add_room", "name": room, "beds": beds,
+                                                        "isolation": iso, "csrf": token})
+    return token
+
+
+def _move(client, token, emp, bed="", expect="", confirm=""):
+    return client.post("/accountability/beds/move", data={"employee_id": emp, "bed_id": bed, "expect": expect,
+                                                          "confirm": confirm, "csrf": token})
+
+
+def _beds_of(app):
+    with app.app_context():
+        return {r["employee_id"]: r["bed_id"] for r in get_db().execute(
+            "SELECT * FROM bed_assignments WHERE ended_at IS NULL")}
+
+
+def test_bed_assignments(client, app):
+    token = _house(client, "Ann", "Bob", "Cy")                       # Room 10: beds 1, 2. Room 2: bed 3.
+    assert client.post("/accountability/beds/move", data={"employee_id": 1, "bed_id": 1}).status_code == 400   # CSRF
+    assert _move(client, token, 1, 1).json == {"ok": True}
+    assert _move(client, token, 2, 2).json == {"ok": True}
+    assert _beds_of(app) == {1: 1, 2: 2}
+    # A taken bed: refused if the browser didn't know, then swapped once confirmed.
+    assert "just changed" in _move(client, token, 1, 2).json["error"]
+    r = _move(client, token, 1, 2, expect="2")
+    assert r.status_code == 409 and "Bob is in that bed" in r.json["confirm"][0] and _beds_of(app) == {1: 1, 2: 2}
+    assert _move(client, token, 1, 2, expect="2", confirm="1").json == {"ok": True}
+    assert _beds_of(app) == {1: 2, 2: 1}
+    # Someone without a bed takes one: the other person is left without.
+    assert "no bed" in _move(client, token, 3, 1, expect="2").json["confirm"][0]
+    _move(client, token, 3, 1, expect="2", confirm="1")
+    assert _beds_of(app) == {1: 2, 3: 1}
+    # Out of bed again, and the history is kept.
+    _move(client, token, 3)
+    html = client.get("/accountability/beds").get_data(as_text=True)
+    assert "No Bed Assigned (2)" in html and "Recent Bed Assignments" in html
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM bed_assignments").fetchone()[0] == 5
+    # A resident who leaves gives up their bed without anyone remembering to.
+    client.post("/admin/employees/1", data={"action": "archive", "archive_reason": "Released", "csrf": token})
+    client.get("/accountability/beds")
+    assert _beds_of(app) == {}
+    assert _move(client, token, 1, 1).status_code == 400
+
+
+def test_rooms_set_up(client, app):
+    token = _house(client, "Ann")
+    _move(client, token, 1, 1)
+
+    def post(**data):
+        return client.post("/accountability/beds/rooms", data={"csrf": token, **data},
+                           follow_redirects=True).get_data(as_text=True)
+    assert "already a room" in post(action="add_room", name="room 10", beds=1)
+    assert "1 to 40 beds" in post(action="add_room", name="Hall", beds=400)
+    assert "Move everyone out" in post(action="remove_room", room_id=1)
+    assert "Move the resident out" in post(action="remove_bed", room_id=1, bed_id=1)
+    assert "Move the resident out" in post(action="edit_bed", room_id=1, bed_id=1, label="A", out_of_service="Broken")
+    post(action="edit_bed", room_id=1, bed_id=2, label="B", out_of_service="Broken frame")
+    assert "out of service" in _move(client, token, 1, 2).json["error"]
+    post(action="remove_room", room_id=2)
+    html = client.get("/accountability/beds").get_data(as_text=True)
+    assert "Room 2" not in html and "Broken frame" in html
+    # Monitors can move people but not change the rooms; other sites' rooms are out of reach.
+    client.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor", "csrf": token})
+    client.post("/admin/employees/2", data={"action": "set_login", "username": "sue", "password": STAFF_PW, "csrf": token})
+    c, _ = staff_login(app, "sue", STAFF_PW)
+    assert c.get("/accountability/beds").status_code == 200 and c.get("/accountability/beds/rooms").status_code == 403
+    assert _move(c, csrf_from(c, "/accountability/visitors"), 1).json == {"ok": True}
+    client.post("/admin/locations", data={"name": "Annex", "code": "annex", "active": "1", "csrf": token})
+    client.post("/admin/employees", data={"name": "Zed", "tag_uid": "Z1", "category": "in_house_resident",
+                                          "location_id": 2, "csrf": token})
+    with app.app_context():
+        assert get_db().execute("SELECT location_id FROM employees WHERE name = 'Zed'").fetchone()[0] == 2
+    assert _move(c, csrf_from(c, "/accountability/visitors"), 3).status_code == 404
+    assert c.get("/accountability/beds?site=2").get_data(as_text=True).count("Zed") == 0
+    assert _move(client, token, 3, 1).status_code == 400             # a bed at another site
+
+
+def test_isolation_flags(client, app):
+    token = _house(client, "Ann", "Bob")
+    _move(client, token, 1, 1)
+    client.post("/accountability/beds/flags", data={"employee_id": 2, "kind": "QUARANTINE", "reason": "Flu symptoms",
+                                                    "review_on": "2030-01-01", "csrf": token})
+    # Into a shared room: a warning, recorded when overridden. Into the isolation room: none.
+    r = _move(client, token, 2, 2)
+    assert r.status_code == 409 and "Ann in Room 10 is not" in r.json["confirm"][0]
+    assert _move(client, token, 2, 3).json == {"ok": True}
+    assert "set aside for isolation" not in _move(client, token, 2, 2).get_data(as_text=True)
+    _move(client, token, 2, 2, confirm="1")
+    html = client.get("/accountability/beds").get_data(as_text=True)
+    assert "Check Who Shares This Room" in html and "Flu symptoms" in html
+    with app.app_context():
+        acts = [(r["action"], r["details"]) for r in get_db().execute("SELECT * FROM audit_log")]
+    assert any(a == "bed_assigned" and "confirmed" in d for a, d in acts)
+    assert any(a == "isolation_viewed" for a, _ in acts)
+    assert not any("Flu" in d for _, d in acts)                      # the reason isn't copied into the audit log
+    # Rosters and the count sheet show the flag, never the reason.
+    for path in ("/accountability/roster/fire", "/accountability/roster/count", "/accountability/roster/day",
+                 "/accountability/count?site=1"):
+        page = client.get(path).get_data(as_text=True)
+        assert "quarantine" in page.lower() and "Flu" not in page, path
+    # A second flag is refused; ending one needs a reason.
+    client.post("/accountability/beds/flags", data={"employee_id": 2, "kind": "ISOLATION", "reason": "x", "csrf": token})
+    client.post("/accountability/beds/flags/1/end", data={"note": "", "csrf": token})
+    assert "Flu symptoms" in client.get("/accountability/beds").get_data(as_text=True)
+    client.post("/accountability/beds/flags/1/end", data={"note": "Cleared by the nurse", "csrf": token})
+    assert "Nobody is in isolation" in client.get("/accountability/beds").get_data(as_text=True)
+
+
+def test_printable_rosters(client, app):
+    token = _house(client, "Ann", "Bob", "Cy")
+    client.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor", "csrf": token})
+    for uid in ("R0", "R1", "S1"):
+        client.post("/api/scan", json={"uid": uid})
+    client.post("/admin/punches", data={"employee_id": 2, "direction": "OUT", "ts": "2099-01-01T10:00", "csrf": token})
+    _move(client, token, 1, 1)
+    _move(client, token, 3, 3, confirm="1")
+    client.post("/accountability/visitors", data={"visitor": "Dee Visitor", "employee_id": 1, "type": "Family",
+                "id_type": "State ID", "date": "2026-01-01", "time": "10:00", "csrf": token})
+    fire = client.get("/accountability/roster/fire?print=1").get_data(as_text=True)
+    assert "Expected In The Building: 4" in fire                     # Ann, Cy (never scanned), Sue, the visitor
+    assert "Dee Visitor" in fire and "Sue" in fire and "window.print()" in fire
+    assert "Bob" in fire.split("Not In The Building (1)")[1]
+    count = client.get("/accountability/roster/count").get_data(as_text=True)
+    assert count.index("Cy") < count.index("Ann") < count.index("Bob")        # Room 2, Room 10, no bed
+    assert "08:00" in client.get("/accountability/roster/day").get_data(as_text=True)
+    assert client.get("/accountability/roster/nope").status_code == 404
+    assert app.test_client().get("/accountability/roster/fire").status_code == 302
+
+
+def test_visitor_log(client, app):
+    token = _house(client, "Ann")
+    client.post("/admin/employees", data={"name": "Hal", "tag_uid": "H1", "category": "home_detention_resident",
+                                          "csrf": token})
+    good = {"visitor": "Dee  Visitor", "employee_id": 1, "type": "Family", "id_type": "State ID", "date": "2026-01-01",
+            "time": "10:00", "note": "=1+1", "csrf": token}
+
+    def add(**change):
+        return client.post("/accountability/visitors", data={**good, **change}, follow_redirects=True).get_data(as_text=True)
+    assert "Choose the In House Resident" in add(employee_id=2)      # In House Residents only
+    assert "ID you checked" in add(id_type="")
+    assert "in the future" in add(date="2099-01-01")
+    page = add(visitor=" ")
+    assert "full name" in page and "=1+1" in page                    # what was typed isn't lost
+    assert "signed in to see Ann" in add() and "Here Now (1)" in client.get("/accountability/visitors").get_data(as_text=True)
+    assert "already signed in" in add()
+
+    def out(**data):
+        return client.post("/accountability/visitors/1/out", data={"csrf": token, **data},
+                           follow_redirects=True).get_data(as_text=True)
+    assert "between when they arrived" in out(date="2026-01-01", time="09:00")
+    assert "Dee Visitor signed out" in out(date="2026-01-01", time="11:00")
+    assert "already signed out" in out()
+    html = client.get("/accountability/visitors?q=dee").get_data(as_text=True)
+    assert "Here Now (0)" in html and "Visits (1)" in html
+    # In isolation: the visit has to be confirmed.
+    client.post("/accountability/beds/flags", data={"employee_id": 1, "kind": "ISOLATION", "reason": "x", "csrf": token})
+    assert "is in isolation" in add()
+    assert "signed in to see Ann" in add(isolation_ok="1")
+    # Voiding keeps it on record; the export is safe to open in a spreadsheet.
+    client.post("/accountability/visitors/2/void", data={"reason": "Wrong person", "csrf": token})
+    assert "Here Now (0)" in client.get("/accountability/visitors").get_data(as_text=True)
+    csv_text = client.get("/admin/visitors.csv?q=dee").get_data(as_text=True)
+    assert "Wrong person" in csv_text and "'=1+1" in csv_text
+    anon = app.test_client()
+    assert anon.get("/accountability/visitors").status_code == 302 and anon.get("/admin/visitors.csv").status_code == 302

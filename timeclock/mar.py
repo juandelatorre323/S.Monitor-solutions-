@@ -28,7 +28,7 @@ from flask import abort, current_app, flash, redirect, render_template, request,
 
 from . import sites
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
-from .security import actor_name, audit
+from .security import actor_name, audit, audit_seen
 
 STATUSES = {"TAKEN": "Taken", "REFUSED": "Refused", "HELD": "Held", "UNAVAILABLE": "Not available"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -176,6 +176,7 @@ def register(app, staff_required, current_staff):
         sid = sites.current_site_id()
         meds = _meds_in_scope(sid, day)
         d = f"{day:%Y-%m-%d}"
+        audit_seen("med_viewed", "medications", "", {"record": "Med Log", "date": d})
         recs = _records([m["id"] for m in meds], d, d + "T23:59:59")
         residents = {}
         for m in meds:
@@ -266,6 +267,8 @@ def register(app, staff_required, current_staff):
                 return redirect(url_for("mar", date=given_at[:10]))
             for e in errors:
                 flash(e, "error")
+        audit_seen("med_viewed", "medications", med_id, {"resident": med["resident"], "medication": med["name"]},
+                   site_id=med["location_id"])
         return render_template("mar/record.html", med=med, slot=slot, v=v, prn=is_prn(med))
 
     @app.post("/medications/log/<int:rec_id>/void")
@@ -368,6 +371,7 @@ def register(app, staff_required, current_staff):
     @app.get("/medications/log/counts")
     @staff_required
     def med_counts():
+        audit_seen("med_viewed", "medications", "", {"record": "Controlled counts"})
         meds = [{"med": m, **count_state(m)} for m in controlled()]
         where, args = sites.scope("c.location_id")
         history = get_db().execute(

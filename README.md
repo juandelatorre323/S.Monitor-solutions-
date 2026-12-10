@@ -270,6 +270,22 @@ Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `stat
 - Saved counts can't be edited. The count page lists differences from the scans, for example someone marked present who never scanned back Onsite.
 - A count outside a scheduled window (a recount or an emergency count) is saved as an extra count.
 
+**Beds and rooms** (*Beds And Rooms* tab, `/accountability/beds`). Admins, Administrative staff and Case Managers add the rooms under **Set Up Rooms**; all staff can assign beds.
+
+- Drag an In House Resident onto a bed. On a touch screen, tap the resident and then the bed. Dropping onto a taken bed offers to swap the two.
+- Flag a resident as in **Isolation** or **Quarantine**, and set rooms aside for it. The app warns before mixing flagged and unflagged residents, or men and women, in one room. The audit log records any warning that was overridden.
+- A resident who is archived, transferred or no longer In House gives up their bed automatically. Past assignments are kept.
+
+**Printable rosters** (buttons on the same page). Each opens the print window with the latest data:
+
+- **Fire Drill**: everyone expected in the building, with tick boxes: residents by room, staff and others scanned Onsite, and visitors signed in.
+- **Headcount**: residents by room and bed, with what the scans say. Also on the count sheet.
+- **24-Hour Headcount**: the same list with a column for each of the site's scheduled count times.
+
+Paper sheets don't replace the count in the app: enter each count under Accountability. Rosters show isolation and quarantine flags but never the reason.
+
+**Visitor Log** (*Visitor Log* tab, `/accountability/visitors`). Sign visitors to In House Residents in and out: who they are, who they're seeing and which ID was checked (its number isn't kept). Entries can't be edited or deleted; the admin can void one with a reason and export the log as CSV. Visiting a resident in isolation or quarantine has to be confirmed.
+
 **Unaccounted resident cases.** Marking a resident Unaccounted opens a case. Cases can also be opened with **Report unaccounted** on an overdue ETA Log entry, or by hand from the Accountability page.
 
 - Opening a case files an incident report (Absconding / unaccounted for, High severity) and adds a Log Book entry.
@@ -357,7 +373,7 @@ These controls follow common practice for systems that hold information about pe
 
 **System-use notice.** Each sign-in page shows a Privacy Act notice that must be accepted. Change the wording with `LOGIN_BANNER`.
 
-**Audit log.** **Audit Log** in the top bar lists every sign-in, failed sign-in, lockout, sign-out, password change, account change, record created, changed or voided, site change and export. Each entry has who, when, the client address, the site and the details (before and after values for changes). You can filter and export it to CSV.
+**Audit log.** **Audit Log** in the top bar lists every sign-in, failed sign-in, lockout, sign-out, password change, account change, record created, changed or voided, site change and export. It also records who viewed BA/UA results, medication records and reports (once per 10 minutes for the same page). Each entry has who, when, the client address, the site and the details (before and after values for changes). You can filter and export it to CSV.
 
 - The log can't be edited or deleted from the app. Database triggers refuse any change to an existing entry.
 - Each entry carries a SHA-256 fingerprint chained to the one before it. **Verify integrity** recomputes the chain and reports the first entry that doesn't match, which detects edits made directly to the database file.

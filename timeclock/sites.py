@@ -212,9 +212,11 @@ def register(app, admin_required):
                     flash("You need at least one site.", "error")
                 elif db.execute("""SELECT (SELECT COUNT(*) FROM logbook WHERE location_id = :s)
                                         + (SELECT COUNT(*) FROM incidents WHERE location_id = :s)
+                                        + (SELECT COUNT(*) FROM rooms WHERE location_id = :s)
+                                        + (SELECT COUNT(*) FROM visitor_log WHERE location_id = :s)
                                         + (SELECT COUNT(*) FROM punches WHERE location_id = :s)""",
                                 {"s": site_id}).fetchone()[0]:
-                    flash("This site has records (scans, Log Book or incident reports), so it can't be deleted. "
+                    flash("This site has records (scans, rooms, visits, Log Book or incident reports), so it can't be deleted. "
                           "Untick Active instead.", "error")
                 else:
                     db.execute("UPDATE unknown_scans SET location_id = NULL WHERE location_id = ?", (site_id,))

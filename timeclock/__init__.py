@@ -12,8 +12,8 @@ from functools import wraps
 from flask import (Flask, Response, abort, current_app, flash, jsonify, make_response, redirect,
                    render_template, request, session, url_for)
 
-from . import accountability, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
-from .security import audit, actor_name, hash_password
+from . import accountability, beds, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications, visitors
+from .security import audit, audit_seen, actor_name, hash_password
 from .sites import current_staff as _current_staff
 from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
 from .db import (check_reg, live_version, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
@@ -117,6 +117,8 @@ def create_app(test_config=None):
     with app.app_context():
         people.migrate(get_db())
         kiosks.migrate(get_db())
+        beds.migrate(get_db())
+        visitors.migrate(get_db())
         get_db().commit()
     call_log.migrate(app)
     with app.app_context():
@@ -294,6 +296,7 @@ def create_app(test_config=None):
         kind = request.args.get("type", "")
         if kind != "scan" and kind not in SECONDARY_TYPES:
             kind = ""
+        audit_seen("tests_viewed", "staff_log", "", {"employee_id": emp_id, "start": start, "end": end})
         # Scans and searches (vehicle searches, pat downs, bag checks) as one list, newest first.
         entries = []
         if kind in ("", "scan"):
@@ -369,6 +372,7 @@ def create_app(test_config=None):
             abort(404)
         sites.require(p["home_site"])
         day = p["ts"][:10]
+        audit_seen("tests_viewed", "punches", punch_id, {"employee_id": p["employee_id"]}, site_id=p["home_site"])
         embed = request.args.get("embed") == "1"
         resp = make_response(render_template(
             "checkin.html", p=p, embed=embed,
@@ -708,7 +712,10 @@ def create_app(test_config=None):
                             + (SELECT COUNT(*) FROM religious_requests WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM itineraries WHERE employee_id = :e)
                             + (SELECT COUNT(*) FROM hd_plans WHERE employee_id = :e)
-                            + (SELECT COUNT(*) FROM travel_log WHERE employee_id = :e)""",
+                            + (SELECT COUNT(*) FROM travel_log WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM bed_assignments WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM isolation_flags WHERE employee_id = :e)
+                            + (SELECT COUNT(*) FROM visitor_log WHERE employee_id = :e)""",
                     {"e": emp_id}).fetchone()[0]
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
@@ -813,6 +820,7 @@ def create_app(test_config=None):
         results = _results_filter()
         if not (emp_id or start or end or cat):
             start = end = now().strftime("%Y-%m-%d")
+        audit_seen("tests_viewed", "punches", "", {"employee_id": emp_id, "start": start, "end": end})
         return render_template(
             "admin/logs.html",
             punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results,
@@ -922,6 +930,8 @@ def create_app(test_config=None):
     incidents.register(app, staff_required, _current_staff)
     accountability.register(app, staff_required, _current_staff)
     call_log.register(app, staff_required, admin_required)
+    beds.register(app, staff_required, _current_staff)
+    visitors.register(app, staff_required, admin_required)
     reports.register(app, _current_staff)
     medications.register(app, staff_required, _current_staff)
     mar.register(app, staff_required, _current_staff)

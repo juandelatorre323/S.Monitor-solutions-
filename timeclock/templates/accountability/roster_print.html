@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · {{ site.name }}</title>
+<style>
+  body { font: 12px/1.35 Arial, Helvetica, sans-serif; max-width: 10in; margin: .3in auto; padding: 0 14px; color: #000; background: #fff; }
+  h1 { font-size: 18px; margin: 0; } h2 { font-size: 14px; margin: 14px 0 4px; }
+  .sub { margin: 2px 0 8px; }
+  .lines { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 8px 0; }
+  .lines span { flex: 1 1 180px; border-bottom: 1px solid #000; padding-bottom: 1px; }
+  .totals { font-size: 14px; font-weight: bold; border: 2px solid #000; padding: 5px 8px; margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  thead { display: table-header-group; } tr { break-inside: avoid; }
+  th, td { border: 1px solid #000; padding: 3px 5px; text-align: left; vertical-align: middle; height: 22px; }
+  th, th.box { background: #e6e6e6; font-size: 11px; }
+  .box { text-align: center; width: 58px; font-size: 17px; }
+  .slim { width: 52px; text-align: center; }
+  .flag { border: 1px solid #000; padding: 0 3px; font-weight: bold; font-size: 10px; white-space: nowrap; }
+  button { font: inherit; padding: 6px 14px; }
+  @media print { .screen { display: none; } body { margin: 0; padding: 0; max-width: none; }
+    @page { margin: .4in; {% if kind == 'day' %}size: landscape;{% endif %} } }
+</style>
+</head>
+<body>
+<p class="screen"><button onclick="window.print()">Print</button></p>
+<h1>{{ title }} · {{ site.name }}</h1>
+<p class="sub">{{ company }} · Printed {{ printed_at|dt }} by {{ printed_by }}</p>
+{% macro who(r) %}<strong>{{ r.name }}</strong>{% if r.reg_no %} <small>{{ r.reg_no }}</small>{% endif %}{% if r.flag %} <span class="flag">{{ isolation_labels[r.flag]|upper }}</span>{% endif %}{% endmacro %}
+{% macro room(r) %}{{ r.room or '—' }}{% endmacro %}
+
+{% if kind == 'fire' %}
+<div class="totals">Expected In The Building: {{ here|length + others|length + visitors|length }}
+  ({{ here|length }} residents{% if others %}, {{ others|length }} staff and others{% endif %}{% if visitors %}, {{ visitors|length }} visitor{{ 's' if visitors|length != 1 }}{% endif %})</div>
+<div class="lines"><span>Alarm at:</span><span>Everyone out at:</span><span>All clear at:</span><span>Weather:</span><span>Drill / Real:</span></div>
+<h2>Residents ({{ here|length }})</h2>
+<table><thead><tr><th>Room</th><th class="slim">Bed</th><th>Name</th><th class="box">Out</th><th>Notes</th></tr></thead>
+  {% for r in here %}<tr><td>{{ room(r) }}</td><td class="slim">{{ r.bed or '—' }}</td><td>{{ who(r) }}</td><td class="box">☐</td>
+    <td>{% if r.system == 'none' %}No scans yet: may not be in the building{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5">None</td></tr>{% endfor %}</table>
+<h2>Staff And Others ({{ others|length }})</h2>
+<table><thead><tr><th>Name</th><th>Who</th><th class="box">Out</th><th>Notes</th></tr></thead>
+  {% for r in others %}<tr><td><strong>{{ r.name }}</strong></td><td>{{ labels.get(r.category, r.category) }}</td><td class="box">☐</td><td></td></tr>
+  {% else %}<tr><td colspan="4">No one else has scanned Onsite. Add any staff on duty by hand.</td></tr>{% endfor %}</table>
+<h2>Visitors ({{ visitors|length }})</h2>
+<table><thead><tr><th>Name</th><th>Visiting</th><th>Arrived</th><th class="box">Out</th></tr></thead>
+  {% for v in visitors %}<tr><td><strong>{{ v.visitor }}</strong></td><td>{{ v.name }}</td><td>{{ v.arrived_at|dt('hm') }}</td><td class="box">☐</td></tr>
+  {% else %}<tr><td colspan="4">None signed in</td></tr>{% endfor %}</table>
+{% if away %}<h2>Not In The Building ({{ away|length }})</h2>
+<p>{% for r in away %}{{ r.name }}{% if r.system == 'other_site' %} (other site){% endif %}{{ '; ' if not loop.last }}{% endfor %}</p>{% endif %}
+<div class="lines"><span>Total accounted for:</span><span>Missing:</span></div>
+<div class="lines"><span>Conducted by:</span><span>Signature:</span></div>
+
+{% elif kind == 'count' %}
+<div class="totals">Residents: {{ rows|length }} · Scans say {{ here|length }} should be here, {{ away|length }} away</div>
+<div class="lines"><span>Count started:</span><span>Count finished:</span></div>
+<table><thead><tr><th>Room</th><th class="slim">Bed</th><th>Resident</th><th>Scans Say</th><th class="box">Present</th><th class="box">Out, OK</th><th class="box">Missing</th><th>Notes</th></tr></thead>
+  {% for r in rows %}<tr><td>{{ room(r) }}</td><td class="slim">{{ r.bed or '—' }}</td><td>{{ who(r) }}</td>
+    <td>{{ system_labels[r.system] }}{% if r.system == 'offsite' and r.eta %}, due {{ r.eta|dt('hm') }}{% endif %}{% if r.overdue %} <span class="flag">OVERDUE</span>{% endif %}</td>
+    <td class="box">☐</td><td class="box">☐</td><td class="box">☐</td><td></td></tr>
+  {% else %}<tr><td colspan="8">No active In House Residents</td></tr>{% endfor %}</table>
+<div class="lines"><span>Present:</span><span>Out, authorized:</span><span>Missing:</span></div>
+<div class="lines"><span>Counted by:</span><span>Signature:</span></div>
+<p>Look at each resident in person. Then enter this count in Accountability so it's on record and anyone missing is reported.</p>
+
+{% else %}
+<div class="lines"><span>Date:</span></div>
+<p>P = present · O = out, authorized · M = missing. Look at each resident in person, and enter each count in Accountability.</p>
+<table><thead><tr><th>Room</th><th class="slim">Bed</th><th>Resident</th>{% for t in times %}<th class="slim">{{ t }}</th>{% endfor %}</tr></thead>
+  {% for r in rows %}<tr><td>{{ room(r) }}</td><td class="slim">{{ r.bed or '—' }}</td><td>{{ who(r) }}</td>{% for t in times %}<td></td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="{{ 3 + times|length }}">No active In House Residents</td></tr>{% endfor %}
+  {% for label in ('Total present', 'Time done', 'Initials') %}<tr><th colspan="3">{{ label }}</th>{% for t in times %}<td></td>{% endfor %}</tr>{% endfor %}</table>
+{% endif %}
+{% if auto %}<script>window.addEventListener("load", function () { window.print(); });</script>{% endif %}
+</body>
+</html>
