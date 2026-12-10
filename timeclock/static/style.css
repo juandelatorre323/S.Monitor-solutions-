@@ -514,3 +514,9 @@ fieldset.searched-by { border: 0; padding: 0; margin: 0; display: flex; flex-wra
 fieldset.searched-by legend { width: 100%; }
 /* Hidden form parts stay hidden even where a layout rule sets display. */
 [hidden] { display: none !important; }
+
+/* Search box beside dropdowns of names */
+.name-pick { display: flex; gap: .4rem; align-items: stretch; width: 100%; }
+.name-pick .name-search { flex: 0 1 11rem; min-width: 7rem; }
+.name-pick select { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 560px) { .name-pick { flex-direction: column; } .name-pick .name-search { flex-basis: auto; } }

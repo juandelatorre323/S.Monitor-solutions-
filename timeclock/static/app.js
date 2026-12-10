@@ -177,3 +177,58 @@ function setUpAlertBar() {
   timer = setInterval(poll, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
 })();
+
+// A search box beside every dropdown of people's names. Typing narrows the dropdown to the names
+// that match (any part of the name, ignoring case and accents); Enter picks the first match.
+// Options are removed and put back rather than hidden, because iPhones ignore hidden options.
+(function () {
+  const PEOPLE = 'select[name="employee_id"], select[name="employee"], select[name="emp"], ' +
+                 'select[name="verifier_id"], select[data-name-search]';
+  const fold = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+  function enhance(select) {
+    if (select.dataset.nameSearchReady || select.closest(".name-pick")) return;
+    select.dataset.nameSearchReady = "1";
+    const all = [...select.options];                 // every option, in the original order
+    const input = document.createElement("input");
+    input.type = "search";
+    input.className = "name-search";
+    input.placeholder = "Search names…";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Search the names in this list");
+    if (select.disabled) input.disabled = true;
+    const wrap = document.createElement("span");
+    wrap.className = "name-pick";
+    select.before(wrap);
+    wrap.append(input, select);
+
+    input.addEventListener("input", () => {
+      const q = fold(input.value.trim());
+      const chosen = select.value;
+      // Keep blank "Choose…/All" options; show the names that match.
+      const keep = all.filter((o) => !q || o.value === "" || fold(o.textContent).includes(q));
+      select.replaceChildren(...keep);
+      if (keep.some((o) => o.value === chosen)) select.value = chosen;
+      else {
+        const first = keep.find((o) => o.value !== "");
+        select.value = first ? first.value : (keep[0] ? keep[0].value : "");
+      }
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();                           // don't submit the form from the search box
+      const first = [...select.options].find((o) => o.value !== "");
+      if (first) {
+        select.value = first.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));   // e.g. lists that load on change
+      }
+    });
+    // Clearing the search puts every name back, keeping the choice.
+    input.addEventListener("search", () => { if (!input.value) input.dispatchEvent(new Event("input")); });
+  }
+
+  function run(root) { root.querySelectorAll(PEOPLE).forEach(enhance); }
+  run(document);
+  document.addEventListener("live:updated", () => run(document));
+  window.nameSearch = run;                          // for parts of pages added later
+})();
