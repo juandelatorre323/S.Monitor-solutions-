@@ -70,6 +70,7 @@ ACTIONS = {
     "logbook_added": "Log Book entry", "logbook_result": "Log Book result", "logbook_voided": "Log Book entry voided",
     "incident_filed": "Incident filed", "incident_addendum": "Incident addendum", "incident_reviewed": "Incident reviewed",
     "site_created": "Site created", "site_updated": "Site updated", "site_deleted": "Site deleted",
+    "kiosk_approved": "Kiosk approved", "kiosk_removed": "Kiosk removed",
     "export": "Data exported", "audit_verified": "Audit log verified",
     "count_completed": "Headcount completed", "case_opened": "Unaccounted case opened",
     "case_step": "Unaccounted case step recorded", "case_escape": "Escape reported",

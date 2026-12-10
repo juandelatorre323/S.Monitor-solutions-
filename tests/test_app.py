@@ -81,7 +81,13 @@ def test_api_scan_endpoint(client, app):
     add_emp(app, "Ana", "XYZ")
     r = client.post("/api/scan", json={"uid": "xyz"})
     assert r.status_code == 200 and r.json["status"] == "in" and r.json["name"] == "Ana"
+    # names are hidden from anyone who isn't signed in or at an approved kiosk
+    r = client.get("/api/present")
+    assert r.status_code == 403 and "Ana" not in r.get_data(as_text=True)
+    assert "Names are hidden" in client.get("/").get_data(as_text=True)
+    login(client)
     assert client.get("/api/present").json[0]["name"] == "Ana"
+    assert "Names are hidden" not in client.get("/").get_data(as_text=True)
     assert client.post("/api/scan", json={"uid": ""}).status_code == 400
 
 
@@ -968,12 +974,15 @@ def test_multi_site(client, app):
     anon.post("/api/scan", json={"uid": "S1", "site": "downtown"})      # Sue visits Downtown
     with app.app_context():
         assert [r[0] for r in get_db().execute("SELECT location_id FROM punches ORDER BY id")] == [2, 1, 2]
-    assert sorted(p["name"] for p in anon.get("/api/present?site=downtown").json) == ["Rex", "Sue"]
-    assert [p["name"] for p in anon.get("/api/present?site=main").json] == ["Ivy"]
+    assert sorted(p["name"] for p in client.get("/api/present?site=downtown").json) == ["Rex", "Sue"]
+    assert [p["name"] for p in client.get("/api/present?site=main").json] == ["Ivy"]
 
     sue, _ = staff_login(app, "sue", STAFF_PW)
     dee, _ = staff_login(app, "dee", STAFF_PW)
     st_sue, st_dee = csrf_from(sue, "/staff"), csrf_from(dee, "/staff")
+    # signed-in staff see who's onsite at their own site only
+    assert sue.get("/api/present?site=main").status_code == 200
+    assert sue.get("/api/present?site=downtown").status_code == 403
 
     # Staff Log: each sees only their own site's people (Sue's own scan still shows at her site)
     html = sue.get("/staff").get_data(as_text=True)
@@ -2647,3 +2656,64 @@ def test_in_house_call_log(client, app):
                                                    "purpose": "Other", "result": "UNVERIFIED"})
     assert r.headers["Location"].endswith(url)
     assert app.test_client().get(url).status_code == 302
+
+
+def test_scans_only_from_approved_kiosks(client, app):
+    token = login(client)
+    for name, uid in [("Ivy", "IVY1"), ("Hal", "HAL1")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": "in_house_resident", "csrf": token})
+    client.post("/admin/locations", data={"name": "North", "code": "north", "csrf": token})
+    with app.app_context():
+        main = get_db().execute("SELECT code FROM locations WHERE id = 1").fetchone()[0]
+    assert "No kiosk is approved yet" in client.get("/admin").get_data(as_text=True)
+    phone, kiosk = app.test_client(), app.test_client()
+    assert phone.post("/admin/kiosks", data={"name": "Mine", "location_id": 1}).status_code in (302, 400)   # admins only
+    assert phone.get("/admin/kiosks").status_code == 302
+    r = phone.post("/api/scan", json={"uid": "HAL1"})
+    assert r.status_code == 200                                       # not limited until a kiosk is approved
+
+    # the admin approves the kiosk's browser
+    with kiosk.session_transaction() as s, client.session_transaction() as mine:
+        s.update(mine)
+    r = kiosk.post("/admin/kiosks", data={"name": "Front Desk", "location_id": 1, "csrf": token})
+    cookie = r.headers["Set-Cookie"] if "kiosk_device" in r.headers["Set-Cookie"] else " ".join(r.headers.getlist("Set-Cookie"))
+    assert "kiosk_device=" in cookie and "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    device = kiosk.get_cookie("kiosk_device").value
+    with app.app_context():
+        assert device not in str([tuple(x) for x in get_db().execute("SELECT * FROM kiosk_devices")])     # only its hash
+    with kiosk.session_transaction() as s:
+        s.clear()
+    assert "No kiosk is approved yet" not in client.get("/admin").get_data(as_text=True)
+
+    # it works there, signed out; nowhere else, not even for a signed-in admin
+    r = kiosk.post("/api/scan", json={"uid": "IVY1", "site": main})
+    assert r.status_code == 200 and r.json["status"] == "in"
+    assert kiosk.post("/api/scan", json={"uid": "IVY1"}).json["site"] == "Main Site"
+    assert kiosk.post("/api/scan", json={"uid": "IVY1", "site": "north"}).status_code == 401
+    for c in (phone, client):
+        r = c.post("/api/scan", json={"uid": "IVY1", "site": main})
+        assert r.status_code == 401 and "name" not in r.json
+    phone.set_cookie("kiosk_device", "guess")
+    assert phone.post("/api/scan", json={"uid": "IVY1"}).status_code == 401
+    assert "Scanning Is Off Here" in phone.get("/kiosk/" + main).get_data(as_text=True)
+    # names show on the kiosk, for its own site only, and nowhere else
+    assert [p["name"] for p in kiosk.get("/api/present?site=" + main).json] == ["Hal", "Ivy"]
+    assert kiosk.get("/api/present").json == kiosk.get("/api/present?site=" + main).json
+    assert kiosk.get("/api/present?site=north").status_code == 403
+    assert phone.get("/api/present?site=" + main).status_code == phone.get("/api/present").status_code == 403
+    html = kiosk.get("/").get_data(as_text=True)                       # goes straight to its own site
+    assert "window.CAN_SCAN = true" in html and 'id="scan-form"' not in html
+
+    # removing it stops it, and doesn't open scans up again
+    client.post("/admin/kiosks/1/remove", data={"csrf": token})
+    assert kiosk.post("/api/scan", json={"uid": "IVY1"}).status_code == 401
+    assert phone.post("/api/scan", json={"uid": "IVY1"}).status_code == 401
+    with app.app_context():
+        acts = [x[0] for x in get_db().execute("SELECT action FROM audit_log")]
+    assert "kiosk_approved" in acts and "kiosk_removed" in acts
+
+
+def test_scan_key_is_not_on_the_kiosk_page(client, app):
+    app.config["SCAN_API_KEY"] = "s3cret-key"
+    html = client.get("/").get_data(as_text=True)
+    assert "s3cret-key" not in html and "window.CAN_SCAN = false" in html

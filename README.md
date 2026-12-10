@@ -18,6 +18,9 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **The admin sees every site.** A site switcher in the top bar narrows every page (dashboard, employees, logs, exports and so on) to one site. With *All sites* selected, the dashboard shows a per-site summary (onsite now, active people, residents overdue, kiosk link), and new Log Book entries and incident reports ask which site they're for.
   - **One kiosk link per site:** for example `/kiosk/downtown`. Open it on that site's kiosk and bookmark it. Each scan records the site it was made at, so a staff member visiting another site shows in that site's *Onsite now* list, and in exports as *scanned_at_site*. The overdue alert on a kiosk lists that site's residents only. With one active site, `/` is its kiosk. With several, `/` asks which site the kiosk is at.
   - **Transferring someone to another site:** on their Edit page, use **Transfer To Another Site** and give a reason. From then on they belong to the new site. Their past scans and log entries stay with the site where they happened. Each transfer is listed under **Site History** and in the audit log of both sites. A person's site can only be changed this way, so every move is on record.
+  - **Approved kiosks only:** badge scans are only accepted from devices an admin has approved, so residents can't sign in or out from their own phones. On the kiosk itself, sign in as an admin, open **Sites → Kiosks**, name the kiosk, pick its site and click **Approve This Device**; then log out. The limit turns on with the first approval, and the dashboard shows a warning until then. Approval is tied to that browser and web address: clearing its cookies, or switching browser or address, means approving again. Remove a lost or retired kiosk on the same page. Approvals and removals are in the audit log.
+  - **Names are hidden elsewhere:** the kiosk page's *Onsite Now* list shows only on approved kiosks, or when staff or an admin are signed in. Everyone else sees no names.
+  - **Badges can't be typed in:** the kiosk has no tag field. It only accepts input that arrives at badge reader speed, and refuses numbers typed by hand.
   - **Back to the kiosk when left idle:** opening the kiosk marks that browser tab as a kiosk. If someone in that tab goes on to another page, such as Staff Sign In, Admin or the Staff Log, and walks away, the page goes back to the kiosk after 2 minutes with nobody touching it. A countdown shows for the last 15 seconds; a tap keeps the page open. Staying signed in is unchanged. Other tabs and computers aren't affected. Change the time with `KIOSK_IDLE_SECONDS` (0 turns it off).
   - **Deactivating or deleting a site:** unticking *Active* takes its kiosk offline. A site can only be deleted while nobody belongs to it and it has no records.
 - **Register numbers (Reg. #)** for residents: each In House or Home Detention Resident's federal register number is kept on their record.
@@ -209,7 +212,7 @@ Set these as environment variables:
 | `ADMIN_PASSWORD` | `admin` | One-time setup key for creating the first admin account. It can't be used to sign in once an admin exists. **Change it.** |
 | `ADMIN_PASSWORD_2` | (none) | An optional second setup key. Either key can create the first admin account. |
 | `DEBOUNCE_SECONDS` | `10` | Ignore repeat scans of the same tag within this window |
-| `SCAN_API_KEY` | *(empty)* | If set, `/api/scan` requires the header `X-Scan-Key`. The kiosk page sends it automatically. |
+| `SCAN_API_KEY` | *(empty)* | Lets readers that don't use the kiosk page (`reader_bridge.py`) send scans, with the header `X-Scan-Key`. Needed for them once scans are limited to approved kiosks; setting it also turns that limit on. It's never sent to the kiosk page. |
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
 | `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |
@@ -242,6 +245,8 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 
 ## API
 
+Scans are accepted from approved kiosks, or with the `X-Scan-Key` header (see `SCAN_API_KEY`).
+
 `POST /api/scan` with `{"uid": "04A32F9C", "site": "downtown"}` (JSON or form). `site` is the kiosk code of the site where the scan happened. Without it, the scan is recorded at the person's own site. It returns:
 
 ```json
@@ -250,7 +255,7 @@ All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps
 
 Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `status` is one of `in`, `out` (includes `shift_seconds`), `duplicate`, `unknown`, `inactive` or `invalid`.
 
-`GET /api/present?site=downtown` lists the people currently onsite at that site (all sites if `site` is left out).
+`GET /api/present?site=downtown` lists the people currently onsite at that site (all sites if `site` is left out). It only answers approved kiosks and people who are signed in.
 
 ## Resident accountability
 

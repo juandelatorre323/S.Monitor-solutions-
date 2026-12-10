@@ -21,15 +21,18 @@
   <div id="card" class="scan-card idle" aria-live="assertive">
     <div class="scan-icon">◎</div>
     <div id="card-cat" class="scan-cat" hidden></div>
+    {% if can_scan %}
     <div id="card-title" class="scan-title">Scan Badge</div>
     <div id="card-sub" class="scan-sub">Hold Your RFID Badge To The Reader To Go Onsite Or Offsite</div>
+    {% else %}
+    <div id="card-title" class="scan-title">Scanning Is Off Here</div>
+    <div id="card-sub" class="scan-sub">This Device Isn't An Approved Kiosk. Scan Your Badge At The Kiosk.</div>
+    {% endif %}
     <div id="card-alert" class="card-alert" hidden></div>
   </div>
 
-  <form id="scan-form" class="manual" autocomplete="off">
-    <input id="uid" name="uid" placeholder="Tag ID (Reader Types Here)" aria-label="Tag ID">
-    <button>Submit</button>
-  </form>
+  {# Only holds the keyboard focus for the badge reader (kiosk.js). Nothing can be typed or pasted in it. #}
+  <input id="uid" class="scan-focus" readonly tabindex="-1" aria-hidden="true">
 </section>
 
 {# A resident's check-in (BA/UA and Secondary Log), opened when they scan in while staff are signed in here. #}
@@ -42,10 +45,16 @@
 </div>
 
 <aside class="kiosk-right">
+  {% if can_see %}
   <h2>Onsite Now <span id="present-count" class="pill">0</span></h2>
   <ul id="present" class="present"></ul>
+  {% else %}
+  <h2>Onsite Now</h2>
+  <p class="muted">Names are hidden on this device. They show on approved kiosks, or when staff are signed in.</p>
+  {% endif %}
   <div class="admin-link">
     <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
+    {% if is_admin %}<a href="{{ url_for('kiosk_devices') }}">Kiosks</a> ·{% endif %}
     {% if overdue_alert %}<span class="monitor-on">Overdue Alerts On</span> ·
     {% else %}<a href="{{ url_for('staff_login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Staff Sign In</a> ·{% endif %}
     <a href="{{ url_for('dashboard') }}">Admin</a>
@@ -55,9 +64,9 @@
 <script>
   window.SITE = {{ site.code|tojson }};
   window.SCAN_URL = "{{ url_for('api_scan') }}";
-  window.PRESENT_URL = {{ url_for('api_present', site=site.code)|tojson }};
-  window.SCAN_KEY = {{ scan_key|tojson }};
+  window.PRESENT_URL = {{ (url_for('api_present', site=site.code) if can_see else '')|tojson }};
+  window.CAN_SCAN = {{ can_scan|tojson }};
   window.OVERDUE_URL = {{ (url_for('api_overdue', site=site.code) if overdue_alert else '')|tojson }};
 </script>
-<script src="{{ url_for('static', filename='kiosk.js', v='20261208') }}"></script>
+<script src="{{ url_for('static', filename='kiosk.js', v='20261210b') }}"></script>
 {% endblock %}

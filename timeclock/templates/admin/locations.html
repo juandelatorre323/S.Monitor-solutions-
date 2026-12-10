@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Sites{% endblock %}
 {% block content %}
-<h1>Sites</h1>
+<div class="row space-between">
+  <h1>Sites</h1>
+  <a class="btn" href="{{ url_for('kiosk_devices') }}">Kiosks</a>
+</div>
 <p class="muted">Every person belongs to one site. Staff only see their own site's people and records. You see every
   site, or pick one with the site switcher at the top. Each site has its own kiosk link: open it on that site's
   kiosk tablet or computer and bookmark it.</p>

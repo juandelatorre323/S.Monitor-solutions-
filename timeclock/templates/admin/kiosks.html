@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Kiosks{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('locations') }}">← Sites</a></p>
+<h1>Kiosks</h1>
+<p class="muted">Badge scans are only accepted from kiosks approved here, so nobody can sign in or out from their own
+  phone or computer.</p>
+{% if not scans_limited() %}
+<div class="flash error">No kiosk is approved yet, so any device can still send badge scans. Approving the first kiosk turns the limit on.
+  Every other kiosk then needs approving too.</div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ 'Approve This Device Again' if this else 'Approve This Device' }}</h2>
+  {% if this %}<p><span class="tag in">Approved</span> This device is <strong>{{ this.name }}</strong>.</p>{% endif %}
+  <p class="muted">Only do this on the kiosk itself, in the browser and at the web address the kiosk uses. Never approve
+    a phone or computer a resident can take away. Log out when you're done.</p>
+  <form method="post" class="row" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="grow">Kiosk Name <input name="name" required maxlength="60" placeholder="e.g. Front Desk"></label>
+    <label>Site
+      <select name="location_id" required>
+        {% for s in sites %}<option value="{{ s.id }}" {% if this and this.location_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="primary">Approve This Device</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Approved Kiosks</h2>
+  <table>
+    <tr><th>Kiosk</th><th>Site</th><th>Approved</th><th>Status</th><th></th></tr>
+    {% for k in rows %}
+    <tr class="{{ 'inactive' if k.removed_at }}">
+      <td><strong>{{ k.name }}</strong></td>
+      <td>{{ k.site or '—' }}</td>
+      <td>{{ k.approved_by }}<br><small class="muted">{{ k.approved_at|dt }}</small></td>
+      <td>{% if k.removed_at %}<span class="tag off">Removed</span><br><small class="muted">{{ k.removed_by }} · {{ k.removed_at|dt('hm') }}</small>
+          {% elif not k.site_active %}<span class="tag off">Site Inactive</span>
+          {% else %}<span class="tag in">Approved</span>{% endif %}</td>
+      <td class="actions">{% if not k.removed_at %}
+        <form method="post" action="{{ url_for('kiosk_remove', kiosk_id=k.id) }}" class="inline"
+              onsubmit="return confirm('Stop this kiosk from taking scans?');">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="danger small">Remove</button>
+        </form>{% endif %}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No kiosks approved yet.</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endblock %}

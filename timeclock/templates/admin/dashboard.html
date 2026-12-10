@@ -2,6 +2,10 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <h1>Dashboard{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
+{% if not scans_limited() %}
+<div class="flash error">No kiosk is approved yet, so anyone can send badge scans from any device.
+  <a href="{{ url_for('kiosk_devices') }}">Approve the kiosk</a>: open this page on the kiosk itself.</div>
+{% endif %}
 
 {% if site_summary and site_summary|length > 1 %}
 <section class="card">

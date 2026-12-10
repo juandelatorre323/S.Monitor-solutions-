@@ -1,8 +1,8 @@
-// Kiosk page. Most USB RFID readers act as a keyboard: they "type" the tag ID
-// and press Enter. We keep the input focused so every scan lands in it.
+// Kiosk page. Most USB RFID readers act as a keyboard: they "type" the tag ID and press Enter,
+// far faster than a person can. Only such bursts count as a scan; numbers typed by hand are refused.
+// The server also refuses scans from any device an admin hasn't approved (kiosks.py).
 (function () {
   const input = document.getElementById("uid");
-  const form = document.getElementById("scan-form");
   const card = document.getElementById("card");
   const title = document.getElementById("card-title");
   const sub = document.getElementById("card-sub");
@@ -86,8 +86,10 @@
     cat.textContent = (r && r.category_label) || "";
     showOverdue(r && r.overdue);
     clearTimeout(resetTimer);
-    resetTimer = setTimeout(() => show("idle", "Scan Badge",
-      "Hold Your RFID Badge To The Reader To Go Onsite Or Offsite"), holdMs || 5000);
+    resetTimer = setTimeout(() => window.CAN_SCAN
+      ? show("idle", "Scan Badge", "Hold Your RFID Badge To The Reader To Go Onsite Or Offsite")
+      : show("idle", "Scanning Is Off Here", "This Device Isn't An Approved Kiosk. Scan Your Badge At The Kiosk."),
+      holdMs || 5000);
   }
 
   function beep(ok) {
@@ -102,11 +104,10 @@
   }
 
   async function scan(uid) {
-    if (!uid || busy) return;
+    if (!uid || busy || !window.CAN_SCAN) return;
     busy = true;
     try {
       const headers = { "Content-Type": "application/json" };
-      if (window.SCAN_KEY) headers["X-Scan-Key"] = window.SCAN_KEY;
       const res = await fetch(window.SCAN_URL, { method: "POST", headers, body: JSON.stringify({ uid, site: window.SITE }) });
       const r = await res.json();
       switch (r.status) {
@@ -166,8 +167,11 @@
   }
 
   async function loadPresent() {
+    if (!window.PRESENT_URL) return;             // names are hidden on this device
     try {
-      const list = await (await fetch(window.PRESENT_URL)).json();
+      const res = await fetch(window.PRESENT_URL);
+      if (res.status === 403) { location.reload(); return; }   // signed out, or no longer an approved kiosk
+      const list = await res.json();
       document.getElementById("present-count").textContent = list.length;
       const ul = document.getElementById("present");
       ul.innerHTML = "";
@@ -187,17 +191,32 @@
     } catch (e) { /* ignore, retry on next poll */ }
   }
 
-  form.addEventListener("submit", (e) => {
+  // Badge reader input: a burst of at least MIN_LENGTH keys, none more than MAX_GAP ms apart,
+  // ending in Enter. A pause of a second starts over, so a stray key can't spoil the next scan.
+  const MAX_GAP = 100, RESET_GAP = 1000, MIN_LENGTH = 4;
+  let buf = "", byHand = false, lastKey = 0;
+  document.addEventListener("keydown", (e) => {
+    if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key !== "Enter" && e.key.length !== 1) return;      // Shift, arrows, Tab...
+    const gap = e.timeStamp - lastKey;
+    lastKey = e.timeStamp;
+    if (gap > RESET_GAP) { if (e.key !== "Enter") buf = ""; byHand = e.key === "Enter"; }
+    else if (buf && gap > MAX_GAP) byHand = true;
+    if (e.repeat) byHand = true;                               // a key held down
+    if (e.key !== "Enter") { buf = (buf + e.key).slice(-64); return; }
+    if (!buf) return;                                          // Enter on a link or button
     e.preventDefault();
-    const uid = input.value.trim();
-    input.value = "";
-    scan(uid);
+    const uid = buf.trim(), ok = !byHand && uid.length >= MIN_LENGTH;
+    buf = ""; byHand = false; lastKey = 0;
+    if (ok) scan(uid);
+    else if (window.CAN_SCAN) {
+      show("error", "Scan Your Badge", "Badge Numbers Can't Be Typed In"); beep(false);
+    }
   });
 
-  // Keep focus on the input so reader keystrokes are never lost. On a phone or tablet that would
-  // keep popping up the on-screen keyboard, so there the field only takes focus when tapped.
-  const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-  function refocus() { if (!touch && document.activeElement !== input && !typingInPanel()) input.focus(); }
+  // Keep focus on this page (not the check-in panel or a link) so reader keystrokes are never lost.
+  // The field is read-only, so it doesn't pop up the on-screen keyboard on tablets.
+  function refocus() { if (document.activeElement !== input && !typingInPanel()) input.focus({ preventScroll: true }); }
   document.addEventListener("click", (e) => { if (!e.target.closest("a")) refocus(); });
   // Ticking a box in the panel hands the keyboard straight back to the scan field.
   frame.addEventListener("load", () => {

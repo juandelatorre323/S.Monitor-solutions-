@@ -12,7 +12,7 @@ from functools import wraps
 from flask import (Flask, Response, abort, current_app, flash, jsonify, make_response, redirect,
                    render_template, request, session, url_for)
 
-from . import accountability, call_log, clock, eta, homedetention, incidents, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
+from . import accountability, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications
 from .security import audit, actor_name, hash_password
 from .sites import current_staff as _current_staff
 from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
@@ -116,6 +116,7 @@ def create_app(test_config=None):
     init_db(app)
     with app.app_context():
         people.migrate(get_db())
+        kiosks.migrate(get_db())
         get_db().commit()
     call_log.migrate(app)
     with app.app_context():
@@ -191,6 +192,8 @@ def create_app(test_config=None):
         active = sites.all_sites(active_only=True)
         if len(active) == 1:
             return _render_kiosk(active[0])
+        if kiosks.device() is not None:          # an approved kiosk already knows its site
+            return _render_kiosk(sites.get_site(kiosks.device()["location_id"]))
         return render_template("kiosk_sites.html", sites=active)
 
     @app.get("/kiosk/<code>")
@@ -204,15 +207,22 @@ def create_app(test_config=None):
         staff = _current_staff()
         # Overdue banner: the admin, or a Security Monitor / Case Manager from this site.
         alert = eta.can_see_alert(staff) and (session.get("admin") or staff["location_id"] == site["id"])
-        return render_template("kiosk.html", site=site, scan_key=app.config["SCAN_API_KEY"], overdue_alert=alert)
+        # Never send SCAN_API_KEY to the page: anyone on the internet can open it.
+        resp = make_response(render_template("kiosk.html", site=site, overdue_alert=alert,
+                                             can_scan=kiosks.may_scan(site), can_see=kiosks.may_see_names(site)))
+        if kiosks.device() is not None:
+            kiosks.set_cookie(resp, request.cookies[kiosks.COOKIE])      # renew it
+        return resp
 
     @app.post("/api/scan")
     def api_scan():
-        key = app.config["SCAN_API_KEY"]
-        if key and not hmac.compare_digest(key, request.headers.get("X-Scan-Key", "")):
-            return jsonify({"status": "error", "message": "Bad scan key"}), 401
         data = request.get_json(silent=True) or request.form
         site = _kiosk_site(data.get("site") or request.args.get("site"))
+        if not kiosks.may_scan(site):
+            return jsonify({"status": "error", "message": "This device isn't an approved kiosk. "
+                            "Scan your badge at the kiosk."}), 401
+        if site is None and kiosks.device() is not None:
+            site = sites.get_site(kiosks.device()["location_id"])
         result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"],
                                    site_id=site["id"] if site else None)
         # A Security Monitor or Case Manager scanning their own badge sees who is overdue at the
@@ -242,6 +252,12 @@ def create_app(test_config=None):
     @app.get("/api/present")
     def api_present():
         site = _kiosk_site(request.args.get("site"))
+        if site is None:                     # no site named: this kiosk's, or the signed-in person's
+            sid = kiosks.device()["location_id"] if kiosks.device() is not None else sites.current_site_id()
+            site = sites.get_site(sid)
+        # Names only go to approved kiosks and people signed in; site is None for an admin viewing every site.
+        if not (kiosks.may_see_names(site) if site else session.get("admin")):
+            return jsonify({"error": "Sign in, or use an approved kiosk."}), 403
         return jsonify([{"name": r["name"], "since": r["since"], "category": r["category"],
                          "category_label": CATEGORY_LABELS.get(r["category"], r["category"])}
                         for r in clock.currently_in(site["id"] if site else None)])
@@ -897,6 +913,7 @@ def create_app(test_config=None):
                         headers={"Content-Disposition": f"attachment; filename={name}"})
 
     sites.register(app, admin_required)
+    kiosks.register(app, admin_required)
     movement.register(app, staff_required, _current_staff)
     eta.register(app, _current_staff)
     logbook.register(app, staff_required, _current_staff)
