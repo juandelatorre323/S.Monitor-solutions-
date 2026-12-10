@@ -1,5 +1,5 @@
-"""Home Detention (part of Accountability): resident call-ins and security monitor check-ins, with
-location verification. The page is /accountability/home-detention; the old /home-detention redirects.
+"""Home Detention call-ins and security monitor check-ins, with location verification. They are entries
+in the Call Log (call_log.py, /accountability/calls); the old Home Detention addresses redirect there.
 
 Two logs on one page:
   * Call-ins: a Home Detention Resident calls in; staff record where they say they are and
@@ -14,7 +14,7 @@ flags anyone not reached within HD_CONTACT_HOURS or whose last location wasn't v
 import re
 from datetime import datetime, timedelta
 
-from flask import abort, current_app, flash, redirect, render_template, request, session, url_for
+from flask import abort, current_app, flash, redirect, request, session, url_for
 
 from . import sites
 from .security import actor_name, audit
@@ -90,47 +90,22 @@ def summary(people):
 
 def register(app, staff_required, current_staff):
 
-    # Old addresses (bookmarks, open pages) keep working.
-    @app.route("/home-detention", methods=["GET", "POST"])
-    def home_detention_old():
-        query = request.query_string.decode()
-        return redirect(url_for("home_detention") + (f"?{query}" if query else ""),
-                        code=301 if request.method == "GET" else 308)
+    # Old addresses (bookmarks, open pages) keep working: pages go to the Call Log, forms still save.
+    @app.get("/home-detention")
+    @app.get("/accountability/home-detention")
+    def home_detention():
+        args = request.args.to_dict()
+        if args.get("kind"):
+            args["type"] = args.pop("kind")
+        return redirect(url_for("call_log", **args), code=301)
+
+    @app.post("/home-detention")
+    def home_detention_add_old():
+        return redirect(url_for("home_detention_add"), code=308)
 
     @app.post("/home-detention/<int:call_id>/void")
     def home_detention_void_old(call_id):
         return redirect(url_for("home_detention_void", call_id=call_id), code=308)
-
-    @app.get("/accountability/home-detention")
-    @staff_required
-    def home_detention():
-        today = now().strftime("%Y-%m-%d")
-        start = request.args.get("start") or today
-        end = request.args.get("end") or start
-        if end < start:
-            start, end = end, start
-        kind = request.args.get("kind", "")
-        emp_id = request.args.get("employee", type=int)
-        where, args = sites.scope("c.location_id")
-        sql = ["""SELECT c.*, e.name FROM hd_calls c JOIN employees e ON e.id = c.employee_id
-                  WHERE c.ts BETWEEN ? AND ?""" + where]
-        args = [start + "T00:00:00", end + "T23:59:59", *args]
-        if kind in KINDS:
-            sql.append("AND c.kind = ?")
-            args.append(kind)
-        if emp_id:
-            sql.append("AND c.employee_id = ?")
-            args.append(emp_id)
-        sql.append("ORDER BY c.ts DESC, c.id DESC LIMIT 2000")
-        entries = get_db().execute(" ".join(sql), args).fetchall()
-        people = residents()
-        return render_template(
-            "homedetention.html", entries=entries, residents=people, summary=summary(people),
-            kinds=KINDS, methods=METHODS, location_results=LOCATION_RESULTS, contact_results=CONTACT_RESULTS,
-            hours=current_app.config["HD_CONTACT_HOURS"], today=today, now_hm=now().strftime("%H:%M"),
-            f={"start": start, "end": end, "kind": kind, "employee": emp_id},
-            form_kind=request.args.get("new") if request.args.get("new") in KINDS else "call_in",
-            form_employee=request.args.get("resident", type=int))
 
     @app.post("/accountability/home-detention")
     @staff_required
@@ -176,8 +151,8 @@ def register(app, staff_required, current_staff):
         if errors:
             for e in errors:
                 flash(e, "error")
-            return redirect(url_for("home_detention", new=kind if kind in KINDS else None,
-                                    resident=emp_id or None))
+            return redirect(url_for("call_log", new=kind if kind in KINDS else None,
+                                    resident=emp_id or None) + "#call-form")
         if contact == "NO_CONTACT":
             loc_result = "UNVERIFIED"
 
@@ -193,7 +168,7 @@ def register(app, staff_required, current_staff):
               {"kind": kind, "employee_id": emp_id, "ts": ts, "method": method, "location": location,
                "location_result": loc_result, "contact_result": contact}, site_id=site_id)
         flash(f"{KINDS[kind]} logged for {emp['name']}.", "ok")
-        return redirect(url_for("home_detention"))
+        return redirect(url_for("call_log"))
 
     @app.post("/accountability/home-detention/<int:call_id>/void")
     def home_detention_void(call_id):
@@ -212,4 +187,4 @@ def register(app, staff_required, current_staff):
             get_db().commit()
             audit("hd_call_voided", "hd_calls", call_id, {"reason": reason}, site_id=row["location_id"])
             flash("Entry voided. It stays in the log, struck through.", "ok")
-        return redirect(request.referrer or url_for("home_detention"))
+        return redirect(request.referrer or url_for("call_log"))

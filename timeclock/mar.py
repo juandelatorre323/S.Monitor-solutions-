@@ -125,6 +125,16 @@ def overdue(site_id=None):
     return sorted(out, key=lambda x: x["key"])
 
 
+def day_tally(site_id):
+    """How many of today's scheduled doses are recorded, due, late (overdue) and upcoming."""
+    today = now().date()
+    d = f"{today:%Y-%m-%d}"
+    meds = _meds_in_scope(site_id, today)
+    recs = _records([m["id"] for m in meds], d, d + "T23:59:59")
+    states = [s["status"] for m in meds for s in slots(m, today, recs)]
+    return {k: states.count(k) for k in ("recorded", "due", "late", "upcoming")}
+
+
 def register(app, staff_required, current_staff):
 
     app.jinja_env.filters["num"] = lambda x: "" if x is None else f"{x:g}"
@@ -147,9 +157,16 @@ def register(app, staff_required, current_staff):
         sites.require(med["location_id"])
         return med
 
+    # The Med Log used to be its own module at /mar: old links and open forms keep working.
+    @app.route("/mar", methods=["GET", "POST"])
+    @app.route("/mar/<path:rest>", methods=["GET", "POST"])
+    def mar_old(rest=""):
+        query = request.query_string.decode()
+        return redirect("/medications/log" + (f"/{rest}" if rest else "") + (f"?{query}" if query else ""), code=308)
+
     # ---------------------------------------------------------------- the day's doses
 
-    @app.get("/mar")
+    @app.get("/medications/log")
     @staff_required
     def mar():
         try:
@@ -182,7 +199,7 @@ def register(app, staff_required, current_staff):
 
     # ---------------------------------------------------------------- record a dose
 
-    @app.route("/mar/record/<int:med_id>", methods=["GET", "POST"])
+    @app.route("/medications/log/record/<int:med_id>", methods=["GET", "POST"])
     @staff_required
     def mar_record(med_id):
         med = get_med(med_id)
@@ -251,7 +268,7 @@ def register(app, staff_required, current_staff):
                 flash(e, "error")
         return render_template("mar/record.html", med=med, slot=slot, v=v, prn=is_prn(med))
 
-    @app.post("/mar/<int:rec_id>/void")
+    @app.post("/medications/log/<int:rec_id>/void")
     @staff_required
     def mar_void(rec_id):
         rec = get_db().execute("SELECT * FROM med_admin WHERE id = ?", (rec_id,)).fetchone()
@@ -270,12 +287,12 @@ def register(app, staff_required, current_staff):
             audit("mar_voided", "med_admin", rec_id, {"reason": reason, "status": rec["status"],
                                                        "given_at": rec["given_at"]}, site_id=rec["location_id"])
             flash("Entry voided. It stays in the log, struck through. Record the dose again if needed.", "ok")
-        return redirect(request.form.get("next") if (request.form.get("next") or "").startswith("/mar")
+        return redirect(request.form.get("next") if (request.form.get("next") or "").startswith("/medications/log")
                         else url_for("mar", date=rec["given_at"][:10]))
 
     # ---------------------------------------------------------------- one resident's record
 
-    @app.get("/mar/resident/<int:emp_id>")
+    @app.get("/medications/log/resident/<int:emp_id>")
     @staff_required
     def mar_resident(emp_id):
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
@@ -348,7 +365,7 @@ def register(app, staff_required, current_staff):
         sid = sites.current_site_id()
         return [m for m in _meds_in_scope(sid) if m["controlled"] and m["storage"] == "staff"]
 
-    @app.get("/mar/counts")
+    @app.get("/medications/log/counts")
     @staff_required
     def med_counts():
         meds = [{"med": m, **count_state(m)} for m in controlled()]
@@ -359,7 +376,7 @@ def register(app, staff_required, current_staff):
                 WHERE 1=1{where} ORDER BY c.counted_at DESC, c.id DESC LIMIT 100""", args).fetchall()
         return render_template("mar/counts.html", meds=meds, history=history, me=actor_name())
 
-    @app.post("/mar/counts/<int:med_id>")
+    @app.post("/medications/log/counts/<int:med_id>")
     @staff_required
     def med_count_save(med_id):
         med = get_med(med_id)

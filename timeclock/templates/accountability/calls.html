@@ -1,20 +1,61 @@
 {% extends "base.html" %}
 {% block title %}Call Log{% endblock %}
 {% block content %}
-<h1>Call Log</h1>
+<div class="row space-between">
+  <h1>Call Log{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
+  <div class="row no-print"><button type="button" onclick="window.print()">Print</button></div>
+</div>
 {% include "accountability/_tabs.html" %}
-<p class="muted">Official calls about residents: whereabouts checks, employment verification, movement plan
-  destinations and similar. Each call has its own time stamp. Every call is Verified or Not Verified; tick the other box to correct a result. It saves straight away.</p>
+<p class="muted no-print">Every call about a resident's whereabouts, in one log: official calls by staff, call-ins from
+  Home Detention Residents, and check-ins by security monitors. Each entry has its own time stamp and records whether
+  the resident's whereabouts were verified. Entries can't be edited or deleted. An official call's result can be
+  corrected: tick the other box. It saves straight away.</p>
 
+{% if summary %}
 <section class="card">
+  <h2>Home Detention · Last Contact</h2>
+  <table class="hd-summary">
+    <tr><th>Resident</th><th>Last Call-In</th><th>Last Monitor Check-In</th><th>Status</th><th class="no-print"></th></tr>
+    {% for s in summary %}
+    <tr class="{{ 'flag-row' if s.problems }}">
+      <td><strong>{{ s.name }}</strong></td>
+      {% for c in (s.call_in, s.check_in) %}
+      <td>{% if c %}{{ c.ts|dt('hm') }}<br>
+        <small class="{{ 'bad' if c.location_result == 'UNVERIFIED' or c.contact_result == 'NO_CONTACT' else 'muted' }}">
+          {% if c.contact_result == 'NO_CONTACT' %}No contact{% else %}{{ location_results[c.location_result] }}{% endif %}{% if c.location %} · {{ c.location }}{% endif %}</small>
+        {% else %}<span class="muted">—</span>{% endif %}</td>
+      {% endfor %}
+      <td>{% if s.problems %}{% for p in s.problems %}<span class="tag off">{{ p }}</span> {% endfor %}
+          {% else %}<span class="tag in">OK</span>{% endif %}</td>
+      <td class="no-print">
+        <a class="btn small" href="{{ url_for('call_log', new='call_in', resident=s.id) }}#call-form">Log Call-In</a>
+        <a class="btn small" href="{{ url_for('call_log', new='check_in', resident=s.id) }}#call-form">Check In</a>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted"><small>Flagged when a Home Detention Resident hasn't been reached in {{ hours }} hours, or their last
+    call or check didn't verify their location.</small></p>
+</section>
+{% endif %}
+
+<section class="card no-print" id="call-form">
   <h2>Accountability Calls</h2>
   {% if residents %}
-  <form method="post" class="grid-fields" autocomplete="off">
+  <fieldset class="row call-types">
+    <legend>Type</legend>
+    {% for key, label in types.items() if key == 'official' or hd_residents %}
+    <label class="tick"><input type="radio" name="call_type" value="{{ key }}" {% if form_type == key %}checked{% endif %}>
+      <strong>{{ label }}</strong></label>
+    {% endfor %}
+  </fieldset>
+
+  <form method="post" action="{{ url_for('add_call') }}" class="grid-fields" autocomplete="off" data-type="official">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label>Resident
       <select name="employee_id" required>
         <option value="">Choose A Resident…</option>
-        {% for r in residents %}<option value="{{ r.id }}" {% if f.employee == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+        {% for r in residents %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
       </select>
     </label>
     <label>Purpose
@@ -37,12 +78,70 @@
     <label class="span2">Note (Optional) <textarea name="note" rows="2" maxlength="1000"></textarea></label>
     <div><button class="primary">Log Call</button></div>
   </form>
+
+  {% if hd_residents %}
+  <form method="post" action="{{ url_for('home_detention_add') }}" class="stack" autocomplete="off" id="hd-add"
+        data-type="call_in check_in">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="kind" value="{{ form_type if form_type in kinds else 'call_in' }}">
+    <div class="row">
+      <label>Home Detention Resident
+        <select name="employee_id" required>
+          <option value="">Choose A Resident…</option>
+          {% for r in hd_residents %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Date <input type="date" name="date" value="{{ today }}" required></label>
+      <label>Time (24h)
+        <input name="time" value="{{ now_hm }}" required placeholder="HH:MM" size="6" inputmode="numeric"
+               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30 or 17:45">
+      </label>
+      {% for key, list in methods.items() %}
+      <label data-for="{{ key }}">{{ 'Location Verified By' if key == 'call_in' else 'How You Checked' }}
+        <select name="method">{% for m in list %}<option>{{ m }}</option>{% endfor %}</select>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="row">
+      <label class="grow">
+        <span data-for="call_in">Where They Say They Are</span><span data-for="check_in">Where They Were Found / Said They Were</span>
+        <input name="location" maxlength="200" placeholder="e.g. Home, 12 Oak St · or approved job site">
+      </label>
+      <label>Phone Number (Optional) <input name="phone" maxlength="40" placeholder="e.g. 555-0100" size="14"></label>
+      <fieldset class="result-pick" data-for="check_in">
+        <legend>Contact</legend>
+        <span class="result-opts" data-group="contact">
+          {% for k, label in contact_results.items() %}
+          <label class="tick {{ 'pos' if k == 'NO_CONTACT' else 'neg' }}"><input type="checkbox" name="contact_result" value="{{ k }}"> {{ label }}</label>
+          {% endfor %}
+        </span>
+      </fieldset>
+      <fieldset class="result-pick">
+        <legend>Location</legend>
+        <span class="result-opts" data-group="location">
+          {% for k, label in location_results.items() %}
+          <label class="tick {{ 'pos' if k == 'UNVERIFIED' else 'neg' }}"><input type="checkbox" name="location_result" value="{{ k }}"> {{ label }}</label>
+          {% endfor %}
+        </span>
+      </fieldset>
+    </div>
+    <label>Note (Optional) <textarea name="note" rows="2" maxlength="2000"
+      placeholder="What was said, anything that didn't match, follow-up needed"></textarea></label>
+    <div><button class="primary">Log Entry</button></div>
+  </form>
+  {% endif %}
   {% else %}
   <p class="muted">There are no active In House or Home Detention Residents yet.</p>
   {% endif %}
 </section>
 
-<form method="get" class="card row filters">
+<form method="get" class="card row filters no-print">
+  <label>Type
+    <select name="type">
+      <option value="">All Types</option>
+      {% for key, label in types.items() %}<option value="{{ key }}" {% if f.type == key %}selected{% endif %}>{{ label }}s</option>{% endfor %}
+    </select>
+  </label>
   <label>Resident
     <select name="employee">
       <option value="">All Residents</option>
@@ -65,16 +164,28 @@
 <section class="card">
   <h2>Calls ({{ calls|length }})</h2>
   <table>
-    <tr><th>Time</th><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
-      <th>Purpose</th><th>Number / Spoke With</th><th>Result</th><th>Note</th><th>Logged By</th><th>Result Set By</th>
-      {% if is_admin %}<th></th>{% endif %}</tr>
+    <tr><th>Time</th><th>Type</th><th>Resident</th>{% if sites_list|length > 1 and not current_site %}<th>Site</th>{% endif %}
+      <th>Details</th><th>Result</th><th>Logged By</th><th>Result Set By</th>
+      {% if is_admin %}<th class="no-print"></th>{% endif %}</tr>
     {% for c in calls %}
-    <tr class="{{ 'voided' if c.voided_at }}">
+    {% set hd_flag = c.src == 'hd' and (c.location_result == 'UNVERIFIED' or c.contact_result == 'NO_CONTACT') %}
+    <tr class="{{ 'voided' if c.voided_at }} {{ 'flag-row' if hd_flag and not c.voided_at }}">
       <td><span class="text">{{ c.ts|dt }}</span>{% if c.voided_at %}<div class="void-note">VOID · {{ c.voided_by }} {{ c.voided_at|dt('hm') }} · “{{ c.void_reason }}”</div>{% endif %}</td>
+      <td><span class="tag {{ 'in' if c.type == 'call_in' else 'out' if c.type == 'check_in' else '' }}">{{ types[c.type] }}</span></td>
       <td>{{ c.name }}</td>
       {% if sites_list|length > 1 and not current_site %}<td>{{ site_names[c.location_id] }}</td>{% endif %}
-      <td>{{ c.purpose or '—' }}</td>
-      <td>{{ c.phone }}{% if c.phone and c.contact %}<br>{% endif %}{{ c.contact }}</td>
+      <td class="details">
+        {% if c.src == 'call' %}
+          {{ c.purpose or '—' }}
+          {% if c.phone or c.contact %}<br><small>{{ c.phone }}{% if c.phone and c.contact %} · {% endif %}{{ c.contact }}</small>{% endif %}
+        {% else %}
+          {{ c.method }}
+          {% if c.location %}<br>{{ c.location }}{% endif %}
+          {% if c.phone %}<br><small class="muted">Phone: {{ c.phone }}</small>{% endif %}
+        {% endif %}
+        {% if c.note %}<br><small>{{ c.note }}</small>{% endif %}
+      </td>
+      {% if c.src == 'call' %}
       <td class="tests-cell {{ 'positive' if c.result == flag }}">
         <form id="call-{{ c.id }}" method="post" action="{{ url_for('set_call_result', call_id=c.id) }}"
               class="tests-form" data-meta="call-meta-{{ c.id }}" data-required>
@@ -88,17 +199,22 @@
         {% endfor %}{% endif %}
         <noscript><button class="small" form="call-{{ c.id }}">Save</button></noscript>
       </td>
-      <td>{{ c.note }}</td>
+      {% else %}
+      <td>
+        {% if c.contact_result %}{{ contact_results[c.contact_result] }}<br>{% endif %}
+        {% if c.location_result %}<span class="{{ 'bad' if c.location_result == 'UNVERIFIED' }}">{{ location_results[c.location_result] }}</span>{% endif %}
+      </td>
+      {% endif %}
       <td class="tests-meta">{{ c.created_by }}<br><small class="muted">{{ c.created_at|dt }}</small></td>
-      <td class="muted tests-meta" id="call-meta-{{ c.id }}">
-        {%- if c.updated_by %}{{ c.updated_by }}<br><small>{{ c.updated_at|dt }}</small>{% endif -%}
+      <td class="muted tests-meta" id="{{ 'call-meta-' ~ c.id if c.src == 'call' }}">
+        {%- if c.src == 'call' and c.updated_by %}{{ c.updated_by }}<br><small>{{ c.updated_at|dt }}</small>{% endif -%}
       </td>
       {% if is_admin %}
-      <td>
+      <td class="no-print">
         {% if not c.voided_at %}
-        <details class="extend no-print">
+        <details class="extend">
           <summary class="btn small">Void</summary>
-          <form method="post" action="{{ url_for('void_call', call_id=c.id) }}" class="stack">
+          <form method="post" action="{{ url_for('void_call', call_id=c.id) if c.src == 'call' else url_for('home_detention_void', call_id=c.id) }}" class="stack">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
             <label>Reason <input name="reason" required maxlength="300" placeholder="e.g. Logged for the wrong resident"></label>
             <button class="danger small">Void</button>
@@ -115,4 +231,47 @@
 </section>
 
 <script src="{{ url_for('static', filename='tests.js', v='20261209') }}"></script>
+<script>
+  // One type at a time: Official Call shows its form; Resident Call-In and Monitor Check-In share the
+  // Home Detention form and show their own fields. In each result pair only one box can be ticked, and
+  // "No contact" means the location can't be verified.
+  (function () {
+    const picks = document.querySelectorAll("input[name=call_type]");
+    const forms = document.querySelectorAll("#call-form form[data-type]");
+    const hd = document.getElementById("hd-add");
+    const type = () => (document.querySelector("input[name=call_type]:checked") || {}).value || "official";
+    function sync() {
+      for (const f of forms) f.hidden = !f.dataset.type.split(" ").includes(type());
+      if (!hd) return;
+      const kind = type() === "official" ? hd.elements.kind.value : type();
+      hd.elements.kind.value = kind;
+      for (const el of hd.querySelectorAll("[data-for]")) {
+        const on = el.dataset.for === kind;
+        el.hidden = !on;
+        for (const x of el.querySelectorAll("input, select")) { x.disabled = !on; if (!on && x.type === "checkbox") x.checked = false; }
+      }
+      const noContact = hd.querySelector("input[value=NO_CONTACT]").checked;
+      const verified = hd.querySelector("[data-group=location] input[value=VERIFIED]");
+      verified.disabled = noContact;
+      if (noContact) verified.checked = false;
+    }
+    for (const p of picks) p.addEventListener("change", sync);
+    if (hd) {
+      hd.addEventListener("change", (e) => {
+        const group = e.target.closest("[data-group]");
+        if (group && e.target.checked) for (const b of group.querySelectorAll("input")) if (b !== e.target) b.checked = false;
+        sync();
+      });
+      hd.addEventListener("submit", (e) => {
+        const contact = hd.querySelector("[data-group=contact] input:checked");
+        const loc = hd.querySelector("[data-group=location] input:checked");
+        let msg = "";
+        if (hd.elements.kind.value === "check_in" && !contact) msg = "Tick Reached resident or No contact.";
+        else if (!loc && !(contact && contact.value === "NO_CONTACT")) msg = "Tick Location verified or Location not verified.";
+        if (msg) { e.preventDefault(); alert(msg); }
+      });
+    }
+    sync();
+  })();
+</script>
 {% endblock %}

@@ -10,6 +10,19 @@
   stops is discontinued with a reason. Every change keeps the earlier version, and every view and change is recorded
   in the audit log.{% if not editable %} Only Administrative staff, Case Managers and the admin can make changes.{% endif %}</p>
 
+<section class="card no-print">
+  <div class="row space-between">
+    <h2>Med Log · Today's Doses</h2>
+    <a class="btn primary" href="{{ url_for('mar') }}">Open Med Log</a>
+  </div>
+  <div class="stats">
+    <div class="stat"><span>{{ tally.recorded }}</span>recorded</div>
+    <div class="stat {{ 'alert' if tally.due }}"><span>{{ tally.due }}</span>due now</div>
+    <div class="stat {{ 'alert danger-stat' if tally.late }}"><span>{{ tally.late }}</span>overdue</div>
+    <div class="stat"><span>{{ tally.upcoming }}</span>upcoming</div>
+  </div>
+</section>
+
 <form method="get" class="card row">
   <label class="grow">Search Resident Or Medication <input name="q" value="{{ q }}" placeholder="e.g. Ortiz or sertraline"></label>
   <button class="primary">Search</button>

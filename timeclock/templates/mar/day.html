@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Medication Log · {{ day }}{% endblock %}
+{% block title %}Med Log · {{ day }}{% endblock %}
 {% block content %}
 {% include "mar/_tabs.html" %}
 <div class="row space-between">
-  <h1>Medication Administration Log</h1>
+  <h1>Med Log</h1>
   <form method="get" class="row no-print">
     <a class="btn" href="{{ url_for('mar', date=prev) }}">←</a>
     <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()" aria-label="Date">

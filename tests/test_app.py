@@ -314,7 +314,7 @@ def test_secondary_log(client, app):
     client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
                                            "password": STAFF_PW, "csrf": token})
     staff, _ = staff_login(app, "cal", STAFF_PW)
-    st = csrf_from(staff, "/secondary")
+    st = csrf_from(staff, "/staff")
 
     # staff logs a vehicle search with a result, and a bag check with no result yet
     staff.post("/secondary", data={"employee_id": 1, "kind": "vehicle_search", "date": "2026-11-20",
@@ -342,9 +342,9 @@ def test_secondary_log(client, app):
     assert r.json["ok"] and r.json["by"] == "Cal"
     assert staff.post("/secondary/2/result", data={"result": "VERIFIED", "csrf": st}).status_code == 400
 
-    html = staff.get("/secondary?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
+    html = staff.get("/staff?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
     assert "plate ABC123" in html and "Bag Check" in html and "Export CSV" not in html
-    html = staff.get("/secondary?start=2026-11-01&end=2026-11-30&kind=vehicle_search").get_data(as_text=True)
+    html = staff.get("/staff?start=2026-11-01&end=2026-11-30&type=vehicle_search").get_data(as_text=True)
     assert "<td>Ivy</td>" in html and "<td>Hal</td>" not in html
 
     # staff can't void or export; admin can
@@ -362,9 +362,9 @@ def test_secondary_log(client, app):
         assert db.execute("SELECT voided_by, void_reason FROM secondary_log WHERE id = 1").fetchone()[:] == \
             ("Pat Boss", "Wrong resident")
     assert staff.post("/secondary/1/result", data={"result": "FOUND", "csrf": st}).status_code == 400
-    assert "VOID · Pat Boss" in client.get("/secondary?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
+    assert "VOID · Pat Boss" in client.get("/staff?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
 
-    assert app.test_client().get("/secondary").status_code == 302
+    assert app.test_client().get("/staff").status_code == 302
 
 
 def test_secondary_pat_down_and_bag_check(client, app):
@@ -377,7 +377,7 @@ def test_secondary_pat_down_and_bag_check(client, app):
     with app.app_context():
         rows = [tuple(r) for r in get_db().execute("SELECT kind, result FROM secondary_log ORDER BY id")]
     assert rows == [("pat_down", "CLEAR"), ("bag_check", "FOUND")]
-    html = client.get("/secondary?kind=bag_check&start=2026-12-01&end=2026-12-01").get_data(as_text=True)
+    html = client.get("/staff?type=bag_check&start=2026-12-01&end=2026-12-01").get_data(as_text=True)
     assert "Bag Check" in html and 'class="tests-cell positive"' in html
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
     assert "Pat Down,2026-12-01T18:20:00,Clear" in csv_text and "Bag Check,2026-12-01T18:20:00,Contraband found" in csv_text
@@ -1567,14 +1567,21 @@ def test_medication_administration_log(client, app):
         get_db().commit()
 
     sue, _ = staff_login(app, "sue", STAFF_PW)
-    st = csrf_from(sue, "/mar")
-    html = sue.get("/mar").get_data(as_text=True)
+    st = csrf_from(sue, "/medications/log")
+    # The Med Log is part of Medications: a tab and a summary there, no menu item; old links still work.
+    main = sue.get("/medications").get_data(as_text=True)
+    assert "Med Log · Today" in main and main.count(">Med Log</a>") == 1
+    assert '<span>1</span>due now' in main and '<span>1</span>overdue' in main
+    r = sue.get("/mar/record/1?slot=x")
+    assert r.status_code == 308 and r.headers["Location"].endswith("/medications/log/record/1?slot=x")
+    assert sue.post("/mar/record/1", data={"csrf": st}).status_code == 308
+    html = sue.get("/medications/log").get_data(as_text=True)
     assert "Medication Doses Overdue: 1" in html                        # the dose 3 hours ago
     slot = f"{current:%Y-%m-%d}T{hm}:00"
     assert f"slot={slot}" in html.replace("%3A", ":") and "Due now" in html
 
     # record the due dose: validation, then taken
-    url = f"/mar/record/1?slot={slot}"
+    url = f"/medications/log/record/1?slot={slot}"
     page = sue.get(url).get_data(as_text=True)
     assert "Sertraline" in page and "Ivy" in page
     html = sue.post(url, data={"status": "REFUSED", "date": current.strftime("%Y-%m-%d"), "time": hm,
@@ -1586,26 +1593,26 @@ def test_medication_administration_log(client, app):
     # can't record the same dose twice
     assert "already been recorded" in sue.get(url, follow_redirects=True).get_data(as_text=True)
     # the overdue dose: refused, with a reason; the alert clears
-    url2 = f"/mar/record/1?slot={early:%Y-%m-%dT%H:%M}:00"
+    url2 = f"/medications/log/record/1?slot={early:%Y-%m-%dT%H:%M}:00"
     sue.post(url2, data={"status": "REFUSED", "date": f"{early:%Y-%m-%d}", "time": f"{early:%H:%M}", "dose": "1 tablet",
                          "note": "Said it upsets his stomach", "csrf": st})
-    assert "Medication doses overdue" not in sue.get("/mar").get_data(as_text=True)
+    assert "Medication doses overdue" not in sue.get("/medications/log").get_data(as_text=True)
     # PRN needs a reason; future times are refused
-    assert "Add the reason" in sue.post("/mar/record/2", data={
+    assert "Add the reason" in sue.post("/medications/log/record/2", data={
         "status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm, "dose": "1 tablet", "csrf": st},
         follow_redirects=True).get_data(as_text=True)
     later = current + timedelta(hours=2)
     if later.date() == current.date():
-        assert "in the future" in sue.post("/mar/record/2", data={
+        assert "in the future" in sue.post("/medications/log/record/2", data={
             "status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": later.strftime("%H:%M"),
             "dose": "1 tablet", "note": "Headache", "csrf": st}).get_data(as_text=True)
-    sue.post("/mar/record/2", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm,
+    sue.post("/medications/log/record/2", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"), "time": hm,
                                     "dose": "2 tablets", "note": "Headache", "csrf": st})
 
     # void with a reason; the slot opens again; records can't be edited or deleted
-    assert "Give the reason" in sue.post("/mar/1/void", data={"reason": "", "csrf": st},
+    assert "Give the reason" in sue.post("/medications/log/1/void", data={"reason": "", "csrf": st},
                                          follow_redirects=True).get_data(as_text=True)
-    sue.post("/mar/1/void", data={"reason": "Wrong resident", "csrf": st})
+    sue.post("/medications/log/1/void", data={"reason": "Wrong resident", "csrf": st})
     assert sue.get(url).status_code == 200
     with app.app_context():
         db = get_db()
@@ -1624,7 +1631,7 @@ def test_medication_administration_log(client, app):
         assert actions.count("mar_recorded") == 3 and "mar_voided" in actions
 
     # resident record: summary and every entry, including the voided one
-    html = client.get("/mar/resident/1").get_data(as_text=True)
+    html = client.get("/medications/log/resident/1").get_data(as_text=True)
     assert "Medication Administration Record" in html and "Wrong resident" in html
     assert "Said it upsets his stomach" in html and "Headache" in html
 
@@ -1635,8 +1642,8 @@ def test_medication_administration_log(client, app):
     client.post("/admin/employees/6", data={"action": "set_login", "username": "dee", "password": STAFF_PW,
                                            "csrf": token})
     dee, _ = staff_login(app, "dee", STAFF_PW)
-    assert dee.get(url).status_code == 404 and dee.get("/mar/resident/1").status_code == 404
-    assert "Ivy" not in dee.get("/mar").get_data(as_text=True)
+    assert dee.get(url).status_code == 404 and dee.get("/medications/log/resident/1").status_code == 404
+    assert "Ivy" not in dee.get("/medications/log").get_data(as_text=True)
 
 
 def test_controlled_substance_counts(client, app):
@@ -1645,12 +1652,12 @@ def test_controlled_substance_counts(client, app):
                                                             frequency="As needed (PRN)", controlled="on"),
                                                  "csrf": token})
     client.post("/medications/resident/1", data={**med_form(name="Plain", times=""), "csrf": token})  # not controlled
-    html = client.get("/mar/counts").get_data(as_text=True)
+    html = client.get("/medications/log/counts").get_data(as_text=True)
     assert "Buprenorphine" in html and "No count yet" in html and "Plain 50 mg" not in html
     # a witness is required, and must be someone else
-    assert "must witness" in client.post("/mar/counts/1", data={"counted": "30", "witness": "", "csrf": token},
+    assert "must witness" in client.post("/medications/log/counts/1", data={"counted": "30", "witness": "", "csrf": token},
                                          follow_redirects=True).get_data(as_text=True)
-    assert "someone other than you" in client.post("/mar/counts/1", data={
+    assert "someone other than you" in client.post("/medications/log/counts/1", data={
         "counted": "30", "witness": "pat boss", "csrf": token}, follow_redirects=True).get_data(as_text=True)
     from timeclock.db import fmt, now
     current = now()
@@ -1659,16 +1666,16 @@ def test_controlled_substance_counts(client, app):
                             by_name, witness, recorded_at) VALUES (1, 1, 1, ?, 30, 'Cal', 'Sue', ?)""",
                          (fmt(current - timedelta(hours=1)), fmt(current - timedelta(hours=1))))
         get_db().commit()
-    client.post("/mar/record/1", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"),
+    client.post("/medications/log/record/1", data={"status": "TAKEN", "date": current.strftime("%Y-%m-%d"),
                                        "time": current.strftime("%H:%M"), "dose": "2 films", "note": "Cravings",
                                        "csrf": token})
-    assert "Expected now: 28" in client.get("/mar/counts").get_data(as_text=True)
+    assert "Expected now: 28" in client.get("/medications/log/counts").get_data(as_text=True)
     # a mismatch needs a note and is flagged
-    assert "doesn&#39;t match the expected 38" in client.post("/mar/counts/1", data={
+    assert "doesn&#39;t match the expected 38" in client.post("/medications/log/counts/1", data={
         "counted": "37", "received": "10", "witness": "Sue", "csrf": token}, follow_redirects=True).get_data(as_text=True)
-    client.post("/mar/counts/1", data={"counted": "37", "received": "10", "witness": "Sue",
+    client.post("/medications/log/counts/1", data={"counted": "37", "received": "10", "witness": "Sue",
                                        "note": "One film missing, reported to director", "csrf": token})
-    html = client.get("/mar/counts").get_data(as_text=True)
+    html = client.get("/medications/log/counts").get_data(as_text=True)
     assert "Discrepancy" in html and "One film missing" in html
     with app.app_context():
         db = get_db()
@@ -2179,15 +2186,16 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
         return client.post("/accountability/home-detention", data={**when, "csrf": token, **kw}, follow_redirects=True)
 
     # Before any contact, everyone is flagged as never reached.
-    html = client.get("/accountability/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/calls").get_data(as_text=True)
     assert "Never reached" in html and "Hank" in html and "<strong>Ivy</strong>" not in html
-    # Part of Accountability: its own tab there, no menu item of its own, and a summary on the main page.
-    assert "Counts And Cases" in html and '<a href="/accountability/home-detention">' not in html
+    # One Call Log: Home Detention entries share the page with official calls, with no page or tab of their own.
+    assert "Home Detention · Last Contact" in html and "Official Call" in html and ">Home Detention</a>" not in html
     acct = client.get("/accountability").get_data(as_text=True)
     assert "Home Detention · 2 Need Attention" in acct and "<strong>Hank</strong>" in acct
     # The old address still works.
     r = client.get("/home-detention?kind=call_in")
-    assert r.status_code == 301 and r.headers["Location"].endswith("/accountability/home-detention?kind=call_in")
+    assert r.status_code == 301 and r.headers["Location"].endswith("/accountability/calls?type=call_in")
+    assert client.get("/accountability/home-detention").headers["Location"].endswith("/accountability/calls")
     assert client.post("/home-detention", data={"csrf": token}).status_code == 308
 
     r = post(kind="call_in", employee_id=1, method="Caller ID matches approved phone", location="Home, 12 Oak St",
@@ -2214,10 +2222,10 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
                     ("check_in", 2, "", "UNVERIFIED", "NO_CONTACT"),       # no contact: not verified
                     ("check_in", 1, "Home", "UNVERIFIED", "REACHED")]
 
-    html = client.get("/accountability/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/calls").get_data(as_text=True)
     assert "Last check: location not verified" in html          # Hank: reached, location not verified
     assert "Never reached" in html                               # Dora: only a no-contact check
-    assert "Entries (3)" in html
+    assert "Calls (3)" in html and "Monitor Check-In" in html
     # Shows in the Log Book timeline and the audit log.
     book = client.get(f"/logbook?start={when['date']}&system=1").get_data(as_text=True)
     assert "Resident call-in" in book and "Monitor check-in" in book and "at Home, 12 Oak St" in book
@@ -2226,12 +2234,18 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
 
     # A fresh verified call-in clears Hank's flag; the admin can void, and voided entries stay listed.
     post(kind="call_in", employee_id=1, method="Video call", location="Home", location_result="VERIFIED")
-    html = client.get("/accountability/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/calls").get_data(as_text=True)
     hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
     assert ">OK<" in hank
     client.post("/accountability/home-detention/4/void", data={"reason": "Wrong resident", "csrf": token})
-    html = client.get("/accountability/home-detention").get_data(as_text=True)
+    html = client.get("/accountability/calls").get_data(as_text=True)
     assert "VOID" in html and "Wrong resident" in html
+    # Filters and the CSV cover both kinds of entry.
+    html = client.get("/accountability/calls?type=check_in").get_data(as_text=True)
+    assert "Calls (2)" in html
+    csv_text = client.get("/admin/calls.csv").get_data(as_text=True)
+    assert ",Resident Call-In,Hank,Home Detention Residents," in csv_text and ",Home, 12 Oak St," not in csv_text
+    assert "Caller ID matches approved phone,Verified,\"Home, 12 Oak St\"" in csv_text
     hank = html.split("<strong>Hank</strong>")[1].split("</tr>")[0]
     assert "Last check: location not verified" in hank
 
@@ -2243,14 +2257,14 @@ def test_home_detention_call_log_and_monitor_checkins(client, app):
                          (hash_password("monitor-pass-123"),))
         get_db().commit()
     staff, _ = staff_login(app, "mo", "monitor-pass-123")
-    stoken = csrf_from(staff, "/accountability/home-detention")
+    stoken = csrf_from(staff, "/accountability/calls")
     r = staff.post("/accountability/home-detention", data={**when, "csrf": stoken, "kind": "check_in", "employee_id": 2,
                                             "method": "GPS / electronic monitoring", "contact_result": "REACHED",
                                             "location": "Approved job site", "location_result": "VERIFIED"},
                    follow_redirects=True)
     assert "Monitor check-in logged for Dora" in r.get_data(as_text=True)
     assert staff.post("/accountability/home-detention/5/void", data={"reason": "x", "csrf": stoken}).status_code == 403
-    assert app.test_client().get("/accountability/home-detention").status_code in (302, 401, 403)
+    assert app.test_client().get("/accountability/calls").status_code == 302
 
 
 def test_audit_log_details_in_plain_language(client, app):
@@ -2581,3 +2595,22 @@ def test_kiosk_return_after_idle(client, app, tmp_path):
     assert 'data-kiosk-idle="0"' in off.test_client().get("/admin/login").get_data(as_text=True)
     js = client.get("/static/kiosk-return.js").get_data(as_text=True)
     assert "sessionStorage" in js and "window.top !== window" in js
+
+
+def test_staff_log_includes_searches(client, app):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "csrf": token})
+    client.post("/api/scan", json={"uid": "I1"})
+    from timeclock.db import now as real_now
+    t = real_now()
+    client.post("/secondary", data={"employee_id": 1, "kind": "pat_down", "result": "FOUND", "note": "lighter",
+                                    "date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M"), "csrf": token})
+    get = lambda q="": client.get("/staff" + q).get_data(as_text=True)
+    html = get()
+    assert "Entries (2)" in html and "lighter" in html and 'form="tests-1"' in html and 'form="sec-1"' in html
+    assert "/secondary/1/void" in html and ">UA/BA</a>" not in html
+    assert "Entries (1)" in get("?type=scan") and "lighter" not in get("?type=scan")
+    assert "Entries (1)" in get("?type=pat_down") and "lighter" in get("?type=pat_down")
+    assert "lighter" not in get("?results=positive") and "lighter" not in get("?category=home_detention_resident")
+    r = client.get("/secondary?kind=pat_down")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/staff?type=pat_down")

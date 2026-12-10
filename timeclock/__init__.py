@@ -275,14 +275,26 @@ def create_app(test_config=None):
             end = now().strftime("%Y-%m-%d")
             start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
         results = _results_filter()
+        kind = request.args.get("type", "")
+        if kind != "scan" and kind not in SECONDARY_TYPES:
+            kind = ""
+        # Scans and searches (vehicle searches, pat downs, bag checks) as one list, newest first.
+        entries = []
+        if kind in ("", "scan"):
+            entries += [("scan", p) for p in clock.query_punches(
+                emp_id, start, end, limit=2000, category=cat, results=results, site_id=sites.current_site_id())]
+        if kind != "scan" and not results:             # a BA/UA results filter only concerns scans
+            entries += [("search", s) for s in _query_secondary(emp_id, start, end, kind or None, limit=2000)
+                        if not cat or s["category"] == cat]
+        entries.sort(key=lambda e: (e[1]["ts"], e[1]["id"]), reverse=True)
         return render_template(
             "staff/log.html",
-            punches=clock.query_punches(emp_id, start, end, limit=2000, category=cat, results=results,
-                                        site_id=sites.current_site_id()),
-            employees=_people(),
+            entries=entries[:2000],
+            employees=_people(), residents=_residents(),
             f={"employee": emp_id, "start": start or "", "end": end or "", "category": cat or "",
-               "results": results},
+               "type": kind, "results": results},
             result_filters=clock.RESULT_FILTERS,
+            today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
         )
 
     def _people():
@@ -409,17 +421,11 @@ def create_app(test_config=None):
     @app.get("/secondary")
     @staff_required
     def secondary_log():
-        emp_id, start, end, kind = _secondary_filters()
-        if not (emp_id or start or end or kind):
-            end = now().strftime("%Y-%m-%d")
-            start = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
-        return render_template(
-            "secondary.html",
-            entries=_query_secondary(emp_id, start, end, kind, limit=2000),
-            residents=_residents(),
-            f={"employee": emp_id, "start": start or "", "end": end or "", "kind": kind or ""},
-            today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"),
-        )
+        """The old address: searches are in the Staff Log now."""
+        args = request.args.to_dict()
+        if args.get("kind"):
+            args["type"] = args.pop("kind")
+        return redirect(url_for("staff_log", **args))
 
     @app.post("/secondary")
     @staff_required
@@ -455,7 +461,7 @@ def create_app(test_config=None):
                       {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result}, site_id=emp["location_id"])
             labels = ", ".join(SECONDARY_TYPES[k]["label"] for k in kinds)
             flash(f"{labels} logged for {emp['name']}.", "ok")
-        return redirect(request.referrer or url_for("secondary_log"))
+        return redirect(request.referrer or url_for("staff_log"))
 
     @app.post("/secondary/<int:entry_id>/result")
     @staff_required
@@ -480,7 +486,7 @@ def create_app(test_config=None):
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify({"ok": True, "result": result, "by": by, "at": at})
         flash("Saved.", "ok")
-        return redirect(request.referrer or url_for("secondary_log"))
+        return redirect(request.referrer or url_for("staff_log"))
 
     @app.post("/secondary/<int:entry_id>/void")
     @admin_required
@@ -501,7 +507,7 @@ def create_app(test_config=None):
             get_db().commit()
             audit("secondary_voided", "secondary_log", entry_id, {"reason": reason}, site_id=site)
             flash("Entry voided. It stays in the log, struck through.", "ok")
-        return redirect(request.referrer or url_for("secondary_log"))
+        return redirect(request.referrer or url_for("staff_log"))
 
     @app.get("/admin/secondary.csv")
     @admin_required

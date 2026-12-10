@@ -2,7 +2,7 @@
 {% block title %}Record Dose · {{ med.resident }}{% endblock %}
 {% block main_class %}page medium{% endblock %}
 {% block content %}
-<p><a href="{{ url_for('mar', date=v.date) }}">← Administration Log</a></p>
+<p><a href="{{ url_for('mar', date=v.date) }}">← Med Log</a></p>
 <h1>Record Dose</h1>
 {% if med.allergies %}<div class="flash error"><strong>Allergies:</strong> {{ med.allergies }}</div>{% endif %}
 <section class="card report">

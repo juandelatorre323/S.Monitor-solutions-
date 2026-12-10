@@ -156,7 +156,9 @@ def register(app, staff_required, current_staff):
                        AND m.status = 'ACTIVE' AND m.name LIKE ?))"""
             params += [f"%{q}%", f"%{q}%"]
         rows = get_db().execute(sql + " ORDER BY e.name COLLATE NOCASE", params).fetchall()
-        return render_template("medications/list.html", rows=rows, q=q, editable=can_edit())
+        from .mar import day_tally           # mar.py builds on this module
+        return render_template("medications/list.html", rows=rows, q=q, editable=can_edit(),
+                               tally=day_tally(sites.current_site_id()))
 
     @app.get("/medications.csv")
     @staff_required

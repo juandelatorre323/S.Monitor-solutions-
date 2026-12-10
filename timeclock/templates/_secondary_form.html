@@ -39,19 +39,10 @@
 {%- endmacro %}
 
 
-{# Secondary Log entries with tick-to-save result boxes (tests.js) and, for the admin, Void. #}
-{% macro secondary_table(entries) -%}
-  <table>
-    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
-        <th>Logged By</th><th>Result Set By</th>{% if is_admin %}<th></th>{% endif %}</tr>
-    {% for e in entries %}
+{# The result cell of one search entry: tick-to-save boxes (tests.js). #}
+{% macro secondary_result(e, colspan=1) -%}
     {% set t = secondary_types.get(e.kind) %}
-    <tr class="{{ 'voided' if e.voided_at }}">
-      <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
-      <td>{{ e.name }}</td>
-      <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
-      <td><strong>{{ t.label if t else e.kind }}</strong></td>
-      <td class="tests-cell {{ 'positive' if t and e.result == t.flag }}">
+      <td colspan="{{ colspan }}" class="tests-cell {{ 'positive' if t and e.result == t.flag }}">
         <form id="sec-{{ e.id }}" method="post" action="{{ url_for('set_secondary_result', entry_id=e.id) }}"
               class="tests-form" data-meta="sec-meta-{{ e.id }}">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
@@ -64,13 +55,11 @@
         {% endfor %}{% endif %}
         <noscript><button class="small" form="sec-{{ e.id }}">Save</button></noscript>
       </td>
-      <td>{{ e.note }}</td>
-      <td class="tests-meta">{{ e.created_by }}<br><small class="muted">{{ e.created_at|dt }}</small></td>
-      <td class="muted tests-meta" id="sec-meta-{{ e.id }}">
-        {%- if e.updated_by %}{{ e.updated_by }}<br><small>{{ e.updated_at|dt }}</small>{% endif -%}
-      </td>
-      {% if is_admin %}
-      <td>
+{%- endmacro %}
+
+
+{# The admin's Void button for one search entry. #}
+{% macro secondary_void(e) -%}
         {% if not e.voided_at %}
         <details class="extend no-print">
           <summary class="btn small">Void</summary>
@@ -81,6 +70,30 @@
           </form>
         </details>
         {% endif %}
+{%- endmacro %}
+
+
+{# Secondary Log entries with tick-to-save result boxes (tests.js) and, for the admin, Void. #}
+{% macro secondary_table(entries) -%}
+  <table>
+    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
+        <th>Logged By</th><th>Result Set By</th>{% if is_admin %}<th></th>{% endif %}</tr>
+    {% for e in entries %}
+    {% set t = secondary_types.get(e.kind) %}
+    <tr class="{{ 'voided' if e.voided_at }}">
+      <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
+      <td>{{ e.name }}</td>
+      <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
+      <td><strong>{{ t.label if t else e.kind }}</strong></td>
+      {{ secondary_result(e) }}
+      <td>{{ e.note }}</td>
+      <td class="tests-meta">{{ e.created_by }}<br><small class="muted">{{ e.created_at|dt }}</small></td>
+      <td class="muted tests-meta" id="sec-meta-{{ e.id }}">
+        {%- if e.updated_by %}{{ e.updated_by }}<br><small>{{ e.updated_at|dt }}</small>{% endif -%}
+      </td>
+      {% if is_admin %}
+      <td>
+        {{ secondary_void(e) }}
       </td>
       {% endif %}
     </tr>

@@ -1,9 +1,14 @@
-"""Call Log (Accountability): official calls about residents' whereabouts.
+"""Call Log (Accountability): every call about a resident's whereabouts, in one log.
 
-Staff log each official call: who it was about, when, the number called, who they spoke with, why, and
-whether the resident's whereabouts were verified. Every call has a result. Entries are never edited or
-deleted; the result can be corrected, and the admin can void an entry with a reason; it stays on record,
-struck through.
+Three types of entry share the page and the list:
+  * Official Call: staff call someone about a resident (employer, sponsor, probation...). Who it was
+    about, when, the number called, who they spoke with, why, and whether the whereabouts were verified.
+    Saved in call_log; the result can be corrected.
+  * Resident Call-In and Monitor Check-In: Home Detention Residents calling in, and security monitors
+    checking on them, with the location verified or not. Saved in hd_calls (homedetention.py, which also
+    keeps their rules and the Last Contact summary shown here).
+Entries are never edited or deleted; the admin can void one with a reason and it stays on record, struck
+through.
 
 Official calls used to be a Secondary Log type. On start, any left there are moved here, each move
 recorded in the audit log with the old Secondary Log number.
@@ -12,9 +17,9 @@ import csv
 import io
 from datetime import timedelta
 
-from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 
-from . import sites
+from . import homedetention, sites
 from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
@@ -24,6 +29,8 @@ PURPOSES = ["Whereabouts check", "Employment verification", "Movement plan desti
             "Family or sponsor", "U.S. Probation Officer", "Other"]
 # How a call shows wherever entries of every type are listed together (reports, Log Book, audit log).
 ENTRY_TYPE = {"label": "Official Call", "results": RESULTS, "flag": FLAG}
+# The entry types on the page, in the order the form offers them.
+TYPES = {"official": "Official Call", "call_in": "Resident Call-In", "check_in": "Monitor Check-In"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS call_log (
@@ -87,9 +94,10 @@ def _residents():
 
 def _filters():
     result = request.args.get("result") or None
+    kind = request.args.get("type") or None
     return {"employee": request.args.get("employee", type=int), "start": request.args.get("start") or None,
             "end": request.args.get("end") or None,
-            "result": result if result in RESULTS else None}
+            "result": result if result in RESULTS else None, "type": kind if kind in TYPES else None}
 
 
 def query(f, limit=None):
@@ -110,6 +118,36 @@ def query(f, limit=None):
     return get_db().execute(" ".join(sql), args).fetchall()
 
 
+def hd_query(f, limit=None):
+    """Home Detention call-ins and check-ins, with the same filters."""
+    where, args = sites.scope("c.location_id")
+    sql = ["""SELECT c.*, e.name, e.category FROM hd_calls c JOIN employees e ON e.id = c.employee_id
+              WHERE 1=1""" + where]
+    for cond, val in (("c.employee_id = ?", f.get("employee")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
+                      ("c.ts <= ?", f.get("end") and f["end"] + "T23:59:59"),
+                      ("c.location_result = ?", f.get("result")),
+                      ("c.kind = ?", f.get("type") if f.get("type") in homedetention.KINDS else None)):
+        if val:
+            sql.append("AND " + cond)
+            args.append(val)
+    sql.append("ORDER BY c.ts DESC, c.id DESC")
+    if limit:
+        sql.append(f"LIMIT {int(limit)}")
+    return get_db().execute(" ".join(sql), args).fetchall()
+
+
+def entries(f, limit=None):
+    """Official calls and Home Detention entries as one list, newest first. Each row is a dict with
+    src "call" or "hd" and type, the key of TYPES."""
+    rows = []
+    if f.get("type") in (None, "official"):
+        rows += [{**dict(r), "src": "call", "type": "official"} for r in query(f, limit)]
+    if f.get("type") != "official":
+        rows += [{**dict(r), "src": "hd", "type": r["kind"]} for r in hd_query(f, limit)]
+    rows.sort(key=lambda r: (r["ts"], r["src"] == "call", r["id"]), reverse=True)
+    return rows[:limit] if limit else rows
+
+
 def register(app, staff_required, admin_required):
 
     def _row(call_id):
@@ -126,9 +164,17 @@ def register(app, staff_required, admin_required):
         if not (f["employee"] or f["start"] or f["end"] or f["result"]):
             f["end"] = now().strftime("%Y-%m-%d")
             f["start"] = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
-        return render_template("accountability/calls.html", calls=query(f, limit=2000), residents=_residents(),
-                               f={k: v or "" for k, v in f.items()}, results=RESULTS, flag=FLAG, purposes=PURPOSES,
-                               today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"))
+        hd_people = homedetention.residents()
+        new = request.args.get("new")
+        return render_template(
+            "accountability/calls.html", calls=entries(f, limit=2000), residents=_residents(),
+            hd_residents=[r for r in hd_people if r["active"]], summary=homedetention.summary(hd_people),
+            hours=current_app.config["HD_CONTACT_HOURS"], types=TYPES,
+            f={k: v or "" for k, v in f.items()}, results=RESULTS, flag=FLAG, purposes=PURPOSES,
+            kinds=homedetention.KINDS, methods=homedetention.METHODS,
+            location_results=homedetention.LOCATION_RESULTS, contact_results=homedetention.CONTACT_RESULTS,
+            form_type=new if new in TYPES else "official", form_employee=request.args.get("resident", type=int),
+            today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"))
 
     @app.post("/accountability/calls")
     @staff_required
@@ -207,16 +253,20 @@ def register(app, staff_required, admin_required):
         f = _filters()
         buf = io.StringIO()
         w = csv.writer(buf)
-        w.writerow(["id", "resident", "category", "site", "timestamp", "phone", "spoke_with", "purpose", "result",
-                    "note", "logged_by", "logged_at", "result_set_by", "result_set_at", "voided_at", "voided_by",
-                    "void_reason", "moved_from_secondary_log"])
+        w.writerow(["id", "type", "resident", "category", "site", "timestamp", "phone", "spoke_with",
+                    "purpose_or_method", "result", "location", "contact", "note", "logged_by", "logged_at",
+                    "result_set_by", "result_set_at", "voided_at", "voided_by", "void_reason", "moved_from_secondary_log"])
         names = sites.names()
-        for r in reversed(query(f)):
-            w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
-                        names.get(r["location_id"], ""), r["ts"], r["phone"], r["contact"], r["purpose"],
-                        RESULTS.get(r["result"], ""), r["note"], r["created_by"], r["created_at"], r["updated_by"] or "",
-                        r["updated_at"] or "", r["voided_at"] or "", r["voided_by"] or "", r["void_reason"] or "",
-                        r["moved_from_secondary"] or ""])
+        for r in reversed(entries(f)):
+            call = r["src"] == "call"
+            w.writerow([r["id"], TYPES[r["type"]], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
+                        names.get(r["location_id"], ""), r["ts"], r["phone"], r["contact"] if call else "",
+                        r["purpose"] if call else r["method"],
+                        RESULTS.get(r["result" if call else "location_result"], ""), "" if call else r["location"],
+                        "" if call else homedetention.CONTACT_RESULTS.get(r["contact_result"], ""), r["note"],
+                        r["created_by"], r["created_at"], (r["updated_by"] or "") if call else "",
+                        (r["updated_at"] or "") if call else "", r["voided_at"] or "", r["voided_by"] or "",
+                        r["void_reason"] or "", (r["moved_from_secondary"] or "") if call else ""])
         name = f"call-log-{f['start'] or 'all'}-to-{f['end'] or 'all'}.csv"
         audit("export", "call_log", "", {"file": name, "employee": f["employee"]})
         return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})

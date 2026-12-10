@@ -1,13 +1,23 @@
 {% extends "base.html" %}
 {% from "_tests.html" import test_cells, results_select with context %}
+{% from "_secondary_form.html" import secondary_form, secondary_result, secondary_void with context %}
 {% block title %}Staff Log{% endblock %}
 {% block content %}
 <h1>Staff Log</h1>
-<p class="muted">Past Onsite/Offsite scans. Shows the last 7 days unless you pick dates.
-  Scans can't be changed here. For In House and Home Detention Residents you can tick the
-  Breathalyzer (BA) and Urinalysis (UA) results, and each tick saves right away.</p>
+<p class="muted">Onsite/Offsite scans with Breathalyzer (BA) and Urinalysis (UA) results, and vehicle searches, pat downs
+  and bag checks, in one log. Shows the last 7 days unless you pick dates. Tick a result box and it saves right away.
+  Official calls are in the <a href="{{ url_for('call_log') }}">Call Log</a>.</p>
 
-<form method="get" class="card row filters">
+<section class="card no-print" id="search-form">
+  <h2>Log A Search</h2>
+  {% if residents %}
+  {{ secondary_form(today, now_hm, residents=residents, selected=f.employee, kind=f.type) }}
+  {% else %}
+  <p class="muted">There are no active In House or Home Detention Residents yet.</p>
+  {% endif %}
+</section>
+
+<form method="get" class="card row filters no-print">
   <label>Person
     <select name="employee">
       <option value="">Everyone</option>
@@ -20,31 +30,52 @@
       {% for key, label in categories %}<option value="{{ key }}" {% if f.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
+  <label>Type
+    <select name="type">
+      <option value="">All Entries</option>
+      <option value="scan" {% if f.type == 'scan' %}selected{% endif %}>Scans</option>
+      {% for key, t in secondary_types.items() %}<option value="{{ key }}" {% if f.type == key %}selected{% endif %}>{{ t.label }}</option>{% endfor %}
+    </select>
+  </label>
   {{ results_select(f, result_filters) }}
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>
   <a class="btn" href="{{ url_for('staff_log') }}">Reset</a>
+  {% if is_admin %}<a class="btn" href="{{ url_for('export_secondary', employee=f.employee, start=f.start, end=f.end, kind=f.type) }}">Export Searches CSV</a>{% endif %}
 </form>
 
 <section class="card">
-  <h2>Scans ({{ punches|length }}{% if punches|length >= 2000 %}, Showing Newest 2000{% endif %})</h2>
+  <h2>Entries ({{ entries|length }}{% if entries|length >= 2000 %}, Showing Newest 2000{% endif %})</h2>
   <table>
-    <tr><th>Time</th><th>Person</th><th>Category</th><th>Status</th><th>Source</th>
-        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Tests Recorded By</th></tr>
-    {% for p in punches %}
-    <tr>
-      <td>{{ p.ts|dt }}</td>
+    <tr><th>Time</th><th>Person</th><th>Category</th><th>Entry</th>
+        <th title="Breathalyzer Analysis">BA</th><th title="Urinalysis">UA</th><th>Result Recorded By</th><th>Details</th>
+        {% if is_admin %}<th class="no-print"></th>{% endif %}</tr>
+    {% for src, p in entries %}
+    <tr class="{{ 'voided' if src == 'search' and p.voided_at }}">
+      <td>{% if src == 'search' %}<span class="text">{{ p.ts|dt }}</span>{% if p.voided_at %}<div class="void-note">VOID · {{ p.voided_by }} {{ p.voided_at|dt('hm') }} · “{{ p.void_reason }}”</div>{% endif %}
+          {%- else %}{{ p.ts|dt }}{% endif %}</td>
       <td>{{ p.name }}</td>
       <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
+      {% if src == 'search' %}
+      <td><strong>{{ secondary_types[p.kind].label if p.kind in secondary_types else p.kind }}</strong></td>
+      {{ secondary_result(p, colspan=2) }}
+      <td class="muted tests-meta" id="sec-meta-{{ p.id }}">
+        {%- if p.updated_by %}{{ p.updated_by }}<br><small>{{ p.updated_at|dt }}</small>{% endif -%}
+      </td>
+      <td class="details">{% if p.note %}{{ p.note }}<br>{% endif %}<small class="muted">Logged by {{ p.created_by }} · {{ p.created_at|dt('hm') }}</small></td>
+      {% else %}
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
-      <td class="muted">{{ p.source }}</td>
       {{ test_cells(p) }}
+      <td class="muted">{{ p.source }}</td>
+      {% endif %}
+      {% if is_admin %}<td class="no-print">{% if src == 'search' %}{{ secondary_void(p) }}{% endif %}</td>{% endif %}
     </tr>
     {% else %}
-    <tr><td colspan="8" class="muted">{% if f.results %}No {{ result_filters[f.results][0]|lower }} results in this range.{% else %}No scans in this range.{% endif %}</td></tr>
+    <tr><td colspan="9" class="muted">{% if f.results %}No {{ result_filters[f.results][0]|lower }} results in this range.{% else %}No entries in this range.{% endif %}</td></tr>
     {% endfor %}
   </table>
 </section>
 <script src="{{ url_for('static', filename='tests.js') }}"></script>
+<script src="{{ url_for('static', filename='secondary-form.js') }}"></script>
 {% endblock %}

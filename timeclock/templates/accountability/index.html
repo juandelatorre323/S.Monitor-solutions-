@@ -6,8 +6,8 @@
   <a class="btn" href="{{ url_for('case_new') }}">Report Unaccounted Resident</a>
 </div>
 {% include "accountability/_tabs.html" %}
-<p class="muted">Headcounts of In House Residents at the scheduled times, official calls in the Call Log, Home Detention
-  call-ins and check-ins, and cases for any resident who can't be accounted for. Count each resident in person. The sheet shows what the scans say so you can spot differences.</p>
+<p class="muted">Headcounts of In House Residents at the scheduled times, official calls and Home Detention call-ins and
+  check-ins in the Call Log, and cases for any resident who can't be accounted for. Count each resident in person. The sheet shows what the scans say so you can spot differences.</p>
 
 {% if cases %}
 <section class="card danger">
@@ -32,7 +32,7 @@
 <section class="card {{ 'danger' if hd_flagged }}">
   <div class="row space-between">
     <h2>Home Detention{% if hd_flagged %} · {{ hd_flagged|length }} Need{{ 's' if hd_flagged|length == 1 }} Attention{% endif %}</h2>
-    <a class="btn" href="{{ url_for('home_detention') }}">Open Home Detention</a>
+    <a class="btn" href="{{ url_for('call_log') }}">Open Call Log</a>
   </div>
   {% if hd_flagged %}
   <table>
@@ -43,8 +43,8 @@
       <td>{{ s.reached|dt('hm') if s.reached else '—' }}</td>
       <td>{% for p in s.problems %}<span class="tag off">{{ p }}</span> {% endfor %}</td>
       <td class="no-print">
-        <a class="btn small" href="{{ url_for('home_detention', new='call_in', resident=s.id) }}#hd-form">Log Call-In</a>
-        <a class="btn small" href="{{ url_for('home_detention', new='check_in', resident=s.id) }}#hd-form">Check In</a>
+        <a class="btn small" href="{{ url_for('call_log', new='call_in', resident=s.id) }}#call-form">Log Call-In</a>
+        <a class="btn small" href="{{ url_for('call_log', new='check_in', resident=s.id) }}#call-form">Check In</a>
       </td>
     </tr>
     {% endfor %}
