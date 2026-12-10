@@ -7,6 +7,8 @@ Three types of entry share the page and the list:
   * Resident Call-In and Monitor Check-In: Home Detention Residents calling in, and security monitors
     checking on them, with the location verified or not. Saved in hd_calls (homedetention.py, which also
     keeps their rules and the Last Contact summary shown here).
+The In House Call Log (/accountability/calls/in-house) is the same log for In House Residents only: their
+official calls, and their own call-ins and check-ins while they're out.
 Entries are never edited or deleted; the admin can void one with a reason and it stays on record, struck
 through.
 
@@ -95,16 +97,18 @@ def _residents():
 def _filters():
     result = request.args.get("result") or None
     kind = request.args.get("type") or None
+    category = request.args.get("category") or None
     return {"employee": request.args.get("employee", type=int), "start": request.args.get("start") or None,
             "end": request.args.get("end") or None,
-            "result": result if result in RESULTS else None, "type": kind if kind in TYPES else None}
+            "result": result if result in RESULTS else None, "type": kind if kind in TYPES else None,
+            "category": category if category in RESIDENT_CATEGORIES else None}
 
 
 def query(f, limit=None):
     where, args = sites.scope("c.location_id")
     sql = ["""SELECT c.*, e.name, e.category FROM call_log c JOIN employees e ON e.id = c.employee_id
               WHERE 1=1""" + where]
-    for cond, val in (("c.employee_id = ?", f.get("employee")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
+    for cond, val in (("c.employee_id = ?", f.get("employee")), ("e.category = ?", f.get("category")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
                       ("c.ts <= ?", f.get("end") and f["end"] + "T23:59:59")):
         if val:
             sql.append("AND " + cond)
@@ -123,7 +127,7 @@ def hd_query(f, limit=None):
     where, args = sites.scope("c.location_id")
     sql = ["""SELECT c.*, e.name, e.category FROM hd_calls c JOIN employees e ON e.id = c.employee_id
               WHERE 1=1""" + where]
-    for cond, val in (("c.employee_id = ?", f.get("employee")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
+    for cond, val in (("c.employee_id = ?", f.get("employee")), ("e.category = ?", f.get("category")), ("c.ts >= ?", f.get("start") and f["start"] + "T00:00:00"),
                       ("c.ts <= ?", f.get("end") and f["end"] + "T23:59:59"),
                       ("c.location_result = ?", f.get("result")),
                       ("c.kind = ?", f.get("type") if f.get("type") in homedetention.KINDS else None)):
@@ -160,18 +164,30 @@ def register(app, staff_required, admin_required):
     @app.get("/accountability/calls")
     @staff_required
     def call_log():
+        return _page()
+
+    @app.get("/accountability/calls/in-house")
+    @staff_required
+    def in_house_calls():
+        return _page(in_house=True)
+
+    def _page(in_house=False):
         f = _filters()
+        f["category"] = homedetention.IN_HOUSE if in_house else None
         if not (f["employee"] or f["start"] or f["end"] or f["result"]):
             f["end"] = now().strftime("%Y-%m-%d")
             f["start"] = (now() - timedelta(days=6)).strftime("%Y-%m-%d")
+        people = [r for r in _residents() if not in_house or r["category"] == homedetention.IN_HOUSE]
         hd_people = homedetention.residents()
         new = request.args.get("new")
         return render_template(
-            "accountability/calls.html", calls=entries(f, limit=2000), residents=_residents(),
-            hd_residents=[r for r in hd_people if r["active"]], summary=homedetention.summary(hd_people),
+            "accountability/calls.html", calls=entries(f, limit=2000), residents=people, in_house=in_house,
+            page="in_house_calls" if in_house else "call_log",
+            callers=people if in_house else [r for r in hd_people if r["active"]],
+            summary=[] if in_house else homedetention.summary(hd_people),
             hours=current_app.config["HD_CONTACT_HOURS"], types=TYPES,
             f={k: v or "" for k, v in f.items()}, results=RESULTS, flag=FLAG, purposes=PURPOSES,
-            kinds=homedetention.KINDS, methods=homedetention.METHODS,
+            kinds=homedetention.KINDS, methods=homedetention.IN_HOUSE_METHODS if in_house else homedetention.METHODS,
             location_results=homedetention.LOCATION_RESULTS, contact_results=homedetention.CONTACT_RESULTS,
             form_type=new if new in TYPES else "official", form_employee=request.args.get("resident", type=int),
             today=now().strftime("%Y-%m-%d"), now_hm=now().strftime("%H:%M"))
@@ -209,7 +225,7 @@ def register(app, staff_required, admin_required):
             audit("call_logged", "call_log", cur.lastrowid,
                   {"employee_id": emp["id"], "ts": ts, "purpose": purpose, "result": result}, site_id=emp["location_id"])
             flash(f"Call logged for {emp['name']}.", "ok")
-        return redirect(url_for("call_log"))
+        return redirect(url_for("in_house_calls" if form.get("log") == "in_house" else "call_log"))
 
     @app.post("/accountability/calls/<int:call_id>/result")
     @staff_required

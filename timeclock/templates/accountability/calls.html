@@ -1,15 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Call Log{% endblock %}
+{% block title %}{{ 'In House Call Log' if in_house else 'Call Log' }}{% endblock %}
 {% block content %}
 <div class="row space-between">
-  <h1>Call Log{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
+  <h1>{{ 'In House Call Log' if in_house else 'Call Log' }}{% if current_site and sites_list|length > 1 %} · {{ current_site.name }}{% endif %}</h1>
   <div class="row no-print"><button type="button" onclick="window.print()">Print</button></div>
 </div>
 {% include "accountability/_tabs.html" %}
+{% if in_house %}
+<p class="muted no-print">Calls for In House Residents only: official calls by staff, residents calling in while they're
+  out, and check-ins on them. These entries also show in the <a href="{{ url_for('call_log') }}">Call Log</a>. Entries
+  can't be edited or deleted. An official call's result can be corrected: tick the other box. It saves straight away.</p>
+{% else %}
 <p class="muted no-print">Every call about a resident's whereabouts, in one log: official calls by staff, call-ins from
   Home Detention Residents, and check-ins by security monitors. Each entry has its own time stamp and records whether
   the resident's whereabouts were verified. Entries can't be edited or deleted. An official call's result can be
   corrected: tick the other box. It saves straight away.</p>
+{% endif %}
 
 {% if summary %}
 <section class="card">
@@ -44,13 +50,14 @@
   {% if residents %}
   <fieldset class="row call-types">
     <legend>Type</legend>
-    {% for key, label in types.items() if key == 'official' or hd_residents %}
+    {% for key, label in types.items() if key == 'official' or callers %}
     <label class="tick"><input type="radio" name="call_type" value="{{ key }}" {% if form_type == key %}checked{% endif %}>
       <strong>{{ label }}</strong></label>
     {% endfor %}
   </fieldset>
 
   <form method="post" action="{{ url_for('add_call') }}" class="grid-fields" autocomplete="off" data-type="official">
+    {% if in_house %}<input type="hidden" name="log" value="in_house">{% endif %}
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label>Resident
       <select name="employee_id" required>
@@ -79,16 +86,17 @@
     <div><button class="primary">Log Call</button></div>
   </form>
 
-  {% if hd_residents %}
+  {% if callers %}
   <form method="post" action="{{ url_for('home_detention_add') }}" class="stack" autocomplete="off" id="hd-add"
         data-type="call_in check_in">
+    {% if in_house %}<input type="hidden" name="log" value="in_house">{% endif %}
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="kind" value="{{ form_type if form_type in kinds else 'call_in' }}">
     <div class="row">
-      <label>Home Detention Resident
+      <label>{{ 'In House' if in_house else 'Home Detention' }} Resident
         <select name="employee_id" required>
           <option value="">Choose A Resident…</option>
-          {% for r in hd_residents %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+          {% for r in callers %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
         </select>
       </label>
       <label>Date <input type="date" name="date" value="{{ today }}" required></label>
@@ -131,7 +139,7 @@
   </form>
   {% endif %}
   {% else %}
-  <p class="muted">There are no active In House or Home Detention Residents yet.</p>
+  <p class="muted">There are no active In House {{ '' if in_house else 'or Home Detention ' }}Residents yet.</p>
   {% endif %}
 </section>
 
@@ -157,7 +165,7 @@
   <label>From <input type="date" name="start" value="{{ f.start }}"></label>
   <label>To <input type="date" name="end" value="{{ f.end }}"></label>
   <button class="primary">Filter</button>
-  <a class="btn" href="{{ url_for('call_log') }}">Reset</a>
+  <a class="btn" href="{{ url_for(page) }}">Reset</a>
   {% if is_admin %}<a class="btn" href="{{ url_for('export_calls', **f) }}">Export CSV</a>{% endif %}
 </form>
 

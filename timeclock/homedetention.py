@@ -21,6 +21,7 @@ from .security import actor_name, audit
 from .db import fmt, get_db, now
 
 HD_CATEGORY = "home_detention_resident"
+IN_HOUSE = "in_house_resident"
 KINDS = {"call_in": "Resident call-in", "check_in": "Monitor check-in"}
 # How the location was verified on a call-in.
 CALL_IN_METHODS = ["Caller ID matches approved phone", "Called back on approved phone",
@@ -28,6 +29,9 @@ CALL_IN_METHODS = ["Caller ID matches approved phone", "Called back on approved 
 # How the monitor checked on the resident.
 CHECK_IN_METHODS = ["Phone call to resident", "Home visit", "GPS / electronic monitoring", "Video call", "Other"]
 METHODS = {"call_in": CALL_IN_METHODS, "check_in": CHECK_IN_METHODS}
+# The In House Call Log: In House Residents calling in, or checked on, while they're out.
+IN_HOUSE_METHODS = {"call_in": CALL_IN_METHODS,
+                    "check_in": [m.replace("Home visit", "In-person visit") for m in CHECK_IN_METHODS]}
 LOCATION_RESULTS = {"VERIFIED": "Location verified", "UNVERIFIED": "Location not verified"}
 CONTACT_RESULTS = {"REACHED": "Reached resident", "NO_CONTACT": "No contact"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -111,6 +115,10 @@ def register(app, staff_required, current_staff):
     @staff_required
     def home_detention_add():
         f = request.form
+        # The In House Call Log's form saves here too, for In House Residents only.
+        in_house = f.get("log") == "in_house"
+        page = "in_house_calls" if in_house else "call_log"
+        methods = IN_HOUSE_METHODS if in_house else METHODS
         kind = f.get("kind", "")
         date, time = f.get("date", "").strip(), f.get("time", "").strip()
         method = f.get("method", "")
@@ -133,9 +141,10 @@ def register(app, staff_required, current_staff):
         elif ts > fmt(now() + timedelta(minutes=5)):
             errors.append("The time can't be in the future.")
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
-        if emp is None or emp["category"] != HD_CATEGORY or not sites.in_scope(emp["location_id"]):
-            errors.append("Pick a Home Detention Resident.")
-        if kind in KINDS and method not in METHODS[kind]:
+        if emp is None or emp["category"] != (IN_HOUSE if in_house else HD_CATEGORY) \
+                or not sites.in_scope(emp["location_id"]):
+            errors.append("Pick an In House Resident." if in_house else "Pick a Home Detention Resident.")
+        if kind in KINDS and method not in methods[kind]:
             errors.append("Pick how the location was verified." if kind == "call_in"
                           else "Pick how you checked on the resident.")
         if loc_result is not None and loc_result not in LOCATION_RESULTS:
@@ -151,7 +160,7 @@ def register(app, staff_required, current_staff):
         if errors:
             for e in errors:
                 flash(e, "error")
-            return redirect(url_for("call_log", new=kind if kind in KINDS else None,
+            return redirect(url_for(page, new=kind if kind in KINDS else None,
                                     resident=emp_id or None) + "#call-form")
         if contact == "NO_CONTACT":
             loc_result = "UNVERIFIED"
@@ -168,7 +177,7 @@ def register(app, staff_required, current_staff):
               {"kind": kind, "employee_id": emp_id, "ts": ts, "method": method, "location": location,
                "location_result": loc_result, "contact_result": contact}, site_id=site_id)
         flash(f"{KINDS[kind]} logged for {emp['name']}.", "ok")
-        return redirect(url_for("call_log"))
+        return redirect(url_for(page))
 
     @app.post("/accountability/home-detention/<int:call_id>/void")
     def home_detention_void(call_id):

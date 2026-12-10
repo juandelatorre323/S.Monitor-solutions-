@@ -2614,3 +2614,36 @@ def test_staff_log_includes_searches(client, app):
     assert "lighter" not in get("?results=positive") and "lighter" not in get("?category=home_detention_resident")
     r = client.get("/secondary?kind=pat_down")
     assert r.status_code == 302 and r.headers["Location"].endswith("/staff?type=pat_down")
+
+
+def test_in_house_call_log(client, app):
+    from timeclock.db import now as real_now
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hank", "H1", "home_detention_resident")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    t = real_now() - timedelta(minutes=1)
+    when = {"date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M"), "csrf": token}
+    url = "/accountability/calls/in-house"
+    for emp in (1, 2):
+        client.post("/accountability/calls", data={**when, "employee_id": emp, "purpose": "Whereabouts check",
+                                                   "result": "VERIFIED", "contact": f"Contact {emp}"})
+    r = client.post("/accountability/home-detention", data={
+        **when, "log": "in_house", "kind": "check_in", "employee_id": 1, "method": "In-person visit",
+        "contact_result": "REACHED", "location": "Job site", "location_result": "VERIFIED"})
+    assert r.headers["Location"].endswith(url)
+    # only In House Residents in this log, and only Home Detention Residents from the main form
+    bad = dict(kind="call_in", method="Video call", location_result="VERIFIED")
+    r = client.post("/accountability/home-detention", data={**when, **bad, "log": "in_house", "employee_id": 2},
+                    follow_redirects=True)
+    assert "Pick an In House Resident." in r.get_data(as_text=True)
+    client.post("/accountability/home-detention", data={**when, **bad, "employee_id": 1})
+    html = client.get(url).get_data(as_text=True)
+    assert "<h1>In House Call Log" in html and "Calls (2)" in html
+    assert "Job site" in html and "Contact 1" in html and "Contact 2" not in html and "<td>Hank</td>" not in html
+    assert "Last Contact" not in html
+    assert "Calls (3)" in client.get("/accountability/calls").get_data(as_text=True)      # everyone's calls
+    assert "Hank" not in client.get("/admin/calls.csv?category=in_house_resident").get_data(as_text=True)
+    r = client.post("/accountability/calls", data={**when, "log": "in_house", "employee_id": 1,
+                                                   "purpose": "Other", "result": "UNVERIFIED"})
+    assert r.headers["Location"].endswith(url)
+    assert app.test_client().get(url).status_code == 302
