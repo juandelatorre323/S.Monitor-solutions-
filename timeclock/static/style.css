@@ -504,3 +504,13 @@ a.btn.primary { background: var(--accent); border-color: var(--accent); color: #
 #bed-board [data-place]:focus-visible, .bed-person:focus-visible { outline: 2px solid var(--accent); }
 dialog.card { color: var(--text); max-width: 30rem; }
 dialog.card::backdrop { background: rgba(0, 0, 0, .5); }
+
+/* UA second-staff verification, and where contraband was put */
+.ua-verify { margin-top: .35rem; }
+.ua-verify summary.bad, .contraband summary.bad, td summary.bad { cursor: pointer; font-weight: 600; font-size: .85rem; }
+.ua-verify .good { color: var(--in); }
+.ua-verify form, td details.extend form { min-width: 12rem; }
+fieldset.searched-by { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+fieldset.searched-by legend { width: 100%; }
+/* Hidden form parts stay hidden even where a layout rule sets display. */
+[hidden] { display: none !important; }

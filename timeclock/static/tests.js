@@ -35,6 +35,8 @@
       const res = await fetch(form.action, { method: "POST", body: data, headers: { "X-Requested-With": "fetch" } });
       const r = await res.json();
       if (!res.ok || !r.ok) throw new Error(r.message || "Save failed");
+      // A new or changed UA result needs a second staff member's verification: reload to show its form.
+      if (r.ua_changed && r.ua) { location.reload(); return; }
       meta.innerHTML = "";
       meta.append(r.by, document.createElement("br"));
       const s = document.createElement("small"); s.textContent = fmt(r.at) + " · saved"; meta.append(s);

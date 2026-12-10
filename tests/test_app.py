@@ -292,7 +292,7 @@ def test_ba_ua_results(client, app):
     assert 'form="tests-2"' in staff.get("/staff").get_data(as_text=True)
     r = staff.post("/punches/1/tests", data={"ba": "NEG", "ua": "POS", "csrf": stoken},
                    headers={"X-Requested-With": "fetch"})
-    assert r.json == {"ok": True, "ba": "NEG", "ua": "POS", "by": "Sue", "at": r.json["at"]}
+    assert r.json == {"ok": True, "ba": "NEG", "ua": "POS", "by": "Sue", "at": r.json["at"], "ua_changed": True}
     # admin records too; unticking leaves it untested
     client.post("/punches/2/tests", data={"ba": "POS", "csrf": token})
     with app.app_context():
@@ -324,7 +324,8 @@ def test_secondary_log(client, app):
 
     # staff logs a vehicle search with a result, and a bag check with no result yet
     staff.post("/secondary", data={"employee_id": 1, "kind": "vehicle_search", "date": "2026-11-20",
-                                   "time": "21:15", "result": "CLEAR", "note": "plate ABC123", "csrf": st})
+                                   "time": "21:15", "result": "CLEAR", "note": "plate ABC123", "searched_by": 3,
+                                   "csrf": st})
     staff.post("/secondary", data={"employee_id": 2, "kind": "bag_check", "date": "2026-11-21",
                                    "time": "09:05", "csrf": st})
     # rejected: staff member as subject, bad time, result from the other type
@@ -379,7 +380,8 @@ def test_secondary_pat_down_and_bag_check(client, app):
                                           "csrf": token})
     for kind, result in [("pat_down", "CLEAR"), ("bag_check", "FOUND")]:
         client.post("/secondary", data={"employee_id": 1, "kind": kind, "date": "2026-12-01",
-                                        "time": "18:20", "result": result, "csrf": token})
+                                        "time": "18:20", "result": result, "contraband_stored": "Locker 1",
+                                        "csrf": token})
     with app.app_context():
         rows = [tuple(r) for r in get_db().execute("SELECT kind, result FROM secondary_log ORDER BY id")]
     assert rows == [("pat_down", "CLEAR"), ("bag_check", "FOUND")]
@@ -439,7 +441,10 @@ def test_secondary_multiple_types_at_once(client, app):
     token = login(client)
     client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
                                           "csrf": token})
+    client.post("/admin/employees", data={"name": "Sue", "tag_uid": "S1", "category": "security_monitor",
+                                          "csrf": token})
     r = client.post("/secondary", data={"employee_id": 1, "kind": ["pat_down", "bag_check", "vehicle_search"],
+                                        "searched_by": 2, "contraband_stored": "Locker 1",
                                         "result_pat_down": "CLEAR", "result_bag_check": "FOUND",
                                         "date": "2026-12-01", "time": "18:20", "note": "shift check",
                                         "csrf": token}, follow_redirects=True)
@@ -2613,6 +2618,7 @@ def test_staff_log_includes_searches(client, app):
     from timeclock.db import now as real_now
     t = real_now()
     client.post("/secondary", data={"employee_id": 1, "kind": "pat_down", "result": "FOUND", "note": "lighter",
+                                    "contraband_stored": "Locker 1",
                                     "date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M"), "csrf": token})
     get = lambda q="": client.get("/staff" + q).get_data(as_text=True)
     html = get()
@@ -3043,3 +3049,82 @@ def test_badge_sign_in_on_approved_kiosk(client, app):
         get_db().execute("UPDATE employees SET location_id = 2 WHERE id = 4")
         get_db().commit()
     assert "belongs to someone at another site" in badge(kiosk, "S1").get_data(as_text=True)
+
+
+def test_searched_by_contraband_location_and_ua_verification(client, app):
+    token = _acct_setup(client, app, "")            # Ivy=1 resident, Sue=4 monitor (S1), Cal=5 case manager (C1)
+    app.config["FORCE_PASSWORD_CHANGE"] = False
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    st = csrf_from(sue, "/staff")
+    base = {"employee_id": 1, "date": "2026-12-01", "time": "18:20", "csrf": st}
+
+    # the form offers the site's staff, with whoever is signed in ticked
+    html = sue.get("/staff").get_data(as_text=True)
+    assert 'name="searched_by" value="4"\n        checked' in html and "Where Was The Contraband Put?" in html
+
+    # a vehicle search needs who searched it; found contraband needs where it was put
+    html = sue.post("/secondary", data={**base, "kind": "vehicle_search", "result": "CLEAR"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Searched By" in html
+    html = sue.post("/secondary", data={**base, "kind": "vehicle_search", "result": "FOUND", "searched_by": [4, 5]},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "enter where it was put" in html
+    sue.post("/secondary", data={**base, "kind": "vehicle_search", "result": "FOUND", "searched_by": [4, 5],
+                                 "contraband_stored": "Evidence locker 2, bag 1145", "note": "knife under seat"})
+    sue.post("/secondary", data={**base, "kind": "bag_check"})       # no result yet
+    with app.app_context():
+        rows = [dict(r) for r in get_db().execute("SELECT * FROM secondary_log ORDER BY id")]
+    assert len(rows) == 2
+    assert rows[0]["searched_by"] == "Sue, Cal" and rows[0]["contraband_stored"] == "Evidence locker 2, bag 1145"
+    assert rows[0]["contraband_by"] == "Sue" and rows[1]["searched_by"] is None
+    html = sue.get("/staff?start=2026-12-01&end=2026-12-01").get_data(as_text=True)
+    assert "Searched by Sue, Cal" in html and "Evidence locker 2, bag 1145" in html
+
+    # a result changed to Contraband Found later is flagged until the location is filled in
+    sue.post("/secondary/2/result", data={"result": "FOUND", "csrf": st})
+    assert "Where was it put?" in sue.get("/staff?start=2026-12-01&end=2026-12-01").get_data(as_text=True)
+    sue.post("/secondary/2/contraband", data={"contraband_stored": "Locker 3", "csrf": st})
+    with app.app_context():
+        assert get_db().execute("SELECT contraband_stored FROM secondary_log WHERE id = 2").fetchone()[0] == "Locker 3"
+    assert "Enter where the contraband was put" in sue.post(
+        "/secondary/1/contraband", data={"contraband_stored": "", "csrf": st}, follow_redirects=True).get_data(as_text=True)
+
+    # UA: Sue records a positive UA; she can't verify her own result
+    client.post("/api/scan", json={"uid": "I1"})
+    sue.post("/punches/1/tests", data={"ba": "NEG", "ua": "POS", "csrf": st})
+    page = sue.get("/checkin/1").get_data(as_text=True)
+    assert "Needs second staff" in page and 'option value="">Me' not in page   # Sue can't pick herself
+    html = sue.post("/punches/1/ua-verify", data={"csrf": st}, follow_redirects=True).get_data(as_text=True)
+    assert "different staff member" in html
+    # another staff member confirms with their password (a wrong one is refused and counts toward lockout)
+    html = sue.post("/punches/1/ua-verify", data={"verifier_id": 5, "credential": "nope", "csrf": st},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "match Cal" in html
+    with app.app_context():
+        assert get_db().execute("SELECT failed_attempts FROM employees WHERE id = 5").fetchone()[0] == 1
+    # a badge only works on an approved kiosk
+    html = sue.post("/punches/1/ua-verify", data={"verifier_id": 5, "credential": "C1", "csrf": st},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "only work on an approved kiosk" in html
+    sue.post("/punches/1/ua-verify", data={"verifier_id": 5, "credential": STAFF_PW, "csrf": st})
+    with app.app_context():
+        p = get_db().execute("SELECT * FROM punches WHERE id = 1").fetchone()
+    assert p["ua_verified_by"] == "Cal" and p["ua_verified_how"] == "password" and p["ua_by_key"] == "staff:4"
+    assert "Verified by Cal" in sue.get("/checkin/1").get_data(as_text=True)
+
+    # changing the UA result clears the verification; Cal, signed in himself, verifies as "Me"
+    sue.post("/punches/1/tests", data={"ba": "NEG", "ua": "NEG", "csrf": st})
+    with app.app_context():
+        assert get_db().execute("SELECT ua_verified_at FROM punches WHERE id = 1").fetchone()[0] is None
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    ct = csrf_from(cal, "/staff")
+    assert 'option value="">Me (Cal)' in cal.get("/checkin/1").get_data(as_text=True)
+    cal.post("/punches/1/ua-verify", data={"csrf": ct})
+    with app.app_context():
+        p = get_db().execute("SELECT * FROM punches WHERE id = 1").fetchone()
+        acts = [r["action"] for r in get_db().execute("SELECT action FROM audit_log")]
+    assert p["ua_verified_by"] == "Cal" and p["ua_verified_how"] == "signed in"
+    assert acts.count("ua_verified") == 2 and "contraband_stored" in acts
+    # CSV export carries the new search fields
+    csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
+    assert "searched_by" in csv_text and "Sue, Cal" in csv_text and "Evidence locker 2" in csv_text

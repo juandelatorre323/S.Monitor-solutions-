@@ -1,9 +1,41 @@
+{# Second-staff verification of a UA result: who verified it, or a form for a different staff
+   member to verify it (themselves if signed in, or another staff member with their badge or password). #}
+{% macro ua_verify(p) -%}
+  {% if p.ua_result %}
+  <div class="ua-verify">
+    {% if p.ua_verified_at %}
+      <small class="good">✓ Verified by {{ p.ua_verified_by }}<br>{{ p.ua_verified_at|dt('hm') }}</small>
+    {% elif p.voided_at %}
+      <small class="muted">Not verified</small>
+    {% else %}
+      {% set me = ('staff:' ~ staff_user.id) if staff_user else (('admin:' ~ admin_user.id) if admin_user else '') %}
+      <details class="extend no-print">
+        <summary class="bad">Needs second staff</summary>
+        <form method="post" action="{{ url_for('verify_ua', punch_id=p.id) }}" class="stack" autocomplete="off">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <label>Verifying staff
+            <select name="verifier_id">
+              {% if me and me != p.ua_by_key %}<option value="">Me ({{ staff_user.name if staff_user else admin_user.name }})</option>{% endif %}
+              {% for s in search_staff() if ('staff:' ~ s.id) != p.ua_by_key and ('staff:' ~ s.id) != me %}
+              <option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select></label>
+          <label>Their badge or password <input type="password" name="credential" autocomplete="off"
+            placeholder="Not needed for “Me”"></label>
+          <button class="small primary">Verify UA</button>
+        </form>
+      </details>
+    {% endif %}
+  </div>
+  {% endif %}
+{%- endmacro %}
+
+
 {# BA / UA check boxes for one scan row. Residents only; everyone else gets a dash.
    Positive and Negative are mutually exclusive; ticking neither means "not tested".
    tests.js saves on change; the Save button is only for browsers without JavaScript. #}
 {% macro test_cells(p) -%}
   {% if p.category in resident_categories and p.voided_at %}
-    <td>{{ test_results.get(p.ba_result, '—') }}</td><td>{{ test_results.get(p.ua_result, '—') }}</td>
+    <td>{{ test_results.get(p.ba_result, '—') }}</td><td>{{ test_results.get(p.ua_result, '—') }}{{ ua_verify(p) }}</td>
     <td class="muted tests-meta">{% if p.tests_by %}{{ p.tests_by }}<br><small>{{ p.tests_at|dt }}</small>{% endif %}</td>
   {% elif p.category in resident_categories %}
     {% for key, short in [("ba", "BA"), ("ua", "UA")] %}
@@ -20,6 +52,7 @@
              {% if val == 'NEG' %}checked{% endif %} aria-label="{{ short }} negative for {{ p.name }}"> Negative</label>
       {% if not loop.first %}
       <noscript><button class="small" form="tests-{{ p.id }}">Save</button></noscript>
+      {{ ua_verify(p) }}
       {% endif %}
     </td>
     {% endfor %}

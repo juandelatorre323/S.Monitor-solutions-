@@ -33,6 +33,16 @@
       </div>
       {% endfor %}
     </fieldset>
+    {% set staff_list = search_staff() %}
+    <fieldset class="searched-by" data-for="{{ needs_searcher|join(' ') }}">
+      <legend>Searched By (the staff who searched the vehicle)</legend>
+      {% for s in staff_list %}
+      <label class="tick"><input type="checkbox" name="searched_by" value="{{ s.id }}"
+        {% if staff_user and staff_user.id == s.id %}checked{% endif %}> {{ s.name }}</label>
+      {% else %}<span class="muted">No staff at this site.</span>{% endfor %}
+    </fieldset>
+    <label class="grow contraband-stored">Where Was The Contraband Put?
+      <input name="contraband_stored" maxlength="200" placeholder="e.g. Evidence locker 2, bag #1145, handed to Officer Lee"></label>
     <label class="grow">Note (Optional) <input name="note" maxlength="500" placeholder="e.g. vehicle plate, what was found"></label>
     <button class="primary">Log Entry</button>
   </form>
@@ -76,7 +86,7 @@
 {# Secondary Log entries with tick-to-save result boxes (tests.js) and, for the admin, Void. #}
 {% macro secondary_table(entries) -%}
   <table>
-    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Note</th>
+    <tr><th>Time</th><th>Resident</th><th>Category</th><th>Type</th><th>Result</th><th>Contraband Put</th><th>Note</th>
         <th>Logged By</th><th>Result Set By</th>{% if is_admin %}<th></th>{% endif %}</tr>
     {% for e in entries %}
     {% set t = secondary_types.get(e.kind) %}
@@ -84,8 +94,11 @@
       <td><span class="text">{{ e.ts|dt }}</span>{% if e.voided_at %}<div class="void-note">VOID · {{ e.voided_by }} {{ e.voided_at|dt('hm') }} · “{{ e.void_reason }}”</div>{% endif %}</td>
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
-      <td><strong>{{ t.label if t else e.kind }}</strong></td>
+      <td><strong>{{ t.label if t else e.kind }}</strong>
+        {% if e.searched_by %}<br><small>Searched by {{ e.searched_by }}</small>
+        {% elif e.kind in needs_searcher and not e.voided_at %}<br><small class="muted">Searched by: not recorded</small>{% endif %}</td>
       {{ secondary_result(e) }}
+      <td>{{ contraband_cell(e) }}</td>
       <td>{{ e.note }}</td>
       <td class="tests-meta">{{ e.created_by }}<br><small class="muted">{{ e.created_at|dt }}</small></td>
       <td class="muted tests-meta" id="sec-meta-{{ e.id }}">
@@ -98,7 +111,28 @@
       {% endif %}
     </tr>
     {% else %}
-    <tr><td colspan="9" class="muted">No entries in this range.</td></tr>
+    <tr><td colspan="10" class="muted">No entries in this range.</td></tr>
     {% endfor %}
   </table>
+{%- endmacro %}
+
+
+
+{# Where contraband was put, for an entry marked Contraband Found. Missing is shown in red with a box to fill it in. #}
+{% macro contraband_cell(e) -%}
+  {% set t = secondary_types.get(e.kind) %}
+  {% if t and e.result == t.flag %}
+    {% if e.contraband_stored %}{{ e.contraband_stored }}<br><small class="muted">{{ e.contraband_by }} · {{ e.contraband_at|dt('hm') }}</small>{% endif %}
+    {% if not e.voided_at %}
+    <details class="extend no-print" {% if not e.contraband_stored %}open{% endif %}>
+      <summary class="{{ 'bad' if not e.contraband_stored else 'btn small' }}">{{ 'Where was it put?' if not e.contraband_stored else 'Change' }}</summary>
+      <form method="post" action="{{ url_for('set_contraband_stored', entry_id=e.id) }}" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input name="contraband_stored" required maxlength="200" value="{{ e.contraband_stored or '' }}"
+               placeholder="e.g. Evidence locker 2" aria-label="Where the contraband was put">
+        <button class="small">Save</button>
+      </form>
+    </details>
+    {% endif %}
+  {% else %}<span class="muted">—</span>{% endif %}
 {%- endmacro %}

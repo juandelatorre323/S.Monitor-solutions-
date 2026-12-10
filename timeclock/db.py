@@ -45,6 +45,9 @@ SECONDARY_TYPES = {
                   "results": {"CLEAR": "Clear", "FOUND": "Contraband found"}, "flag": "FOUND"},
 }
 
+# Search types that need the names of the staff who did the search ("Searched By").
+NEEDS_SEARCHER = ("vehicle_search",)
+
 SCHEMA = """
 -- Sites (locations) using the app. Every person belongs to one site.
 CREATE TABLE IF NOT EXISTS locations (
@@ -863,8 +866,13 @@ def _migrate_security(db):
         "employees": ("failed_attempts INTEGER NOT NULL DEFAULT 0", "locked_until TEXT",
                       "must_change_password INTEGER NOT NULL DEFAULT 0", "password_changed_at TEXT",
                       "last_login_at TEXT"),
-        "punches": ("created_by TEXT", "voided_at TEXT", "voided_by TEXT", "void_reason TEXT"),
-        "secondary_log": ("voided_at TEXT", "voided_by TEXT", "void_reason TEXT"),
+        # ua_by_key: who recorded the UA result ("staff:4"); a different person verifies it.
+        "punches": ("created_by TEXT", "voided_at TEXT", "voided_by TEXT", "void_reason TEXT",
+                    "ua_by_key TEXT", "ua_verified_by TEXT", "ua_verified_key TEXT", "ua_verified_at TEXT",
+                    "ua_verified_how TEXT"),
+        # searched_by: the staff who did a vehicle search; contraband_stored: where found contraband was put.
+        "secondary_log": ("voided_at TEXT", "voided_by TEXT", "void_reason TEXT", "searched_by TEXT",
+                          "contraband_stored TEXT", "contraband_by TEXT", "contraband_at TEXT"),
     }
     for table, cols in adds.items():
         have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}

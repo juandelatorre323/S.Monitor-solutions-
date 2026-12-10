@@ -25,3 +25,30 @@
     sync();
   }
 })();
+
+// "Searched By" shows (and is required) when a type that needs it is ticked, e.g. Vehicle Search;
+// "Where was the contraband put?" shows (and is required) when any Contraband Found box is ticked.
+(function () {
+  for (const form of document.querySelectorAll("form.secondary-form")) {
+    const searched = form.querySelector(".searched-by");
+    const stored = form.querySelector(".contraband-stored");
+    const needs = (searched && searched.dataset.for || "").split(" ").filter(Boolean);
+    const sync = () => {
+      const kinds = [...form.querySelectorAll('input[name="kind"]:checked')].map((b) => b.value);
+      if (searched) searched.hidden = !kinds.some((k) => needs.includes(k));
+      if (stored) {
+        const found = [...form.querySelectorAll('.result-opts input:checked')].some((b) => b.closest("label").classList.contains("pos"));
+        stored.hidden = !found;
+        stored.querySelector("input").required = found;
+      }
+    };
+    form.addEventListener("change", sync);
+    form.addEventListener("submit", (e) => {
+      if (searched && !searched.hidden && !searched.querySelector("input:checked")) {
+        e.preventDefault();
+        alert("Tick the staff who searched the vehicle.");
+      }
+    });
+    sync();
+  }
+})();

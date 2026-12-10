@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_tests.html" import test_cells, results_select with context %}
-{% from "_secondary_form.html" import secondary_form, secondary_result, secondary_void with context %}
+{% from "_secondary_form.html" import secondary_form, secondary_result, secondary_void, contraband_cell with context %}
 {% block title %}Staff Log{% endblock %}
 {% block content %}
 <h1>Staff Log</h1>
@@ -58,12 +58,15 @@
       <td>{{ p.name }}</td>
       <td><span class="cat cat-{{ p.category }}">{{ p.category|category }}</span></td>
       {% if src == 'search' %}
-      <td><strong>{{ secondary_types[p.kind].label if p.kind in secondary_types else p.kind }}</strong></td>
+      <td><strong>{{ secondary_types[p.kind].label if p.kind in secondary_types else p.kind }}</strong>
+        {% if p.searched_by %}<br><small>Searched by {{ p.searched_by }}</small>{% endif %}</td>
       {{ secondary_result(p, colspan=2) }}
       <td class="muted tests-meta" id="sec-meta-{{ p.id }}">
         {%- if p.updated_by %}{{ p.updated_by }}<br><small>{{ p.updated_at|dt }}</small>{% endif -%}
       </td>
-      <td class="details">{% if p.note %}{{ p.note }}<br>{% endif %}<small class="muted">Logged by {{ p.created_by }} · {{ p.created_at|dt('hm') }}</small></td>
+      <td class="details">{% if p.result and p.kind in secondary_types and p.result == secondary_types[p.kind].flag %}
+          <div class="contraband"><strong>Contraband put:</strong> {{ contraband_cell(p) }}</div>{% endif %}
+        {% if p.note %}{{ p.note }}<br>{% endif %}<small class="muted">Logged by {{ p.created_by }} · {{ p.created_at|dt('hm') }}</small></td>
       {% else %}
       <td><span class="tag {{ p.direction|lower }}">{{ p.direction|direction }}</span></td>
       {{ test_cells(p) }}

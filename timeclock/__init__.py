@@ -14,10 +14,11 @@ from flask import (Flask, Response, abort, current_app, flash, jsonify, make_res
 
 from . import accountability, beds, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications, visitors
 from .security import audit, audit_seen, actor_name, hash_password
+from werkzeug.security import check_password_hash
 from .sites import current_staff as _current_staff
 from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
 from .db import (check_reg, live_version, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
-                 SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
+                 NEEDS_SEARCHER, SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
 
 
@@ -350,16 +351,81 @@ def create_app(test_config=None):
         if row["voided_at"]:
             abort(400, "That scan was voided.")
         by, at = actor_name(), fmt(now())
+        ua_changed = values["ua"] != row["ua_result"]
         db.execute("UPDATE punches SET ba_result = ?, ua_result = ?, tests_by = ?, tests_at = ? WHERE id = ?",
                    (values["ba"], values["ua"], by, at, punch_id))
+        if ua_changed:
+            # A new or changed UA result needs a (new) second staff verification.
+            kind, aid, _ = security.actor()
+            db.execute("""UPDATE punches SET ua_by_key = ?, ua_verified_by = NULL, ua_verified_key = NULL,
+                          ua_verified_at = NULL, ua_verified_how = NULL WHERE id = ?""",
+                       (f"{kind}:{aid}" if values["ua"] else None, punch_id))
         db.commit()
         audit("tests_recorded", "punches", punch_id, {"ba": values["ba"], "ua": values["ua"],
                                                       "before": {"ba": row["ba_result"], "ua": row["ua_result"]}},
               site_id=row["home_site"])
         if wants_json:
-            return jsonify({"ok": True, "ba": values["ba"], "ua": values["ua"], "by": by, "at": at})
+            return jsonify({"ok": True, "ba": values["ba"], "ua": values["ua"], "by": by, "at": at,
+                            "ua_changed": ua_changed})
         flash("Test results saved.", "ok")
         return redirect(request.referrer or url_for("staff_log"))
+
+    @app.post("/punches/<int:punch_id>/ua-verify")
+    @staff_required
+    def verify_ua(punch_id):
+        """A second staff member confirms a UA. It must be someone other than whoever recorded the result.
+        Either the person signed in verifies it themselves, or they pick another staff member, who confirms
+        with their badge (approved kiosks only) or their password."""
+        db = get_db()
+        row = db.execute("""SELECT p.*, e.name, e.location_id AS home_site FROM punches p
+                            JOIN employees e ON e.id = p.employee_id WHERE p.id = ?""", (punch_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(row["home_site"])
+        back = redirect(request.referrer or url_for("checkin", punch_id=punch_id))
+        if row["voided_at"] or not row["ua_result"]:
+            flash("There's no UA result on this scan to verify.", "error")
+            return back
+        if row["ua_verified_at"]:
+            flash(f"This UA was already verified by {row['ua_verified_by']}.", "error")
+            return back
+        verifier_id = request.form.get("verifier_id", type=int)
+        if verifier_id is None:                      # "Me": the person signed in
+            kind, aid, name = security.actor()
+            key, how = f"{kind}:{aid}", "signed in"
+        else:
+            emp = db.execute("SELECT * FROM employees WHERE id = ?", (verifier_id,)).fetchone()
+            if emp is None or emp["id"] not in {s["id"] for s in _search_staff()}:
+                flash("Pick a staff member at this site.", "error")
+                return back
+            cred = request.form.get("credential", "")
+            device = kiosks.device()
+            if security._locked(emp):
+                flash(f"{emp['name']}'s account is locked. Ask an admin to unlock it.", "error")
+                return back
+            if device is not None and cred and normalize_uid(cred) == emp["tag_uid"]:
+                how = f"badge at {device['name']}"
+            elif emp["password_hash"] and cred and check_password_hash(emp["password_hash"], cred):
+                how = "password"
+            else:
+                if emp["password_hash"] and cred:
+                    security._record_failure("employees", emp, app.config)
+                flash(f"That badge or password doesn't match {emp['name']}."
+                      + ("" if device else " Badges only work on an approved kiosk; use their password."), "error")
+                return back
+            key, name = f"staff:{emp['id']}", emp["name"]
+        if key == row["ua_by_key"]:
+            flash("The UA must be verified by a different staff member from the one who recorded it.", "error")
+            return back
+        at = fmt(now())
+        db.execute("UPDATE punches SET ua_verified_by = ?, ua_verified_key = ?, ua_verified_at = ?, ua_verified_how = ? "
+                   "WHERE id = ?", (name, key, at, how, punch_id))
+        db.commit()
+        audit("ua_verified", "punches", punch_id, {"resident": row["name"], "ua": row["ua_result"],
+                                                   "recorded_by": row["tests_by"], "verified_by": name, "how": how},
+              site_id=row["home_site"])
+        flash(f"UA verified by {name}.", "ok")
+        return back
 
     # ---------------------------------------------------------------- resident check-in
 
@@ -433,6 +499,19 @@ def create_app(test_config=None):
             sql.append(f"LIMIT {int(limit)}")
         return get_db().execute(" ".join(sql), args).fetchall()
 
+    def _search_staff():
+        """Active staff at the current site, for "Searched By" and the UA verifier picker."""
+        marks = ",".join("?" * len(STAFF_CATEGORIES))
+        where, args = sites.scope("location_id")
+        return get_db().execute(
+            f"SELECT id, name, category FROM employees WHERE category IN ({marks}) AND active = 1{where} "
+            "ORDER BY name COLLATE NOCASE", (*STAFF_CATEGORIES, *args)).fetchall()
+
+    @app.context_processor
+    def _search_ctx():
+        # A function, so the query only runs on pages that show the forms.
+        return {"search_staff": _search_staff, "needs_searcher": NEEDS_SEARCHER}
+
     def _residents():
         marks = ",".join("?" * len(RESIDENT_CATEGORIES))
         where, args = sites.scope("location_id")
@@ -459,28 +538,44 @@ def create_app(test_config=None):
         results = {k: (request.form.get(f"result_{k}", "")
                        or (request.form.get("result", "") if len(kinds) == 1 else "")) or None for k in kinds}
         note = request.form.get("note", "").strip()[:500]
+        stored = request.form.get("contraband_stored", "").strip()[:200]
+        staff_ids = {s["id"]: s["name"] for s in _search_staff()}
+        searchers = [staff_ids[i] for i in dict.fromkeys(request.form.getlist("searched_by", type=int))
+                     if i in staff_ids]
         try:
             ts = fmt(parse(f"{request.form.get('date', '')}T{request.form.get('time', '').strip()}:00"))
         except ValueError:
             ts = None
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
+        found = [k for k, r in results.items() if r and r == SECONDARY_TYPES.get(k, {}).get("flag")]
         if not kinds or any(k not in SECONDARY_TYPES for k in kinds) or not ts:
             flash("Tick at least one type, and enter a date and a 24-hour time (HH:MM).", "error")
         elif emp is None or emp["category"] not in RESIDENT_CATEGORIES or not sites.in_scope(emp["location_id"]):
             flash("Pick an In House or Home Detention Resident.", "error")
         elif any(r and r not in SECONDARY_TYPES[k]["results"] for k, r in results.items()):
             flash("Invalid result.", "error")
+        elif any(k in NEEDS_SEARCHER for k in kinds) and not searchers:
+            flash("Pick the staff who searched the vehicle (Searched By).", "error")
+        elif found and not stored:
+            flash("Contraband was found: enter where it was put (e.g. evidence locker 2, bag #1145).", "error")
         else:
             by, at = _who(), fmt(now())
             for kind in kinds:
                 result = results[kind]
+                is_found = kind in found
                 cur = get_db().execute(
                     """INSERT INTO secondary_log (employee_id, kind, ts, result, note, created_by, created_at,
-                                                  updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None))
+                                                  updated_by, updated_at, searched_by, contraband_stored,
+                                                  contraband_by, contraband_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (emp_id, kind, ts, result, note, by, at, by if result else None, at if result else None,
+                     ", ".join(searchers) if kind in NEEDS_SEARCHER else None,
+                     stored if is_found else None, by if is_found else None, at if is_found else None))
                 get_db().commit()
                 audit("secondary_added", "secondary_log", cur.lastrowid,
-                      {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result}, site_id=emp["location_id"])
+                      {"employee_id": emp_id, "kind": kind, "ts": ts, "result": result,
+                       "searched_by": ", ".join(searchers) if kind in NEEDS_SEARCHER else None,
+                       "contraband_stored": stored if is_found else None}, site_id=emp["location_id"])
             labels = ", ".join(SECONDARY_TYPES[k]["label"] for k in kinds)
             flash(f"{labels} logged for {emp['name']}.", "ok")
         return redirect(request.referrer or url_for("staff_log"))
@@ -508,6 +603,32 @@ def create_app(test_config=None):
         if request.headers.get("X-Requested-With") == "fetch":
             return jsonify({"ok": True, "result": result, "by": by, "at": at})
         flash("Saved.", "ok")
+        return redirect(request.referrer or url_for("staff_log"))
+
+    @app.post("/secondary/<int:entry_id>/contraband")
+    @staff_required
+    def set_contraband_stored(entry_id):
+        """Where found contraband was put, for an entry whose result is Contraband Found."""
+        db = get_db()
+        row = db.execute("""SELECT s.*, e.location_id FROM secondary_log s JOIN employees e ON e.id = s.employee_id
+                            WHERE s.id = ?""", (entry_id,)).fetchone()
+        if row is None:
+            abort(404)
+        sites.require(row["location_id"])
+        stored = request.form.get("contraband_stored", "").strip()[:200]
+        t = SECONDARY_TYPES.get(row["kind"], {})
+        if row["voided_at"] or row["result"] != t.get("flag"):
+            flash("Only an entry with contraband found needs where it was put.", "error")
+        elif not stored:
+            flash("Enter where the contraband was put.", "error")
+        elif stored != (row["contraband_stored"] or ""):
+            by, at = _who(), fmt(now())
+            db.execute("UPDATE secondary_log SET contraband_stored = ?, contraband_by = ?, contraband_at = ? "
+                       "WHERE id = ?", (stored, by, at, entry_id))
+            db.commit()
+            audit("contraband_stored", "secondary_log", entry_id,
+                  {"stored": stored, "before": row["contraband_stored"]}, site_id=row["location_id"])
+            flash("Saved where the contraband was put.", "ok")
         return redirect(request.referrer or url_for("staff_log"))
 
     @app.post("/secondary/<int:entry_id>/void")
@@ -538,16 +659,18 @@ def create_app(test_config=None):
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["id", "resident", "category", "site", "type", "timestamp", "result", "note",
-                    "logged_by", "logged_at", "result_set_by", "result_set_at", "voided_at", "voided_by",
-                    "void_reason"])
+                    "logged_by", "logged_at", "result_set_by", "result_set_at", "searched_by",
+                    "contraband_stored_at", "contraband_recorded_by", "contraband_recorded_at", "voided_at",
+                    "voided_by", "void_reason"])
         site_names = sites.names()
         for r in reversed(_query_secondary(emp_id, start, end, kind)):
             t = SECONDARY_TYPES.get(r["kind"], {"label": r["kind"], "results": {}})
             w.writerow([r["id"], r["name"], CATEGORY_LABELS.get(r["category"], r["category"]),
                         site_names.get(r["location_id"], ""), t["label"],
                         r["ts"], t["results"].get(r["result"], ""), r["note"], r["created_by"], r["created_at"],
-                        r["updated_by"] or "", r["updated_at"] or "", r["voided_at"] or "", r["voided_by"] or "",
-                        r["void_reason"] or ""])
+                        r["updated_by"] or "", r["updated_at"] or "", r["searched_by"] or "",
+                        r["contraband_stored"] or "", r["contraband_by"] or "", r["contraband_at"] or "",
+                        r["voided_at"] or "", r["voided_by"] or "", r["void_reason"] or ""])
         name = f"secondary-log-{start or 'all'}-to-{end or 'all'}.csv"
         audit("export", "secondary_log", "", {"file": name, "employee": emp_id, "kind": kind})
         return Response(buf.getvalue(), mimetype="text/csv",
