@@ -1,8 +1,11 @@
 // Kiosk page. Most USB RFID readers act as a keyboard: they "type" the tag ID and press Enter,
-// far faster than a person can. Only such bursts count as a scan; numbers typed by hand are refused.
+// far faster than a person can. Such bursts count as a scan anywhere on the page; a number typed by
+// hand only counts in the Type Badge Number box.
 // The server also refuses scans from any device an admin hasn't approved (kiosks.py).
 (function () {
   const input = document.getElementById("uid");
+  const typedForm = document.getElementById("typed-form");    // only on devices that may scan
+  const typed = document.getElementById("typed-uid");
   const card = document.getElementById("card");
   const title = document.getElementById("card-title");
   const sub = document.getElementById("card-sub");
@@ -197,6 +200,7 @@
   let buf = "", byHand = false, lastKey = 0;
   document.addEventListener("keydown", (e) => {
     if (!e.isTrusted || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (typed && e.target === typed) return;                  // its form submits it, reader or hand
     if (e.key !== "Enter" && e.key.length !== 1) return;      // Shift, arrows, Tab...
     const gap = e.timeStamp - lastKey;
     lastKey = e.timeStamp;
@@ -210,14 +214,30 @@
     buf = ""; byHand = false; lastKey = 0;
     if (ok) scan(uid);
     else if (window.CAN_SCAN) {
-      show("error", "Scan Your Badge", "Badge Numbers Can't Be Typed In"); beep(false);
+      show("error", "Scan Your Badge", "Or Type Its Number In The Box Below"); beep(false);
     }
   });
 
+  // The Type Badge Number box. Left alone for 15 seconds it's cleared and gives the keyboard back, so a
+  // half-typed number never gets mixed into the next person's scan.
+  if (typedForm) {
+    let idle = null;
+    const done = () => { clearTimeout(idle); typed.value = ""; typed.blur(); refocus(); };
+    const wait = () => { clearTimeout(idle); idle = setTimeout(done, 15000); };
+    typed.addEventListener("focus", wait);
+    typed.addEventListener("input", wait);
+    typedForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const uid = typed.value.trim();
+      done();
+      scan(uid);
+    });
+  }
+
   // Keep focus on this page (not the check-in panel or a link) so reader keystrokes are never lost.
   // The field is read-only, so it doesn't pop up the on-screen keyboard on tablets.
-  function refocus() { if (document.activeElement !== input && !typingInPanel()) input.focus({ preventScroll: true }); }
-  document.addEventListener("click", (e) => { if (!e.target.closest("a")) refocus(); });
+  function refocus() { if (document.activeElement !== input && document.activeElement !== (typed || input) && !typingInPanel()) input.focus({ preventScroll: true }); }
+  document.addEventListener("click", (e) => { if (!e.target.closest("a, #typed-form")) refocus(); });
   // Ticking a box in the panel hands the keyboard straight back to the scan field.
   frame.addEventListener("load", () => {
     try { frame.contentDocument.addEventListener("click", () => setTimeout(refocus, 0)); } catch (e) { /* not loaded */ }

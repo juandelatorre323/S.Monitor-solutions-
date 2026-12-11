@@ -2701,14 +2701,15 @@ def test_scans_only_from_approved_kiosks(client, app):
         assert r.status_code == 401 and "name" not in r.json
     phone.set_cookie("kiosk_device", "guess")
     assert phone.post("/api/scan", json={"uid": "IVY1"}).status_code == 401
-    assert "Scanning Is Off Here" in phone.get("/kiosk/" + main).get_data(as_text=True)
+    html = phone.get("/kiosk/" + main).get_data(as_text=True)
+    assert "Scanning Is Off Here" in html and 'id="typed-uid"' not in html
     # names show on the kiosk, for its own site only, and nowhere else
     assert [p["name"] for p in kiosk.get("/api/present?site=" + main).json] == ["Hal", "Ivy"]
     assert kiosk.get("/api/present").json == kiosk.get("/api/present?site=" + main).json
     assert kiosk.get("/api/present?site=north").status_code == 403
     assert phone.get("/api/present?site=" + main).status_code == phone.get("/api/present").status_code == 403
     html = kiosk.get("/").get_data(as_text=True)                       # goes straight to its own site
-    assert "window.CAN_SCAN = true" in html and 'id="scan-form"' not in html
+    assert "window.CAN_SCAN = true" in html and 'id="typed-uid"' in html     # a badge number can be typed there
 
     # removing it stops it, and doesn't open scans up again
     client.post("/admin/kiosks/1/remove", data={"csrf": token})
