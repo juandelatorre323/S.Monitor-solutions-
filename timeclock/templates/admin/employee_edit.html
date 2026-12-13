@@ -120,6 +120,25 @@
     </div>
   </div>
 </section>
+<section class="card" id="medications">
+  <div class="row space-between">
+    <h2>Medications</h2>
+    <a class="btn small" href="{{ url_for('resident_meds', emp_id=emp.id) }}">View Medications And History</a>
+  </div>
+  <details>
+    <summary class="btn primary">Add Medication</summary>
+    <form method="post" action="{{ url_for('med_add', emp_id=emp.id) }}" class="stack form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="edit">
+      {% with routes=med_form.routes, frequencies=med_form.frequencies, storage=med_form.storage,
+              v={"start_date": now_ts[:10], "storage": "staff"}, change_word='entry',
+              change_hint='e.g. Prescription from Dr. Lee 12/01, or intake medication list' %}
+      {% include "medications/_form.html" %}
+      {% endwith %}
+      <div><button class="primary">Add Medication</button></div>
+    </form>
+  </details>
+</section>
 {% endif %}
 <script>
   // The description is for residents only: show it when a resident category is picked.

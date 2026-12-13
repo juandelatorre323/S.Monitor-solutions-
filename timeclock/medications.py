@@ -83,7 +83,9 @@ def register(app, staff_required, current_staff):
 
     @app.context_processor
     def _med_ctx():
-        return {"med_editor_categories": EDITOR_CATEGORIES}
+        # med_form: what medications/_form.html needs, for the Add Medication form on other pages.
+        return {"med_editor_categories": EDITOR_CATEGORIES,
+                "med_form": {"routes": ROUTES, "frequencies": FREQUENCIES, "storage": STORAGE}}
 
     def get_resident(emp_id):
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
@@ -239,6 +241,8 @@ def register(app, staff_required, current_staff):
         audit("med_added", "medications", med_id, {"resident": emp["name"], "medication": v["name"],
                                                    "dose": v["dose"], "reason": reason}, site_id=emp["location_id"])
         flash(f"Added {v['name']}.", "ok")
+        if request.form.get("back") == "edit" and session.get("admin"):     # added from the Edit page
+            return redirect(url_for("edit_employee", emp_id=emp_id) + "#medications")
         return redirect(url_for("resident_meds", emp_id=emp_id))
 
     @app.post("/medications/resident/<int:emp_id>/profile")

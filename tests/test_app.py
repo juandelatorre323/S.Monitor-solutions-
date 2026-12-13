@@ -3129,3 +3129,16 @@ def test_searched_by_contraband_location_and_ua_verification(client, app):
     # CSV export carries the new search fields
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
     assert "searched_by" in csv_text and "Sue, Cal" in csv_text and "Evidence locker 2" in csv_text
+
+
+def test_add_medication_from_edit_page(client, app):
+    token = _acct_setup(client, app, "")
+    # the resident's Edit page has the same Add Medication form, and comes back there
+    page = client.get("/admin/employees/1").get_data(as_text=True)
+    assert 'id="medications"' in page and 'name="back" value="edit"' in page and 'name="route"' in page
+    assert 'id="medications"' not in client.get("/admin/employees/4").get_data(as_text=True)   # staff
+    r = client.post("/medications/resident/1", data={**med_form(name="Zinc"), "back": "edit", "csrf": token})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/admin/employees/1#medications")
+    with app.app_context():
+        zinc = get_db().execute("SELECT id FROM medications WHERE name = 'Zinc'").fetchone()[0]
+        assert get_db().execute("SELECT action FROM medication_history WHERE medication_id = ?", (zinc,)).fetchone()[0] == "added"
