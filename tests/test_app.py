@@ -138,7 +138,7 @@ def test_admin_flow(client, app):
     client.post("/admin/punches", data={"employee_id": 1, "direction": "OUT",
                                         "ts": "2099-01-01T17:00", "csrf": token})
     csv_text = client.get("/admin/export.csv?start=2099-01-01&end=2099-01-01").get_data(as_text=True)
-    assert "Ben,Administrative,NEW1,Offsite,2099-01-01T17:00:00,manual" in csv_text
+    assert "Ben,Administrative,NEW1,Offsite,01/01/2099 17:00,Manual Entry" in csv_text
     assert client.get("/admin/logs").status_code == 200
     assert client.get("/admin/employees/1").status_code == 200
 
@@ -309,7 +309,7 @@ def test_ba_ua_results(client, app):
     assert anon.post("/punches/1/tests", data={"ba": "POS", "csrf": atoken}).status_code == 302
 
     csv_text = client.get("/admin/export.csv").get_data(as_text=True)
-    assert "Ivy,In House Residents,I1,Onsite," in csv_text and ",rfid,Negative,Positive,Sue," in csv_text
+    assert "Ivy,In House Residents,I1,Onsite," in csv_text and ",Badge Scan,Negative,Positive,Sue," in csv_text
 
 
 def test_secondary_log(client, app):
@@ -359,8 +359,8 @@ def test_secondary_log(client, app):
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM secondary_log WHERE voided_at IS NULL").fetchone()[0] == 2
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
-    assert "Ivy,In House Residents,Main Site,Vehicle Search,2026-11-20T21:15:00,Clear,plate ABC123,Cal" in csv_text
-    assert "Hal,Home Detention Residents,Main Site,Bag Check,2026-11-21T09:05:00,Contraband found" in csv_text
+    assert "Ivy,In House Residents,Main Site,Vehicle Search,11/20/2026 21:15,Clear,plate ABC123,Cal" in csv_text
+    assert "Hal,Home Detention Residents,Main Site,Bag Check,11/21/2026 09:05,Contraband found" in csv_text
     client.post("/secondary/1/void", data={"reason": "", "csrf": token})               # a reason is required
     client.post("/secondary/1/void", data={"reason": "Wrong resident", "csrf": token})
     with app.app_context():
@@ -388,7 +388,7 @@ def test_secondary_pat_down_and_bag_check(client, app):
     html = client.get("/staff?type=bag_check&start=2026-12-01&end=2026-12-01").get_data(as_text=True)
     assert "Bag Check" in html and 'class="tests-cell positive"' in html
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
-    assert "Pat Down,2026-12-01T18:20:00,Clear" in csv_text and "Bag Check,2026-12-01T18:20:00,Contraband found" in csv_text
+    assert "Pat Down,12/01/2026 18:20,Clear" in csv_text and "Bag Check,12/01/2026 18:20,Contraband found" in csv_text
 
 
 def test_resident_scan_in_opens_checkin(client, app):
@@ -1052,7 +1052,7 @@ def test_multi_site(client, app):
     html = client.get("/admin/employees").get_data(as_text=True)
     assert "<td>Rex</td>" in html and "<td>Ivy</td>" in html
     csv_text = client.get("/admin/export.csv?start=2000-01-01&end=2100-01-01").get_data(as_text=True)
-    assert "home_site,scanned_at_site" in csv_text and "Sue,Security Monitors,S1,Onsite" in csv_text
+    assert "Home Site,Scanned At Site" in csv_text and "Sue,Security Monitors,S1,Onsite" in csv_text
     assert ",Main Site,Downtown" in csv_text                            # Sue scanned in at Downtown
 
     # a site with people can't be deleted; moving them frees it up
@@ -2569,7 +2569,7 @@ def test_call_log(client, app):
         assert get_db().execute("SELECT voided_by, void_reason FROM call_log WHERE id = 1").fetchone()[:] == \
             ("Pat Boss", "Wrong resident")
     csv_text = client.get("/admin/calls.csv").get_data(as_text=True)
-    assert "Hal,Home Detention Residents,Main Site,2026-11-21T09:05:00,555-0100,J. Smith,Employment verification,Verified" in csv_text
+    assert "Hal,Home Detention Residents,Main Site,11/21/2026 09:05,555-0100,J. Smith,Employment verification,Verified" in csv_text
     # calls show in the Log Book timeline and the resident report like Secondary Log entries did
     assert "Official Call" in client.get("/reports/residents/1?start=2026-11-01&end=2026-11-30").get_data(as_text=True)
     assert app.test_client().get("/accountability/calls").status_code == 302
@@ -3128,7 +3128,7 @@ def test_searched_by_contraband_location_and_ua_verification(client, app):
     assert acts.count("ua_verified") == 2 and "contraband_stored" in acts
     # CSV export carries the new search fields
     csv_text = client.get("/admin/secondary.csv").get_data(as_text=True)
-    assert "searched_by" in csv_text and "Sue, Cal" in csv_text and "Evidence locker 2" in csv_text
+    assert "Searched By" in csv_text and "Sue, Cal" in csv_text and "Evidence locker 2" in csv_text
 
 
 def test_add_medication_from_edit_page(client, app):
@@ -3142,3 +3142,55 @@ def test_add_medication_from_edit_page(client, app):
     with app.app_context():
         zinc = get_db().execute("SELECT id FROM medications WHERE name = 'Zinc'").fetchone()[0]
         assert get_db().execute("SELECT action FROM medication_history WHERE medication_id = ?", (zinc,)).fetchone()[0] == "added"
+
+
+def test_staff_can_edit_residents(client, app):
+    token = _acct_setup(client, app, "")                                # Ivy=1 resident, Sue=4 monitor, Cal=5 CM
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    ct = csrf_from(cal, "/medications")
+    page = cal.get("/admin/employees/1").get_data(as_text=True)
+    assert 'id="medications"' in page and "Staff Log Login" not in page
+    assert 'value="case_manager"' not in page                          # only resident categories offered
+    assert "Edit Resident" in cal.get("/medications/resident/1").get_data(as_text=True)
+    assert sue.get("/admin/employees/1").status_code == 403            # Security Monitors can't
+    assert cal.get("/admin/employees/4").status_code == 403            # staff records are admin-only
+    assert app.test_client().get("/admin/employees/1").status_code == 302
+    form = {"name": "Ivy Lane", "tag_uid": "I1", "category": "in_house_resident", "active": "on", "csrf": ct}
+    r = cal.post("/admin/employees/1", data=form)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/admin/employees/1")
+    cal.post("/admin/employees/1", data={**form, "category": "case_manager"})          # can't make staff
+    assert cal.post("/admin/employees/1", data={"action": "set_login", "username": "ivy",
+                                                "password": STAFF_PW, "csrf": ct}).status_code == 403
+    r = cal.post("/medications/resident/1", data={**med_form(name="Zinc"), "back": "edit", "csrf": ct})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/admin/employees/1#medications")
+    with app.app_context():
+        db = get_db()
+        ivy = db.execute("SELECT * FROM employees WHERE id = 1").fetchone()
+        assert (ivy["name"], ivy["category"], ivy["username"]) == ("Ivy Lane", "in_house_resident", None)
+        row = db.execute("SELECT actor_name, details FROM audit_log WHERE action = 'employee_updated'").fetchone()
+        assert row["actor_name"] == "Cal" and "Ivy Lane" in row["details"]
+
+
+def test_head_count_time_can_be_changed(client, app):
+    from datetime import timedelta
+    from timeclock.db import now
+    _acct_setup(client, app, "")
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    html = sue.get("/accountability/count?site=1").get_data(as_text=True)
+    assert 'type="datetime-local" name="started_at"' in html
+    st = csrf_from(sue, "/accountability")
+    marks = {"site_id": 1, "s_1": "PRESENT", "s_2": "PRESENT", "csrf": st}
+    t = lambda d: (now() + d).strftime("%Y-%m-%dT%H:%M")
+    for bad, msg in [(t(timedelta(hours=1)), "be in the future"), (t(-timedelta(hours=13)), "more than 12 hours"),
+                     ("yesterday", "24-hour time")]:
+        page = sue.post("/accountability/count", data={**marks, "started_at": bad}).get_data(as_text=True)
+        assert msg in page
+    earlier = t(-timedelta(hours=2))
+    r = sue.post("/accountability/count", data={**marks, "started_at": earlier})
+    assert r.status_code == 302
+    with app.app_context():
+        c = get_db().execute("SELECT * FROM counts").fetchall()
+        assert len(c) == 1 and c[0]["started_at"][:16] == earlier and c[0]["completed_at"][:16] != earlier
+    view = sue.get(r.headers["Location"]).get_data(as_text=True)
+    assert "Count time" in view and "saved" in view

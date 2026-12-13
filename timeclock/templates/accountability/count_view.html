@@ -8,7 +8,8 @@
 </div>
 <p>
   {% if c.scheduled_for %}<span class="tag in">Scheduled {{ c.scheduled_for|dt('hm') }}</span>{% else %}<span class="tag pending">Extra count</span>{% endif %}
-  Started {{ c.started_at|dt('time') }}, completed {{ c.completed_at|dt }} by <strong>{{ c.by_name }}</strong>.
+  Count time {{ c.started_at|dt }}{% if c.completed_at[:16] != c.started_at[:16] %}, saved {{ c.completed_at|dt }}{% endif %}
+  by <strong>{{ c.by_name }}</strong>.
 </p>
 
 <div class="stats">

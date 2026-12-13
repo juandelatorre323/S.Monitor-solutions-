@@ -1,5 +1,7 @@
 """SQLite storage for employees, punches and unknown tag scans."""
+import csv
 import hashlib
+import re
 import sqlite3
 from datetime import datetime
 
@@ -713,6 +715,30 @@ def now():
 def fmt(dt):
     """Store timestamps as sortable local ISO strings: 2026-11-27T08:01:05."""
     return dt.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?$")
+
+
+def csv_value(v):
+    """A value as people read it in a CSV export: dates as 12/31/2026 and times as 12/31/2026 08:30
+    (24-hour). A leading = + - @ gets a ' so a spreadsheet doesn't run it as a formula."""
+    if isinstance(v, str):
+        m = _ISO.match(v)
+        if m:
+            return f"{m[2]}/{m[3]}/{m[1]}" + (f" {m[4]}:{m[5]}" if m[4] else "")
+        if v[:1] in ("=", "+", "-", "@"):
+            return "'" + v
+    return "" if v is None else v
+
+
+class ReadableCSV:
+    """csv.writer that writes every value with csv_value()."""
+    def __init__(self, buf):
+        self._w = csv.writer(buf)
+
+    def writerow(self, row):
+        self._w.writerow([csv_value(v) for v in row])
 
 
 def parse(ts):

@@ -5,7 +5,6 @@ or deleted; the admin can void one with a reason and it stays on record, struck 
 haven't signed out are on the fire drill roster. A visit to a resident in isolation or quarantine needs
 to be confirmed.
 """
-import csv
 import io
 import re
 from datetime import datetime, timedelta
@@ -13,7 +12,7 @@ from datetime import datetime, timedelta
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 
 from . import beds, sites
-from .db import fmt, get_db, now
+from .db import ReadableCSV, fmt, get_db, now
 from .security import actor_name, audit
 
 TYPES = ["Family", "Friend", "Attorney", "Clergy", "Probation / law enforcement", "Employer", "Social services", "Other"]
@@ -186,16 +185,15 @@ def register(app, staff_required, admin_required):
     @admin_required
     def export_visitors():
         f, names, buf = filters(), sites.names(), io.StringIO()
-        w = csv.writer(buf)
-        w.writerow(["id", "site", "resident", "visitor", "type", "phone", "id_checked", "approved_list", "visitor_badge",
-                    "arrived", "left", "note", "signed_in_by", "signed_out_by", "voided_at", "voided_by", "void_reason"])
-        # A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
-        safe = lambda x: "'" + x if isinstance(x, str) and x[:1] in "=+-@" and x else x
+        w = ReadableCSV(buf)               # also guards against spreadsheet formulas in names and notes
+        w.writerow(["Record #", "Site", "Resident", "Visitor", "Type", "Phone", "ID Checked", "On Approved List",
+                    "Visitor Badge", "Arrived", "Left", "Note", "Signed In By", "Signed Out By", "Voided At",
+                    "Voided By", "Void Reason"])
         for r in reversed(entries(f)):
-            w.writerow([safe(x) for x in (
+            w.writerow([
                 r["id"], names.get(r["location_id"], ""), r["name"], r["visitor"], r["type"], r["phone"], r["id_type"],
-                "yes" if r["approved"] else "no", r["badge"], r["arrived_at"], r["left_at"] or "", r["note"],
-                r["created_by"], r["left_by"] or "", r["voided_at"] or "", r["voided_by"] or "", r["void_reason"] or "")])
+                "Yes" if r["approved"] else "No", r["badge"], r["arrived_at"], r["left_at"] or "", r["note"],
+                r["created_by"], r["left_by"] or "", r["voided_at"] or "", r["voided_by"] or "", r["void_reason"] or ""])
         name = f"visitor-log-{f['start'] or 'all'}-to-{f['end'] or 'all'}.csv"
         audit("export", "visitor_log", "", {"file": name, "employee": f["employee"]})
         return Response(buf.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"})

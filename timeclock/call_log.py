@@ -15,14 +15,13 @@ through.
 Official calls used to be a Secondary Log type. On start, any left there are moved here, each move
 recorded in the audit log with the old Secondary Log number.
 """
-import csv
 import io
 from datetime import timedelta
 
 from flask import Response, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 
 from . import homedetention, sites
-from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
+from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
 RESULTS = {"VERIFIED": "Verified", "UNVERIFIED": "Not verified"}
@@ -268,10 +267,11 @@ def register(app, staff_required, admin_required):
     def export_calls():
         f = _filters()
         buf = io.StringIO()
-        w = csv.writer(buf)
-        w.writerow(["id", "type", "resident", "category", "site", "timestamp", "phone", "spoke_with",
-                    "purpose_or_method", "result", "location", "contact", "note", "logged_by", "logged_at",
-                    "result_set_by", "result_set_at", "voided_at", "voided_by", "void_reason", "moved_from_secondary_log"])
+        w = ReadableCSV(buf)
+        w.writerow(["Record #", "Type", "Resident", "Category", "Site", "Date And Time", "Phone", "Spoke With",
+                    "Purpose Or Method", "Result", "Location", "Contact", "Note", "Logged By", "Logged At",
+                    "Result Set By", "Result Set At", "Voided At", "Voided By", "Void Reason",
+                    "Moved From Secondary Log #"])
         names = sites.names()
         for r in reversed(entries(f)):
             call = r["src"] == "call"

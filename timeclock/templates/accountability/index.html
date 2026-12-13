@@ -75,7 +75,7 @@
     <div class="slot slot-{{ s.status }}">
       <strong>{{ s.time }}</strong>
       {% if s.status == 'done' %}
-        <a href="{{ url_for('count_view', count_id=s.count.id) }}">Done {{ s.count.completed_at|dt('time') }}</a>
+        <a href="{{ url_for('count_view', count_id=s.count.id) }}">Done {{ s.count.started_at|dt('time') }}</a>
         {% if s.count.unaccounted %}<span class="bad">{{ s.count.unaccounted }} unaccounted</span>{% endif %}
       {% elif s.status == 'due' %}<span>Due now · until {{ s.until.strftime('%H:%M') }}</span>
       {% elif s.status == 'missed' %}<span>Missed</span>
@@ -94,12 +94,12 @@
 <section class="card">
   <h2>Recent Counts</h2>
   <table>
-    <tr><th>#</th><th>Completed</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Type</th><th>By</th>
+    <tr><th>#</th><th>Count Time</th>{% if sites_list|length > 1 %}<th>Site</th>{% endif %}<th>Type</th><th>By</th>
       <th>Present</th><th>Out</th><th>Unaccounted</th></tr>
     {% for c in recent %}
     <tr>
       <td><a href="{{ url_for('count_view', count_id=c.id) }}">#{{ c.id }}</a></td>
-      <td>{{ c.completed_at|dt }}</td>
+      <td>{{ c.started_at|dt }}</td>
       {% if sites_list|length > 1 %}<td>{{ site_names[c.location_id] }}</td>{% endif %}
       <td>{% if c.scheduled_for %}Scheduled {{ c.scheduled_for[11:16] }}{% else %}Extra{% endif %}</td>
       <td>{{ c.by_name }}</td>

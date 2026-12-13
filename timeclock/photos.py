@@ -50,8 +50,10 @@ def register(app, admin_required, staff_required):
         return emp
 
     @app.post("/admin/employees/<int:emp_id>/photo")
-    @admin_required
+    @staff_required
     def resident_photo_upload(emp_id):
+        if not sites.resident_editor():
+            abort(403)
         emp = resident(emp_id)
         back = redirect(url_for("edit_employee", emp_id=emp_id) + "#photo")
         if request.form.get("action") == "remove":

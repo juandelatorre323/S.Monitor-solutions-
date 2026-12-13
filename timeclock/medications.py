@@ -15,7 +15,6 @@ Who can do what: all staff and the admin can view (Security Monitors often obser
 taking their medication). Only the admin, Administrative staff and Case Managers can add,
 change or discontinue.
 """
-import csv
 import io
 import json
 import re
@@ -24,7 +23,7 @@ from datetime import datetime
 from flask import Response, abort, flash, redirect, render_template, request, session, url_for
 
 from . import sites
-from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
+from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
 from .security import actor_name, audit, audit_seen
 
 EDITOR_CATEGORIES = ("administrative", "case_manager")
@@ -175,10 +174,10 @@ def register(app, staff_required, current_staff):
                 WHERE 1=1{where} ORDER BY e.name COLLATE NOCASE, m.status, m.name COLLATE NOCASE""", args).fetchall()
         names = sites.names()
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = ReadableCSV(buf)
         w.writerow(["Resident", "Category", "Site", "Allergies", *[LABELS[k] for k in FIELDS], "Status",
-                    "Discontinued", "Discontinued by", "Discontinue reason", "Version", "Last changed by",
-                    "Last changed"])
+                    "Discontinued", "Discontinued By", "Discontinue Reason", "Version", "Last Changed By",
+                    "Last Changed"])
         for r in rows:
             w.writerow([r["resident"], CATEGORY_LABELS.get(r["category"], ""), names.get(r["location_id"], ""),
                         r["allergies"] or "", *[_shown(k, r[k]) if k in ("controlled", "storage") else r[k]
@@ -241,7 +240,7 @@ def register(app, staff_required, current_staff):
         audit("med_added", "medications", med_id, {"resident": emp["name"], "medication": v["name"],
                                                    "dose": v["dose"], "reason": reason}, site_id=emp["location_id"])
         flash(f"Added {v['name']}.", "ok")
-        if request.form.get("back") == "edit" and session.get("admin"):     # added from the Edit page
+        if request.form.get("back") == "edit":                               # added from the Edit page
             return redirect(url_for("edit_employee", emp_id=emp_id) + "#medications")
         return redirect(url_for("resident_meds", emp_id=emp_id))
 

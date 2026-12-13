@@ -9,7 +9,6 @@
 
 Who can see them: the admin, Administrative staff and Case Managers.
 """
-import csv
 import io
 from datetime import datetime, timedelta
 from functools import wraps
@@ -18,7 +17,7 @@ from flask import Response, abort, redirect, render_template, request, session, 
 
 from . import accountability, eta, sites
 from .call_log import ALL_ENTRIES_SQL, ENTRY_TYPE
-from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, fmt, get_db, now, parse
+from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
 REPORT_CATEGORIES = ("administrative", "case_manager")
@@ -226,7 +225,7 @@ def register(app, current_staff):
         rows = summary(start, end, sites.current_site_id())
         if request.args.get("format") == "csv":
             buf = io.StringIO()
-            w = csv.writer(buf)
+            w = ReadableCSV(buf)
             names = sites.names()
             w.writerow(["Resident", "Category", "Site", "Active", *[label for _, label in SUMMARY_COLUMNS]])
             for r in rows:

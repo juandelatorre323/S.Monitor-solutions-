@@ -94,6 +94,18 @@ def in_scope(location_id):
     return sid is None or location_id == sid
 
 
+RESIDENT_EDITORS = ("administrative", "case_manager")
+
+
+def resident_editor():
+    """May the person signed in edit residents' records (Edit page, photo, medications)? The admin, and
+    Administrative staff and Case Managers (at their own site)."""
+    if session.get("admin"):
+        return True
+    staff = current_staff()
+    return bool(staff and staff["category"] in RESIDENT_EDITORS)
+
+
 def require(location_id):
     """404 for records belonging to another site, so their existence isn't revealed."""
     if not in_scope(location_id):

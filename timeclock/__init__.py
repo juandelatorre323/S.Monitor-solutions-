@@ -1,5 +1,4 @@
 """RFID time clock: scan a tag to go onsite, scan again to go offsite."""
-import csv
 import hmac
 import io
 import os
@@ -16,7 +15,7 @@ from . import accountability, beds, call_log, clock, eta, homedetention, inciden
 from .security import audit, audit_seen, actor_name, hash_password
 from werkzeug.security import check_password_hash
 from .sites import current_staff as _current_staff
-from .db import (DETAIL_FIELDS, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
+from .db import (DETAIL_FIELDS, ReadableCSV, EYE_COLORS, HAIR_COLORS, SEXES, age_on, height_text)
 from .db import (check_reg, live_version, CATEGORIES, CATEGORY_LABELS, DEFAULT_CATEGORY, DIRECTION_LABELS, RESIDENT_CATEGORIES,
                  NEEDS_SEARCHER, SECONDARY_TYPES, STAFF_CATEGORIES, TEST_RESULTS, TEST_TYPES, fmt, get_db, init_db, normalize_uid, now, parse)
 
@@ -657,11 +656,11 @@ def create_app(test_config=None):
     def export_secondary():
         emp_id, start, end, kind = _secondary_filters()
         buf = io.StringIO()
-        w = csv.writer(buf)
-        w.writerow(["id", "resident", "category", "site", "type", "timestamp", "result", "note",
-                    "logged_by", "logged_at", "result_set_by", "result_set_at", "searched_by",
-                    "contraband_stored_at", "contraband_recorded_by", "contraband_recorded_at", "voided_at",
-                    "voided_by", "void_reason"])
+        w = ReadableCSV(buf)
+        w.writerow(["Record #", "Resident", "Category", "Site", "Type", "Date And Time", "Result", "Note",
+                    "Logged By", "Logged At", "Result Set By", "Result Set At", "Searched By",
+                    "Contraband Stored At", "Contraband Recorded By", "Contraband Recorded At", "Voided At",
+                    "Voided By", "Void Reason"])
         site_names = sites.names()
         for r in reversed(_query_secondary(emp_id, start, end, kind)):
             t = SECONDARY_TYPES.get(r["kind"], {"label": r["kind"], "results": {}})
@@ -812,14 +811,24 @@ def create_app(test_config=None):
         return redirect(url_for("employees"))
 
     @app.route("/admin/employees/<int:emp_id>", methods=["GET", "POST"])
-    @admin_required
+    @staff_required
     def edit_employee(emp_id):
+        """The admin edits anyone. Administrative staff and Case Managers edit residents at their own site
+        (everything on the page; residents have no logins, and a resident stays a resident)."""
         db = get_db()
         emp = db.execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
         if emp is None:
             abort(404)
+        admin = bool(session.get("admin"))
+        if not admin:
+            if not sites.resident_editor() or emp["category"] not in RESIDENT_CATEGORIES:
+                abort(403)
+            sites.require(emp["location_id"])
+        done = url_for("employees") if admin else url_for("edit_employee", emp_id=emp_id)
         if request.method == "POST":
             action = request.form.get("action", "save")
+            if not admin and action in ("set_login", "unlock", "remove_login"):
+                abort(403)
             if action == "delete":
                 # Records about a person are never destroyed: only someone added by mistake, with no
                 # records at all, can be deleted. Everyone else is deactivated instead.
@@ -851,7 +860,7 @@ def create_app(test_config=None):
                 audit("employee_deleted", "employees", emp_id, {"name": emp["name"], "tag": emp["tag_uid"]},
                       site_id=emp["location_id"])
                 flash(f"Deleted {emp['name']}.", "ok")
-                return redirect(url_for("employees"))
+                return redirect(url_for("employees") if admin else url_for("medications"))
             if action in ("archive", "restore", "transfer"):
                 if action == "archive":
                     ok, msg = people.archive(emp, request.form.get("archive_reason"))
@@ -897,7 +906,7 @@ def create_app(test_config=None):
                 flash(reg_err, "error")
             elif not name or not uid:
                 flash("Name and tag are both required.", "error")
-            elif category not in CATEGORY_LABELS:
+            elif category not in CATEGORY_LABELS or (not admin and category not in RESIDENT_CATEGORIES):
                 flash("Pick a valid category.", "error")
             elif sites.get_site(site_id) is None:
                 flash("Pick a site.", "error")
@@ -916,7 +925,7 @@ def create_app(test_config=None):
                     if changes:
                         audit("employee_updated", "employees", emp_id, changes, site_id=site_id)
                     flash("Saved.", "ok")
-                    return redirect(url_for("employees"))
+                    return redirect(done)
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
         return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()),
@@ -1017,23 +1026,23 @@ def create_app(test_config=None):
         site_names = sites.names()
         kind = request.args.get("kind", "punches")
         buf = io.StringIO()
-        w = csv.writer(buf)
+        w = ReadableCSV(buf)
         if kind == "hours":
-            w.writerow(["employee", "category", "onsite", "offsite", "hours", "note"])
+            w.writerow(["Name", "Category", "Onsite", "Offsite", "Hours", "Note"])
             for r in clock.hours_report(emp_id, start, end, category=cat, site_id=sid):
                 label = CATEGORY_LABELS.get(r["category"], r["category"])
                 for s in r["shifts"]:
-                    note = "missing offsite" if s["missing_out"] else ("still onsite" if s.get("open") else "")
+                    note = "Missing Offsite" if s["missing_out"] else ("Still Onsite" if s.get("open") else "")
                     w.writerow([r["name"], label, s["in"], s["out"] or "", f"{s['seconds'] / 3600:.2f}", note])
-                w.writerow([r["name"], label, "", "TOTAL", f"{r['total_seconds'] / 3600:.2f}", ""])
+                w.writerow([r["name"], label, "", "Total", f"{r['total_seconds'] / 3600:.2f}", ""])
         else:
-            w.writerow(["id", "employee", "category", "tag_uid", "status", "timestamp", "source",
-                        "breathalyzer_ba", "urinalysis_ua", "tests_recorded_by", "tests_recorded_at",
-                        "home_site", "scanned_at_site", "voided_at", "voided_by", "void_reason"])
+            w.writerow(["Record #", "Name", "Category", "Badge", "Onsite/Offsite", "Date And Time", "Source",
+                        "Breathalyzer (BA)", "Urinalysis (UA)", "Tests Recorded By", "Tests Recorded At",
+                        "Home Site", "Scanned At Site", "Voided At", "Voided By", "Void Reason"])
             for p in reversed(clock.query_punches(emp_id, start, end, category=cat, results=_results_filter(),
                                                   site_id=sid, include_voided=True)):
                 w.writerow([p["id"], p["name"], CATEGORY_LABELS.get(p["category"], p["category"]),
-                            p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], p["source"],
+                            p["tag_uid"], DIRECTION_LABELS[p["direction"]], p["ts"], {"rfid": "Badge Scan", "manual": "Manual Entry"}.get(p["source"], p["source"]),
                             TEST_RESULTS.get(p["ba_result"], ""), TEST_RESULTS.get(p["ua_result"], ""),
                             p["tests_by"] or "", p["tests_at"] or "",
                             site_names.get(p["home_site"], ""), site_names.get(p["location_id"], ""),

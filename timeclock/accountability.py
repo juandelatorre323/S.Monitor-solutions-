@@ -175,6 +175,9 @@ def roster(site_id):
     return out
 
 
+COUNT_TIME_BACK_HOURS = 12        # how far back staff can set a count's time
+
+
 def match_slot(site, started):
     """The scheduled count a count started at `started` covers, if any and not already done."""
     early, win = timedelta(minutes=EARLY_MINUTES), _window()
@@ -303,19 +306,31 @@ def register(app, staff_required, current_staff):
         slot = match_slot(site, parse(started_at))
         return render_template("accountability/count.html", site=site, roster=roster(site["id"]), marks=marks,
                                notes=notes, started_at=started_at, general=general, slot=slot,
-                               now_ts=fmt(current))
+                               now_ts=fmt(current),
+                               earliest=fmt(current - timedelta(hours=COUNT_TIME_BACK_HOURS)))
 
     @app.post("/accountability/count")
     @staff_required
     def count_save():
         site = scoped_site(request.form.get("site_id", type=int))
         current = now()
-        try:
-            started = parse(request.form.get("started_at", ""))
-            if started > current or started < current - timedelta(hours=3):
-                raise ValueError
-        except (ValueError, TypeError):
-            started = current
+        # Count time: when the count was walked. Staff can change it (a count written up after it was
+        # done), up to COUNT_TIME_BACK_HOURS back and never in the future. It decides which scheduled
+        # count this one covers.
+        raw = request.form.get("started_at", "").strip()
+        started, time_error = current, None
+        if raw:
+            try:
+                started = datetime.strptime(raw[:16], "%Y-%m-%dT%H:%M")
+            except ValueError:
+                time_error = "Enter the count time as a date and 24-hour time."
+            else:
+                if started > current + timedelta(minutes=1):
+                    time_error = "The count time can't be in the future."
+                elif started < current - timedelta(hours=COUNT_TIME_BACK_HOURS):
+                    time_error = (f"The count time can't be more than {COUNT_TIME_BACK_HOURS} hours ago. "
+                                  "Note an older count in the Log Book instead.")
+                started = min(started, current)
         rows = roster(site["id"])
         marks = {r["id"]: request.form.get(f"s_{r['id']}", "") for r in rows}
         notes = {r["id"]: request.form.get(f"n_{r['id']}", "").strip()[:300] for r in rows}
@@ -324,6 +339,9 @@ def register(app, staff_required, current_staff):
         if not rows:
             flash("There are no active In House Residents at this site to count.", "error")
             return redirect(url_for("accountability"))
+        if time_error:
+            flash(time_error, "error")
+            return render_count(site, marks, notes, fmt(current), general)
         if missing:
             flash("Mark every resident before saving. Not marked: " + ", ".join(missing) + ".", "error")
             return render_count(site, marks, notes, fmt(started), general)
@@ -341,7 +359,8 @@ def register(app, staff_required, current_staff):
             db.execute("INSERT INTO count_entries (count_id, employee_id, status, system_status, note) "
                        "VALUES (?, ?, ?, ?, ?)", (count_id, r["id"], marks[r["id"]], r["system"], notes[r["id"]]))
         audit("count_completed", "counts", count_id,
-              {"scheduled_for": slot, "total": len(rows), **{k.lower(): v for k, v in tally.items()}},
+              {"scheduled_for": slot, "count_time": fmt(started), "total": len(rows),
+               **{k.lower(): v for k, v in tally.items()}},
               site_id=site["id"])
         opened = []
         for r in rows:

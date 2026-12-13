@@ -21,7 +21,6 @@ Who can do what: all staff and the admin can view and record verifications and n
 the admin, Administrative staff and Case Managers can add or change residences and employers,
 or set their status.
 """
-import csv
 import io
 import json
 from datetime import datetime, timedelta
@@ -29,7 +28,7 @@ from datetime import datetime, timedelta
 from flask import Response, abort, current_app, flash, redirect, render_template, request, session, url_for
 
 from . import sites
-from .db import CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
+from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
 EDITOR_CATEGORIES = ("administrative", "case_manager")
@@ -206,11 +205,11 @@ def register(app, staff_required, current_staff):
         rows = _record_rows(where, args)
         names = sites.names()
         buf = io.StringIO()
-        w = csv.writer(buf)
-        w.writerow(["Resident", "Category", "Site", "Type", "Status", "Name / employer", "Address", "Phone",
-                    "Contact", "Relationship / title", "Other occupants", "Purpose", "Position", "Schedule", "Pay",
-                    "Start date", "Last verified", "Last check", "Notices", "Status reason", "Status set by",
-                    "Status set"])
+        w = ReadableCSV(buf)
+        w.writerow(["Resident", "Category", "Site", "Type", "Status", "Name / Employer", "Address", "Phone",
+                    "Contact", "Relationship / Title", "Other Occupants", "Purpose", "Position", "Schedule", "Pay",
+                    "Start Date", "Last Verified", "Last Check", "Notices", "Status Reason", "Status Set By",
+                    "Status Set"])
         for r in rows:
             w.writerow([r["resident"], CATEGORY_LABELS.get(r["category"], ""), names.get(r["location_id"], ""),
                         KINDS[r["kind"]], STATUSES[r["kind"]].get(r["status"], r["status"]),

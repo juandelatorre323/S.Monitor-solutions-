@@ -15,9 +15,9 @@
   </table>
   <p class="muted">Every record about {{ emp.name }} is kept. They can't scan and don't appear in day-to-day lists.</p>
   <div class="row">
-    <a class="btn" href="{{ url_for('logs', employee=emp.id, start='', end='') }}">Scan Logs</a>
+    {% if is_admin %}<a class="btn" href="{{ url_for('logs', employee=emp.id, start='', end='') }}">Scan Logs</a>{% endif %}
     {% if emp.category in resident_categories %}<a class="btn" href="{{ url_for('report_resident', emp_id=emp.id) }}">Activity Report</a>{% endif %}
-    <a class="btn" href="{{ url_for('employees', archived=1) }}">Back To Archived</a>
+    {% if is_admin %}<a class="btn" href="{{ url_for('employees', archived=1) }}">Back To Archived</a>{% endif %}
   </div>
   <form method="post" class="row" style="margin-top:.75rem"
         onsubmit='return confirm({{ ("Restore " ~ emp.name ~ "? They become active again and can scan.")|tojson }});'>
@@ -37,7 +37,7 @@
   </label>
   <label>Category
     <select name="category" required>
-      {% for key, label in categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      {% for key, label in categories if is_admin or key in resident_categories %}<option value="{{ key }}" {% if emp.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
   <label>Register Number (Reg. #) <small class="muted">— Residents Only</small>
@@ -91,7 +91,7 @@
   <label class="check"><input type="checkbox" name="active" {% if emp.active %}checked{% endif %}> Active (Can Scan Onsite/offsite)</label>
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>
-    <a class="btn" href="{{ url_for('employees') }}">Cancel</a>
+    <a class="btn" href="{{ url_for('employees') if is_admin else url_for('resident_meds', emp_id=emp.id) }}">Cancel</a>
   </div>
 </form>
 {% if emp.category in resident_categories %}
@@ -170,6 +170,7 @@
 {% if transfers %}{% include "admin/_transfers.html" %}{% endif %}
 {% endif %}
 
+{% if is_admin %}
 <section class="card">
   <h2>Staff Log Login</h2>
   {% if emp.category in staff_categories %}
@@ -206,6 +207,7 @@
       {% if emp.password_hash %}This person has an old login that no longer works because of their category.{% endif %}</p>
   {% endif %}
 </section>
+{% endif %}
 
 <section class="card" id="archive">
   <h2>Archive</h2>

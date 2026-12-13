@@ -16,7 +16,12 @@
 <form method="post" action="{{ url_for('count_save') }}" class="card count-sheet" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="site_id" value="{{ site.id }}">
-  <input type="hidden" name="started_at" value="{{ started_at }}">
+  <label class="count-time">Count Time
+    <input type="datetime-local" name="started_at" value="{{ started_at[:16] }}" required
+           min="{{ earliest[:16] }}" max="{{ now_ts[:16] }}">
+    <small class="muted">When you walked the count. Change it if you're writing it up afterwards (up to
+      12 hours back). It decides which scheduled count this covers.</small>
+  </label>
   <table>
     <tr><th>Resident</th><th>The Scans Say</th><th>Your Count</th><th>Note</th></tr>
     {% for r in roster %}

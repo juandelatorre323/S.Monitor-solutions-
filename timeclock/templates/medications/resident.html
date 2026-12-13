@@ -5,6 +5,7 @@
 <div class="row space-between">
   <h1>{{ emp.name }} · Medications</h1>
   <div class="row no-print">
+    {% if editable %}<a class="btn" href="{{ url_for('edit_employee', emp_id=emp.id) }}">Edit Resident</a>{% endif %}
     <a class="btn" href="{{ url_for('mar_resident', emp_id=emp.id) }}">Administration Record</a>
     <button type="button" onclick="window.print()">Print</button>
   </div>
