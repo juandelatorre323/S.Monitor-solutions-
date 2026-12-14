@@ -30,7 +30,7 @@ Cloudflare's menus were checked against its documentation in December 2026. If a
    .venv\Scripts\waitress-serve.exe --listen=127.0.0.1:5000 --call timeclock:create_app
    ```
    - The setup key is only used to create the first admin account.
-   - `TRUST_PROXY=1` makes the audit log record each visitor's real address instead of the tunnel's.
+   - `TRUST_PROXY=1` makes the audit log record each visitor's real address (from Cloudflare's `CF-Connecting-IP` header) instead of the tunnel's.
    - `SECURE_COOKIES=1` keeps sign-ins on HTTPS.
    - `127.0.0.1` means only this computer and the tunnel can reach the app directly.
 3. Double-click `start-timeclock.bat` and check that http://localhost:5000 opens in a browser on that computer. Leave it running.

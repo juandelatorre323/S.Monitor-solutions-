@@ -3194,3 +3194,44 @@ def test_head_count_time_can_be_changed(client, app):
         assert len(c) == 1 and c[0]["started_at"][:16] == earlier and c[0]["completed_at"][:16] != earlier
     view = sue.get(r.headers["Location"]).get_data(as_text=True)
     assert "Count time" in view and "saved" in view
+
+
+def test_signing_out_ends_copied_sessions(client, app):
+    login(client)
+    copy = client.get_cookie("session").value
+    token = re.search(r'name="csrf" value="([^"]+)"', client.get("/admin").get_data(as_text=True)).group(1)
+    client.post("/admin/logout", data={"csrf": token})
+    other = app.test_client()
+    other.set_cookie("session", copy)                    # a copy of the signed-in cookie
+    r = other.get("/admin")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+def test_password_change_signs_out_other_devices(client, app):
+    login(client)
+    phone = app.test_client()
+    login(phone)
+    assert phone.get("/admin").status_code == 200
+    token = re.search(r'name="csrf" value="([^"]+)"', client.get("/account/password").get_data(as_text=True)).group(1)
+    new = "Granite-orchard-signal-9"
+    r = client.post("/account/password", data={"current": ADMIN_PW, "password": new, "confirm": new, "csrf": token})
+    assert r.status_code == 302
+    assert client.get("/admin").status_code == 200        # this browser stays signed in
+    assert phone.get("/admin").status_code == 302         # the other device has to sign in again
+
+
+def test_cloudflare_visitor_address_in_audit_log(app, monkeypatch, tmp_path):
+    monkeypatch.setenv("TRUST_PROXY", "1")
+    proxied = create_app({"TESTING": True, "DATABASE": str(tmp_path / "p.db"), "SECRET_KEY": "test",
+                          "ADMIN_PASSWORD": "pw", "FORCE_PASSWORD_CHANGE": False})
+    c = proxied.test_client()
+    html = c.get("/login").get_data(as_text=True)
+    token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+    c.post("/login", data={"username": "nobody", "password": "x", "accept": "1", "csrf": token},
+           headers={"CF-Connecting-IP": "203.0.113.7"}, environ_base={"REMOTE_ADDR": "127.0.0.1"})
+    # Not believed from anywhere but this computer.
+    c.post("/login", data={"username": "nobody2", "password": "x", "accept": "1", "csrf": token},
+           headers={"CF-Connecting-IP": "203.0.113.8"}, environ_base={"REMOTE_ADDR": "198.51.100.4"})
+    with proxied.app_context():
+        ips = [r["ip"] for r in get_db().execute("SELECT ip FROM audit_log WHERE action = 'login_failed' ORDER BY id")]
+    assert ips[0].startswith("203.0.113.7") and ips[1].startswith("198.51.100.4")

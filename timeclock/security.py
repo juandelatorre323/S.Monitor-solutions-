@@ -13,6 +13,7 @@ import hashlib
 import hmac
 import io
 import json
+import secrets
 import sqlite3
 import time
 from datetime import timedelta
@@ -212,13 +213,77 @@ def _record_success(table, row):
     get_db().commit()
 
 
-def _start_session():
+# Each sign-in gets a random token, kept in the session cookie and (hashed) here. Signing out, timing out
+# or a password change ends the token, so a copy of the cookie stops working too.
+SESSIONS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash   TEXT PRIMARY KEY,
+    account_type TEXT NOT NULL,              -- 'admins' or 'employees'
+    account_id   INTEGER NOT NULL,
+    started_at   TEXT NOT NULL,
+    ended_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS auth_sessions_account ON auth_sessions (account_type, account_id);
+"""
+
+
+def _token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _session_account():
+    """('admins' or 'employees', id) of the account this session claims, or None."""
+    if session.get("admin_id"):
+        return "admins", session["admin_id"]
+    if session.get("staff_id"):
+        return "employees", session["staff_id"]
+    return None
+
+
+def _start_session(table, account_id):
+    _end_token()
     t = time.time()
     session["auth_at"] = t
     session["last_seen"] = t
+    token = secrets.token_urlsafe(32)
+    session["sid"] = token
+    db = get_db()
+    # Sessions can't outlast SESSION_MAX_HOURS, so older rows are no longer needed.
+    db.execute("DELETE FROM auth_sessions WHERE started_at < ?", (fmt(now() - timedelta(days=2)),))
+    db.execute("INSERT INTO auth_sessions (token_hash, account_type, account_id, started_at) VALUES (?, ?, ?, ?)",
+               (_token_hash(token), table, account_id, fmt(now())))
+    db.commit()
+
+
+def _session_live():
+    """Is this browser's sign-in still current (not signed out, timed out or ended by a password change)?"""
+    token, account = session.get("sid"), _session_account()
+    if not token or account is None:
+        return False
+    return get_db().execute(
+        "SELECT 1 FROM auth_sessions WHERE token_hash = ? AND account_type = ? AND account_id = ? AND ended_at IS NULL",
+        (_token_hash(token), *account)).fetchone() is not None
+
+
+def _end_token():
+    token = session.pop("sid", None)
+    if token:
+        get_db().execute("UPDATE auth_sessions SET ended_at = ? WHERE token_hash = ? AND ended_at IS NULL",
+                         (fmt(now()), _token_hash(token)))
+        get_db().commit()
+
+
+def end_sessions(table, account_id, keep_current=False):
+    """Sign this account out everywhere (after its password changes or its login is removed). With
+    keep_current, this browser stays signed in."""
+    keep = _token_hash(session["sid"]) if keep_current and session.get("sid") else ""
+    get_db().execute("UPDATE auth_sessions SET ended_at = ? WHERE account_type = ? AND account_id = ? "
+                     "AND ended_at IS NULL AND token_hash <> ?", (fmt(now()), table, account_id, keep))
+    get_db().commit()
 
 
 def _end_session():
+    _end_token()
     for k in ("admin", "admin_id", "staff_id", "auth_at", "last_seen", "via_badge"):
         session.pop(k, None)
     g.pop("admin_user", None)
@@ -245,6 +310,9 @@ def safe_next(default):
 
 def register(app):
     cfg = app.config
+    with app.app_context():
+        get_db().executescript(SESSIONS_SCHEMA)
+        get_db().commit()
 
     def banner():
         return cfg.get("LOGIN_BANNER") or DEFAULT_BANNER
@@ -267,6 +335,12 @@ def register(app):
         if session.get("admin") and current_admin() is None:
             _end_session()
         if not (session.get("admin") or session.get("staff_id")):
+            return None
+        # Signed out elsewhere, ended by a password change, or a copy of an old cookie.
+        if not _session_live():
+            _end_session()
+            if not request.path.startswith("/api/"):
+                flash("You were signed out. Please sign in again.", "error")
             return None
         t = time.time()
         last, started = session.get("last_seen", t), session.get("auth_at", t)
@@ -460,7 +534,7 @@ def register(app):
         else:
             session["staff_id"] = row["id"]
             home = url_for("staff_log")
-        _start_session()
+        _start_session(table, row["id"])
         audit("login", table, row["id"], details=how or "", who=_who(table, row),
               site_id=row["location_id"] if table == "employees" else None)
         if must_change(row):
@@ -494,7 +568,7 @@ def register(app):
                          (username, name, hash_password(password), fmt(now()), fmt(now())))
         db.commit()
         session["admin"], session["admin_id"] = True, cur.lastrowid
-        _start_session()
+        _start_session("admins", cur.lastrowid)
         audit("admin_created", "admins", cur.lastrowid, {"username": username, "first_admin": True},
               who=("admin", cur.lastrowid, name))
         flash(f"Welcome, {name}. Your admin account is ready. The setup key can no longer be used to sign in.", "ok")
@@ -515,9 +589,10 @@ def register(app):
         staff = current_staff()
         if staff:
             audit("logout", who=("staff", staff["id"], staff["name"]))
-        session.pop("staff_id", None)
         if not session.get("admin"):
             _end_session()
+        else:
+            session.pop("staff_id", None)
         return redirect(url_for("login"))
 
     # -------------------------------------------------------------- change own password
@@ -545,6 +620,7 @@ def register(app):
                                      "password_changed_at = ? WHERE id = ?",
                                      (hash_password(new), fmt(now()), row["id"]))
                     get_db().commit()
+                    end_sessions(table, row["id"], keep_current=True)     # other devices sign in again
                     audit("password_changed", table, row["id"])
                     flash("Password changed.", "ok")
                     return redirect(url_for("staff_log") if staff else url_for("dashboard"))
@@ -601,6 +677,8 @@ def register(app):
             else:
                 db.execute("UPDATE admins SET active = ? WHERE id = ?", (1 if action == "activate" else 0, admin_id))
                 db.commit()
+                if action == "deactivate":
+                    end_sessions("admins", admin_id)
                 audit("admin_updated", "admins", admin_id, {"active": action == "activate"})
                 flash(f"{row['name']} {'reactivated' if action == 'activate' else 'deactivated'}.", "ok")
         elif action == "unlock":
@@ -618,6 +696,7 @@ def register(app):
                               locked_until = NULL, password_changed_at = ? WHERE id = ?""",
                            (hash_password(password), fmt(now()), admin_id))
                 db.commit()
+                end_sessions("admins", admin_id, keep_current=admin_id == me["id"])
                 audit("password_set", "admins", admin_id)
                 flash(f"Temporary password set for {row['name']}. They must change it at their next sign-in.", "ok")
         else:

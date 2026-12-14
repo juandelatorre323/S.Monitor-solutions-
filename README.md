@@ -261,7 +261,7 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 | `FORCE_PASSWORD_CHANGE` | `1` | When an admin sets someone's password, that person must choose a new one at first sign-in |
 | `LOGIN_BANNER` | Privacy Act notice | System-use notice shown on every sign-in page. Users must tick "I accept" to sign in. |
 | `SECURE_COOKIES` | `0` | Set to `1` when served over HTTPS, so session cookies are only sent over HTTPS (also turns on HSTS) |
-| `TRUST_PROXY` | `0` | Set to `1` behind a reverse proxy (nginx, IIS, a load balancer) so the audit log records the real client address |
+| `TRUST_PROXY` | `0` | Set to `1` behind a reverse proxy (nginx, IIS, a load balancer, a Cloudflare Tunnel) so the audit log records the real client address. Behind Cloudflare it uses the `CF-Connecting-IP` header, believed only on connections from the same computer |
 
 All times are shown on a 24-hour clock (for example 07:30 and 18:45). Timestamps use the local time of the server machine, so make sure its clock and time zone are correct.
 
@@ -394,6 +394,8 @@ These controls follow common practice for systems that hold information about pe
 **Sessions.** Sign-ins end after 15 minutes without activity and 12 hours at most. Cookies are HttpOnly and SameSite, and Secure when `SECURE_COOKIES=1`. Every form carries a CSRF token.
 
 **System-use notice.** Each sign-in page shows a Privacy Act notice that must be accepted. Change the wording with `LOGIN_BANNER`.
+
+**Signing out.** Signing out, timing out or changing a password ends that sign-in on the server, so a copied browser cookie stops working too. A password change signs the account out on every other device; an admin setting a password, removing a staff login or deactivating an admin does the same.
 
 **Audit log.** **Audit Log** in the top bar lists every sign-in, failed sign-in, lockout, sign-out, password change, account change, record created, changed or voided, site change and export. It also records who viewed BA/UA results, medication records and reports (once per 10 minutes for the same page). Each entry has who, when, the client address, the site and the details (before and after values for changes). You can filter and export it to CSV.
 

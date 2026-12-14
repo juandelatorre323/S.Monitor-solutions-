@@ -1,6 +1,7 @@
 """RFID time clock: scan a tag to go onsite, scan again to go offsite."""
 import hmac
 import io
+import ipaddress
 import os
 import secrets
 import sqlite3
@@ -113,7 +114,7 @@ def create_app(test_config=None):
     if os.environ.get("TRUST_PROXY") == "1":
         # Behind a reverse proxy that terminates HTTPS: trust its X-Forwarded-* headers.
         from werkzeug.middleware.proxy_fix import ProxyFix
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        app.wsgi_app = _cloudflare_client(ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1))
 
     init_db(app)
     with app.app_context():
@@ -886,6 +887,7 @@ def create_app(test_config=None):
                 db.execute("UPDATE employees SET username = NULL, password_hash = NULL WHERE id = ?",
                            (emp_id,))
                 db.commit()
+                security.end_sessions("employees", emp_id)
                 audit("staff_login_removed", "employees", emp_id, site_id=emp["location_id"])
                 flash(f"Removed Staff Log login for {emp['name']}.", "ok")
                 return redirect(url_for("edit_employee", emp_id=emp_id))
@@ -1106,6 +1108,8 @@ def _set_staff_login(emp):
         else:
             db.execute("UPDATE employees SET username = ? WHERE id = ?", (username, emp["id"]))
         db.commit()
+        if password:
+            security.end_sessions("employees", emp["id"])
     except sqlite3.IntegrityError:
         flash(f"The username {username!r} is already taken.", "error")
         return back
@@ -1114,6 +1118,24 @@ def _set_staff_login(emp):
     flash(f"Staff Log login saved for {emp['name']} (username: {username})."
           + (" They'll choose their own password when they first sign in." if password else ""), "ok")
     return back
+
+
+def _cloudflare_client(wsgi_app):
+    """Behind a Cloudflare Tunnel, take the visitor's address from CF-Connecting-IP.
+
+    waitress drops X-Forwarded-For unless it's told to trust a proxy, so without this every request
+    looks like it came from 127.0.0.1. Cloudflare sets CF-Connecting-IP itself (a visitor's own value
+    is replaced), and it's only believed on connections from this computer, which is where the
+    tunnel connects from."""
+    def middleware(environ, start_response):
+        cf = environ.get("HTTP_CF_CONNECTING_IP", "").strip()
+        if cf and environ.get("REMOTE_ADDR") in ("127.0.0.1", "::1"):
+            try:
+                environ["REMOTE_ADDR"] = str(ipaddress.ip_address(cf))
+            except ValueError:
+                pass
+        return wsgi_app(environ, start_response)
+    return middleware
 
 
 def _csrf_token():
