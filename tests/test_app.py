@@ -3235,3 +3235,14 @@ def test_cloudflare_visitor_address_in_audit_log(app, monkeypatch, tmp_path):
     with proxied.app_context():
         ips = [r["ip"] for r in get_db().execute("SELECT ip FROM audit_log WHERE action = 'login_failed' ORDER BY id")]
     assert ips[0].startswith("203.0.113.7") and ips[1].startswith("198.51.100.4")
+
+
+def test_data_folder_can_live_elsewhere(monkeypatch, tmp_path):
+    folder = tmp_path / "SMonitor"
+    monkeypatch.setenv("TIMECLOCK_INSTANCE", str(folder))
+    monkeypatch.delenv("TIMECLOCK_DB", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    app = create_app({"TESTING": True})
+    assert app.instance_path == str(folder)
+    assert app.config["DATABASE"] == str(folder / "timeclock.db")
+    assert (folder / "secret_key").exists() and (folder / "timeclock.db").exists()

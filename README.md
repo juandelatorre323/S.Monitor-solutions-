@@ -234,6 +234,7 @@ Set these as environment variables:
 | `ADMIN_PASSWORD_2` | (none) | An optional second setup key. Either key can create the first admin account. |
 | `DEBOUNCE_SECONDS` | `10` | Ignore repeat scans of the same tag within this window |
 | `SCAN_API_KEY` | *(empty)* | Lets readers that don't use the kiosk page (`reader_bridge.py`) send scans, with the header `X-Scan-Key`. Needed for them once scans are limited to approved kiosks; setting it also turns that limit on. It's never sent to the kiosk page. |
+| `TIMECLOCK_INSTANCE` | `instance` | Folder for the database, `secret_key`, photos and backup settings. Keep it outside OneDrive, Dropbox or any folder that syncs to the cloud |
 | `TIMECLOCK_DB` | `instance/timeclock.db` | Path to the SQLite database |
 | `COMPANY_NAME` | `S.Monitor Solutions` | Shown on the kiosk and in the header |
 | `SECRET_KEY` | auto-generated | Session signing key. It is saved to `instance/secret_key` if not set. |

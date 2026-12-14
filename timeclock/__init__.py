@@ -63,10 +63,12 @@ def read_resident_details(form, today):
 
 
 def create_app(test_config=None):
-    app = Flask(__name__, instance_relative_config=True)
+    # TIMECLOCK_INSTANCE keeps the database, keys and photos in a folder of your choosing (for example
+    # outside a OneDrive or Dropbox folder, which would copy them to the cloud).
+    app = Flask(__name__, instance_relative_config=True, instance_path=_instance_folder())
     os.makedirs(app.instance_path, exist_ok=True)
     app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SECRET_KEY") or _persistent_secret(app.instance_path),
+        SECRET_KEY=os.environ.get("SECRET_KEY") or (test_config or {}).get("SECRET_KEY") or _persistent_secret(app.instance_path),
         DATABASE=os.environ.get("TIMECLOCK_DB", os.path.join(app.instance_path, "timeclock.db")),
         ADMIN_PASSWORD=os.environ.get("ADMIN_PASSWORD", "admin"),
         # An optional second setup key; either one can create the first admin account.
@@ -1142,6 +1144,11 @@ def _csrf_token():
     if "csrf" not in session:
         session["csrf"] = secrets.token_urlsafe(24)
     return session["csrf"]
+
+
+def _instance_folder():
+    folder = os.environ.get("TIMECLOCK_INSTANCE", "").strip()
+    return os.path.abspath(folder) if folder else None
 
 
 def _persistent_secret(instance_path):
