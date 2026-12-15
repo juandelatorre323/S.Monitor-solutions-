@@ -250,6 +250,37 @@ function setUpAlertBar() {
     e.preventDefault();
     if (d.open) d.open = false; else open(d);
   });
+  // Editors too big to put in every row (an employee's Edit page) load the first time they open.
+  async function load(d) {
+    const box = d.querySelector(".inline-load[data-load]");
+    if (!box || box.dataset.loaded) return;
+    box.dataset.loaded = "1";
+    try {
+      const res = await fetch(box.dataset.load, { credentials: "same-origin", cache: "no-store" });
+      if (res.redirected || !res.ok) { if (res.redirected) location.reload(); else throw new Error(res.status); return; }
+      box.innerHTML = await res.text();
+      for (const old of box.querySelectorAll("script")) {      // run its scripts (innerHTML doesn't)
+        const s = document.createElement("script");
+        s.textContent = old.textContent;
+        old.replaceWith(s);
+      }
+      stackTables(box);
+      if (window.nameSearch) window.nameSearch(box);
+      const f = box.querySelector("input:not([type=hidden]), select, textarea");
+      if (f && d.open) f.focus({ preventScroll: true });
+    } catch (e) {
+      delete box.dataset.loaded;
+      box.innerHTML = '<p class="bad">Couldn\'t load this. Close it and try again, or open it as a full page.</p>';
+    }
+  }
+  document.addEventListener("toggle", (e) => {
+    if (e.target.matches && e.target.matches("details.inline-edit") && e.target.open) load(e.target);
+  }, true);
+  // Live updates redraw the page: reload editors that are still open.
+  document.addEventListener("live:updated", () => {
+    document.querySelectorAll("details.inline-edit[open]").forEach(load);
+  });
+
   const fromHash = () => {
     const d = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (d && d.matches("details.inline-edit")) open(d);

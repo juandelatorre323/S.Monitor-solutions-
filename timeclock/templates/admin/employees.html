@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_inline.html" import edit_button, edit_row %}
 {% block title %}Employees{% endblock %}
 {% block content %}
 <h1>Employees{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
@@ -68,7 +69,7 @@
     {% set show_site = sites_list|length > 1 and not current_site %}
     <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}<th>Tag ID</th><th>Reg. #</th><th>Status</th><th>Last Scan</th><th></th></tr>
     {% for e in employees %}
-    <tr class="{{ '' if e.active else 'inactive' }}">
+    <tr id="row-emp-{{ e.id }}" class="{{ '' if e.active else 'inactive' }}">
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       {% if show_site %}<td>{{ site_names[e.location_id] }}</td>{% endif %}
@@ -82,15 +83,18 @@
       </td>
       <td>{{ e.last_ts|dt if e.last_ts else '—' }}</td>
       <td class="actions">
-        {% if is_admin %}
-        <a class="btn small" href="{{ url_for('edit_employee', emp_id=e.id) }}">{{ 'View' if e.archived_at else 'Edit' }}</a>
-        <a class="btn small" href="{{ url_for('logs', employee=e.id, start='', end='') }}">Logs</a>
-        {% else %}
-        {% if e.category in resident_categories %}<a class="btn small" href="{{ url_for('edit_employee', emp_id=e.id) }}">{{ 'View' if e.archived_at else 'Edit' }}</a>{% endif %}
-        <a class="btn small" href="{{ url_for('staff_log', employee=e.id, start='', end='') }}">Logs</a>
-        {% endif %}
+        {% set can_open = is_admin or e.category in resident_categories %}
+        {% if can_open %}{{ edit_button("emp-" ~ e.id, 'View' if e.archived_at else 'Edit') }}{% endif %}
+        <a class="btn small" href="{{ url_for('logs' if is_admin else 'staff_log', employee=e.id, start='', end='') }}">Logs</a>
       </td>
     </tr>
+    {% if can_open %}
+    {% call edit_row("emp-" ~ e.id, 8, ('View ' if e.archived_at else 'Edit ') ~ e.name) %}
+      <div class="inline-load" data-load="{{ url_for('edit_employee', emp_id=e.id, inline=1, back=here()) }}">
+        <p class="muted">Loading…</p></div>
+      <p class="small-print"><a href="{{ url_for('edit_employee', emp_id=e.id) }}">Open as a full page</a></p>
+    {% endcall %}
+    {% endif %}
     {% else %}
     <tr><td colspan="8" class="muted">{% if show_archived %}No one is archived{% if cat_filter %} in {{ cat_filter|category }}{% endif %}.{% elif cat_filter %}No one in {{ cat_filter|category }} yet.{% else %}No employees yet. Add one above.{% endif %}</td></tr>
     {% endfor %}

@@ -242,7 +242,7 @@ def register(app, staff_required, current_staff):
         flash(f"Added {v['name']}.", "ok")
         if request.form.get("back") == "edit":                               # added from the Edit page
             return redirect(url_for("edit_employee", emp_id=emp_id) + "#medications")
-        return redirect(url_for("resident_meds", emp_id=emp_id))
+        return redirect(safe_back(url_for("resident_meds", emp_id=emp_id)))  # or the Employees list
 
     @app.post("/medications/resident/<int:emp_id>/profile")
     @staff_required

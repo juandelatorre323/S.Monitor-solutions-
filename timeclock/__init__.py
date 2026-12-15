@@ -844,6 +844,13 @@ def create_app(test_config=None):
                 abort(403)
             sites.require(emp["location_id"])
         done = url_for("employees") if admin else url_for("edit_employee", emp_id=emp_id)
+        # Opened in the person's row on the Employees list: saving goes back to the list (the row), and the
+        # other actions reopen the editor there. Otherwise this page, as before.
+        back = security.safe_back("")
+        listing = back.split("#")[0]
+        stay = back or url_for("edit_employee", emp_id=emp_id)
+        if listing:
+            done = f"{listing}#row-emp-{emp_id}"
         if request.method == "POST":
             action = request.form.get("action", "save")
             if not admin and action in ("set_login", "unlock", "remove_login"):
@@ -873,13 +880,13 @@ def create_app(test_config=None):
                 if records:
                     flash(f"{emp['name']} has {records} record{'s' if records != 1 else ''} on file, so they can't "
                           "be deleted. Untick Active to deactivate them instead.", "error")
-                    return redirect(url_for("edit_employee", emp_id=emp_id))
+                    return redirect(stay)
                 db.execute("DELETE FROM employees WHERE id = ?", (emp_id,))
                 db.commit()
                 audit("employee_deleted", "employees", emp_id, {"name": emp["name"], "tag": emp["tag_uid"]},
                       site_id=emp["location_id"])
                 flash(f"Deleted {emp['name']}.", "ok")
-                return redirect(url_for("employees") if admin else url_for("medications"))
+                return redirect(listing or (url_for("employees") if admin else url_for("medications")))
             if action in ("archive", "restore", "transfer"):
                 if action == "archive":
                     ok, msg = people.archive(emp, request.form.get("archive_reason"))
@@ -889,10 +896,10 @@ def create_app(test_config=None):
                     ok, msg = people.transfer(emp, sites.get_site(request.form.get("to_site", type=int)),
                                               request.form.get("transfer_reason"))
                 flash(msg, "ok" if ok else "error")
-                return redirect(url_for("edit_employee", emp_id=emp_id))
+                return redirect(stay)
             if emp["archived_at"]:
                 flash(f"{emp['name']} is archived. Restore them before making changes.", "error")
-                return redirect(url_for("edit_employee", emp_id=emp_id))
+                return redirect(stay)
             if action == "set_login":
                 return _set_staff_login(emp)
             if action == "unlock":
@@ -900,7 +907,7 @@ def create_app(test_config=None):
                 db.commit()
                 audit("account_unlocked", "employees", emp_id, site_id=emp["location_id"])
                 flash(f"Unlocked {emp['name']}'s Staff Log login.", "ok")
-                return redirect(url_for("edit_employee", emp_id=emp_id))
+                return redirect(stay)
             if action == "remove_login":
                 db.execute("UPDATE employees SET username = NULL, password_hash = NULL WHERE id = ?",
                            (emp_id,))
@@ -908,7 +915,7 @@ def create_app(test_config=None):
                 security.end_sessions("employees", emp_id)
                 audit("staff_login_removed", "employees", emp_id, site_id=emp["location_id"])
                 flash(f"Removed Staff Log login for {emp['name']}.", "ok")
-                return redirect(url_for("edit_employee", emp_id=emp_id))
+                return redirect(stay)
             name = request.form.get("name", "").strip()
             uid = normalize_uid(request.form.get("tag_uid"))
             active = 1 if request.form.get("active") else 0
@@ -948,7 +955,12 @@ def create_app(test_config=None):
                     return redirect(done)
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
-        return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()),
+        inline = request.method == "GET" and request.args.get("inline") == "1"
+        inline_back = security.safe_path(request.args.get("back", "")) if inline else None
+        return render_template("admin/_employee_editor.html" if inline else "admin/employee_edit.html",
+                               emp=emp, now_ts=fmt(now()),
+                               inline_back=f"{inline_back}#emp-{emp_id}" if inline_back else None,
+                               idp=f"e{emp_id}-" if inline else "",
                                movement_plans=movement.plans_for(emp_id) if emp["category"] in RESIDENT_CATEGORIES
                                else [],
                                transfers=people.transfers(emp_id), archive_blocker=people.archive_blocker(emp),
@@ -1098,7 +1110,7 @@ def create_app(test_config=None):
 
 
 def _set_staff_login(emp):
-    back = redirect(url_for("edit_employee", emp_id=emp["id"]))
+    back = redirect(security.safe_back(url_for("edit_employee", emp_id=emp["id"])))
     if emp["category"] not in STAFF_CATEGORIES:
         flash("Only Administrative, Case Managers and Security Monitors can have a Staff Log login.", "error")
         return back

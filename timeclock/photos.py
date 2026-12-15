@@ -11,7 +11,7 @@ from flask import abort, current_app, flash, redirect, request, send_file, url_f
 
 from . import sites
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now
-from .security import actor_name, audit
+from .security import actor_name, audit, safe_back
 
 MAX_BYTES = 5 * 1024 * 1024
 # Recognised by their first bytes, not by the file name the browser sends.
@@ -55,7 +55,7 @@ def register(app, admin_required, staff_required):
         if not sites.resident_editor():
             abort(403)
         emp = resident(emp_id)
-        back = redirect(url_for("edit_employee", emp_id=emp_id) + "#photo")
+        back = redirect(safe_back(url_for("edit_employee", emp_id=emp_id) + "#photo"))
         if request.form.get("action") == "remove":
             if emp["photo"]:
                 get_db().execute("UPDATE employees SET photo = NULL, photo_at = ?, photo_by = ? WHERE id = ?",

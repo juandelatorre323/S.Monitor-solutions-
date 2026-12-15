@@ -3390,3 +3390,45 @@ def test_inline_editing_on_lists(client, app):
     assert r.headers["Location"].endswith("/verifications/resident/1")
     with app.app_context():
         assert get_db().execute("SELECT contact FROM vf_records WHERE id=1").fetchone()[0] == "Joe Fox"
+
+
+def test_employee_editor_inline_on_employees_list(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Ana", "A1", "administrative")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+
+    html = client.get("/admin/employees?category=in_house_resident").get_data(as_text=True)
+    assert 'data-edit="emp-1"' in html and 'id="row-emp-1"' in html
+    assert 'data-load="/admin/employees/1?inline=1&amp;back=/admin/employees?category%3Din_house_resident"' in html
+
+    # the editor alone, with every form posting to the right place and coming back to the list
+    frag = client.get("/admin/employees/1?inline=1&back=/admin/employees").get_data(as_text=True)
+    assert "<html" not in frag and 'class="employee-editor"' in frag
+    assert 'id="e1-movement"' in frag and 'id="e1-photo"' in frag          # ids unique on the list page
+    assert frag.count('name="back" value="/admin/employees#emp-1"') >= 5
+    assert '<form method="post" class' not in frag                          # no form posts to the list itself
+    # an outside "back" is ignored
+    assert "evil" not in client.get("/admin/employees/1?inline=1&back=//evil.example").get_data(as_text=True)
+    # the full page is unchanged
+    assert "<h1>Edit Employee</h1>" in client.get("/admin/employees/1").get_data(as_text=True)
+
+    # Save goes back to the person's row; other actions reopen their editor
+    form = {"name": "Ivy Reed", "tag_uid": "I1", "category": "in_house_resident", "active": "on",
+            "back": "/admin/employees#emp-1", "csrf": token}
+    r = client.post("/admin/employees/1", data=form)
+    assert r.headers["Location"].endswith("/admin/employees#row-emp-1")
+    r = client.post("/admin/employees/2", data={"action": "set_login", "username": "ana", "password": STAFF_PW,
+                                               "back": "/admin/employees#emp-2", "csrf": token})
+    assert r.headers["Location"].endswith("/admin/employees#emp-2")
+    r = client.post("/medications/resident/1", data=med_form(back="/admin/employees#emp-1", csrf=token))
+    assert r.headers["Location"].endswith("/admin/employees#emp-1")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT name FROM employees WHERE id=1").fetchone()[0] == "Ivy Reed"
+        assert db.execute("SELECT username FROM employees WHERE id=2").fetchone()[0] == "ana"
+
+    # Administrative staff get the editor for residents only
+    ana, _ = staff_login(app, "ana", STAFF_PW)
+    html = ana.get("/admin/employees").get_data(as_text=True)
+    assert 'data-edit="emp-1"' in html and 'data-edit="emp-2"' not in html
+    assert ana.get("/admin/employees/2?inline=1&back=/admin/employees").status_code == 403

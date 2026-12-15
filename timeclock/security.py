@@ -310,6 +310,10 @@ def safe_next(default):
     return nxt if _local(nxt) else default
 
 
+def safe_path(path, default=None):
+    return path if _local(path) else default
+
+
 def safe_back(default):
     """Where an inline edit form asked to go after saving (its hidden "back" field: the list it was
     opened from), if that's a path on this site; else `default`."""
