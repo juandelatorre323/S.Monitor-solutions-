@@ -577,7 +577,7 @@ def test_movement_plans(client, app):
 
     # filters
     html = cm.get("/movement?employee=2&start=2026-12-01&end=2026-12-31").get_data(as_text=True)
-    assert "Courthouse" in html and "ABC Warehouse" not in html
+    assert "<td>Courthouse" in html and "<td>ABC Warehouse" not in html
     html = cm.get("/movement?status=PENDING&start=2026-12-01").get_data(as_text=True)
     assert "No movement plans in this range." in html
 
@@ -3298,7 +3298,8 @@ def test_movement_plans_on_resident_edit_page(client, app):
                            ("Cal", "C1", "case_manager")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     plan = {"plan_date": "2099-01-05", "depart_time": "08:00", "return_time": "17:00", "destination": "ABC Works",
-            "purpose": "Employment", "status": "PENDING", "employee_id": 1, "back": "edit", "csrf": token}
+            "purpose": "Employment", "status": "PENDING", "employee_id": 1, "back": "/admin/employees/1#movement",
+            "csrf": token}
 
     # adding from the Edit page comes back to the Edit page
     r = client.post("/movement/new", data=plan)
@@ -3314,9 +3315,11 @@ def test_movement_plans_on_resident_edit_page(client, app):
         db = get_db()
         assert db.execute("SELECT status, return_time FROM movement_plans WHERE id=1").fetchone()[:] == ("APPROVED", "18:00")
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action='plan_updated'").fetchone()[0] == 1
+    # only paths on this site are followed
+    assert client.post("/movement/1", data={**plan, "back": "//evil.example/x"}).headers["Location"].endswith("/movement/1")
     # a bad edit shows the full form, still set to come back to the Edit page
     html = client.post("/movement/1", data={**plan, "return_time": "07:00"}).get_data(as_text=True)
-    assert "Return time must be after" in html and 'name="back" value="edit"' in html
+    assert "Return time must be after" in html and 'name="back" value="/admin/employees/1#movement"' in html
     # without back=edit, the Movement Plans page works as before
     assert client.post("/movement/1", data={**plan, "back": ""}).headers["Location"].endswith("/movement/1")
 
@@ -3332,3 +3335,58 @@ def test_movement_plans_on_resident_edit_page(client, app):
 
     # staff records have no movement section
     assert 'id="movement"' not in client.get("/admin/employees/2").get_data(as_text=True)
+
+
+def test_inline_editing_on_lists(client, app):
+    """Edit buttons open the item's form under it, and saving returns to the same list."""
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                          "csrf": token})
+
+    # Sites: edit and a mistake both stay on the Sites list
+    html = client.get("/admin/locations").get_data(as_text=True)
+    assert 'data-edit="site-1"' in html and 'id="site-1"' in html and 'action="/admin/locations/1"' in html
+    r = client.post("/admin/locations/1", data={"name": "Main Campus", "code": "main", "active": "on",
+                                                "back": "/admin/locations", "csrf": token})
+    assert r.headers["Location"].endswith("/admin/locations")
+    html = client.post("/admin/locations/1", data={"name": "", "code": "main", "active": "on",
+                                                   "back": "/admin/locations", "csrf": token}).get_data(as_text=True)
+    assert "<h1>Sites</h1>" in html and '<details id="site-1" class="inline-edit" open>' in html
+    assert "<h1>Edit Site</h1>" in client.get("/admin/locations/1").get_data(as_text=True)   # still works on its own
+
+    # Movement Plans list: add and edit in place, filters kept
+    client.post("/movement/new", data=plan_form(back="/movement", csrf=token))
+    html = client.get("/movement?employee=1").get_data(as_text=True)
+    assert 'id="new-plan"' in html and 'data-edit="plan-1"' in html and 'action="/movement/1"' in html
+    assert 'name="back" value="/movement?employee=1#row-plan-1"' in html
+    r = client.post("/movement/1", data=plan_form(destination="XYZ Depot", back="/movement?employee=1#row-plan-1",
+                                                  csrf=token))
+    assert r.headers["Location"].endswith("/movement?employee=1#row-plan-1")
+
+    # Medications: change and discontinue from the resident's list
+    client.post("/medications/resident/1", data=med_form(csrf=token))
+    html = client.get("/medications/resident/1").get_data(as_text=True)
+    assert 'data-edit="med-1"' in html and 'action="/medications/1"' in html and 'action="/medications/1/discontinue"' in html
+    r = client.post("/medications/1", data=med_form(dose="2 tablets", change_reason="Per Dr. Lee",
+                                                    back="/medications/resident/1", csrf=token))
+    assert r.headers["Location"].endswith("/medications/resident/1")
+    r = client.post("/medications/1/discontinue", data={"reason": "Course done", "back": "/medications/resident/1",
+                                                        "csrf": token})
+    assert r.headers["Location"].endswith("/medications/resident/1")
+    with app.app_context():
+        assert get_db().execute("SELECT dose, status FROM medications WHERE id=1").fetchone()[:] == (
+            "2 tablets", "DISCONTINUED")
+
+    # Verifications: change details from the resident's list
+    client.post("/verifications/resident/1", data={
+        "kind": "employment", "name": "Acme Roofing", "address": "12 Main St", "phone": "555-0100",
+        "contact": "Dee Ross", "contact_role": "Foreman", "position": "Laborer", "csrf": token})
+    html = client.get("/verifications/resident/1").get_data(as_text=True)
+    assert 'data-edit="vf-1"' in html and 'action="/verifications/1"' in html
+    r = client.post("/verifications/1", data={
+        "name": "Acme Roofing", "address": "12 Main St", "phone": "555-0100", "contact": "Joe Fox",
+        "contact_role": "Foreman", "position": "Laborer", "change_reason": "New supervisor",
+        "back": "/verifications/resident/1", "csrf": token})
+    assert r.headers["Location"].endswith("/verifications/resident/1")
+    with app.app_context():
+        assert get_db().execute("SELECT contact FROM vf_records WHERE id=1").fetchone()[0] == "Joe Fox"

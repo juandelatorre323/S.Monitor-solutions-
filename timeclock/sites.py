@@ -176,10 +176,10 @@ def register(app, admin_required):
 
     def counts():
         return {r["location_id"]: r for r in get_db().execute(
-            """SELECT location_id, COUNT(*) AS people,
-                      SUM(CASE WHEN category IN ('in_house_resident', 'home_detention_resident')
+            """SELECT location_id, SUM(active) AS people, COUNT(*) AS "all",
+                      SUM(CASE WHEN active = 1 AND category IN ('in_house_resident', 'home_detention_resident')
                           THEN 1 ELSE 0 END) AS residents
-               FROM employees WHERE active = 1 GROUP BY location_id""")}
+               FROM employees GROUP BY location_id""")}
 
     def read_form():
         v = {k: request.form.get(k, "").strip() for k in ("name", "code", "address", "phone", "count_times")}
@@ -221,6 +221,12 @@ def register(app, admin_required):
             return render_template("admin/locations.html", sites=all_sites(), counts=counts(), v=v)
         return render_template("admin/locations.html", sites=all_sites(), counts=counts(), v={})
 
+    def _back(default, site_id=None):
+        """After an inline edit on the Sites list, go back to it (with the site's form open on a mistake)."""
+        from .security import safe_back           # security imports this module
+        back = safe_back(default)
+        return back + f"#site-{site_id}" if site_id and back != default else back
+
     @app.route("/admin/locations/<int:site_id>", methods=["GET", "POST"])
     @admin_required
     def location_edit(site_id):
@@ -252,7 +258,7 @@ def register(app, admin_required):
                         session.pop("site", None)
                     flash(f"Deleted {site['name']}.", "ok")
                     return redirect(url_for("locations"))
-                return redirect(url_for("location_edit", site_id=site_id))
+                return redirect(_back(url_for("location_edit", site_id=site_id), site_id))
             v, errors = read_form()
             if not errors:
                 try:
@@ -266,10 +272,13 @@ def register(app, admin_required):
                     if changes:
                         _audit("site_updated", "locations", site_id, changes, site_id=site_id)
                     flash("Site saved.", "ok")
-                    return redirect(url_for("locations"))
+                    return redirect(_back(url_for("locations")))
                 except sqlite3.IntegrityError:
                     errors.append(f"The kiosk code {v['code']!r} is already used by another site.")
             for e in errors:
                 flash(e, "error")
+            if request.form.get("back"):                # opened inline on the Sites list: show it there again
+                return render_template("admin/locations.html", sites=all_sites(), counts=counts(), v={},
+                                       edit_id=site_id, edit_v=v)
             return render_template("admin/location_edit.html", site=site, v=v, people=people)
         return render_template("admin/location_edit.html", site=site, v=dict(site), people=people)

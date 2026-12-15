@@ -24,7 +24,7 @@ from flask import Response, abort, flash, redirect, render_template, request, se
 
 from . import sites
 from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
-from .security import actor_name, audit, audit_seen
+from .security import actor_name, audit, audit_seen, safe_back
 
 EDITOR_CATEGORIES = ("administrative", "case_manager")
 ROUTES = ["Oral", "Sublingual", "Topical", "Inhaled", "Injection", "Eye drops", "Ear drops", "Nasal", "Patch",
@@ -295,7 +295,7 @@ def register(app, staff_required, current_staff):
             changes = {k: [med[k], v[k]] for k in FIELDS if med[k] != v[k]}
             if not errors and not changes:
                 flash("Nothing changed.", "ok")
-                return redirect(url_for("med_edit", med_id=med_id))
+                return redirect(safe_back(url_for("med_edit", med_id=med_id)))
             if not reason:
                 errors.append("Give a reason for the change, e.g. dose increased per Dr. Lee.")
             if errors:
@@ -313,7 +313,7 @@ def register(app, staff_required, current_staff):
             audit("med_changed", "medications", med_id, {"resident": emp["name"], "changes": changes, "reason": reason},
                   site_id=emp["location_id"])
             flash(f"Saved {v['name']} (version {version}).", "ok")
-            return redirect(url_for("resident_meds", emp_id=emp["id"]))
+            return redirect(safe_back(url_for("resident_meds", emp_id=emp["id"])))
         audit("med_viewed", "medications", med_id, {"resident": emp["name"], "medication": med["name"]},
               site_id=emp["location_id"])
         return render_template("medications/edit.html", **form_ctx(
@@ -347,4 +347,4 @@ def register(app, staff_required, current_staff):
             audit("med_discontinued", "medications", med_id,
                   {"resident": emp["name"], "medication": med["name"], "reason": reason}, site_id=emp["location_id"])
             flash(f"Discontinued {med['name']}. It stays on the record.", "ok")
-        return redirect(url_for("resident_meds", emp_id=emp["id"]))
+        return redirect(safe_back(url_for("resident_meds", emp_id=emp["id"])))

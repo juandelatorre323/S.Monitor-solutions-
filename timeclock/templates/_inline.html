@@ -1,0 +1,13 @@
+{# Inline editing: an item's Edit button opens its form in a row right under it, so people stay on the list.
+   The form's hidden "back" field (here()) brings them back to the same list after saving.
+   Uses <details>, which live updates keep open while someone is editing. #}
+{% macro edit_button(id, label='Edit', cls='') %}<button type="button" class="btn small {{ cls }}" data-edit="{{ id }}" aria-controls="{{ id }}">{{ label }}</button>{% endmacro %}
+
+{% macro edit_row(id, cols, title, open=False) %}
+<tr class="edit-row no-print"><td colspan="{{ cols }}">
+  <details id="{{ id }}" class="inline-edit" {% if open %}open{% endif %}>
+    <summary>{{ title }} <span class="muted">· Close</span></summary>
+    {{ caller() }}
+  </details>
+</td></tr>
+{% endmacro %}

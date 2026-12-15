@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_inline.html" import edit_button, edit_row %}
 {% block title %}Sites{% endblock %}
 {% block content %}
 <div class="row space-between">
@@ -37,8 +38,39 @@
       <td>{{ c.people if c else 0 }}</td>
       <td>{{ c.residents if c else 0 }}</td>
       <td>{% if s.active %}<span class="tag in">Active</span>{% else %}<span class="tag off">Inactive</span>{% endif %}</td>
-      <td class="actions"><a class="btn small" href="{{ url_for('location_edit', site_id=s.id) }}">Edit</a></td>
+      <td class="actions">{{ edit_button("site-" ~ s.id) }}</td>
     </tr>
+    {% call edit_row("site-" ~ s.id, 8, "Edit " ~ s.name, open=edit_id == s.id) %}
+    {% set e = edit_v if edit_id == s.id else s %}
+    <form method="post" action="{{ url_for('location_edit', site_id=s.id) }}" class="stack" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ url_for('locations') }}">
+      <div class="grid-fields">
+        <label>Name <input name="name" value="{{ e.name }}" required></label>
+        <label>Kiosk Code
+          <input name="code" value="{{ e.code }}" required pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40"
+                 title="Lower-case letters, numbers and dashes"></label>
+        <label>Address <input name="address" value="{{ e.address or '' }}"></label>
+        <label>Phone <input name="phone" value="{{ e.phone or '' }}" inputmode="tel"></label>
+        <label class="span2">Headcount Times (24h)
+          <input name="count_times" value="{{ e.count_times or '' }}" placeholder="{{ default_count_times }}"
+                 pattern="[0-9:,; ]*" maxlength="300"></label>
+      </div>
+      <p class="muted small-print">Headcount times are comma-separated, e.g. <code>00:00, 03:00, 06:00, 12:00, 18:00, 22:00</code>.
+        Leave blank to use the default ({{ default_count_times }}). Changing the kiosk code changes the kiosk link, so
+        update the bookmark on that site's kiosk.</p>
+      <label class="check"><input type="checkbox" name="active" {% if e.active %}checked{% endif %}> Active (its kiosk works and it's offered on the kiosk site list)</label>
+      <div class="row"><button class="primary" name="action" value="save">Save</button></div>
+    </form>
+    {% set c = counts.get(s.id) %}
+    <form method="post" action="{{ url_for('location_edit', site_id=s.id) }}" class="row"
+          onsubmit='return confirm({{ ("Delete the site " ~ s.name ~ "?")|tojson }});'>
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ url_for('locations') }}">
+      <button class="danger small" name="action" value="delete" {% if c and c.all %}disabled{% endif %}>Delete Site</button>
+      <span class="muted small-print">{% if c and c.all %}People belong to this site. Move them to another site first.{% else %}Only a site with no people and no records can be deleted. Otherwise untick Active.{% endif %}</span>
+    </form>
+    {% endcall %}
     {% endfor %}
   </table>
 </section>

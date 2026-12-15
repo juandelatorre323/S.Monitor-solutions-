@@ -10,7 +10,7 @@
 <form method="post" action="{{ url_for('movement_edit', plan_id=plan.id) if plan else url_for('movement_new') }}"
       class="card form-grid" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-  {% if back == 'edit' %}<input type="hidden" name="back" value="edit">{% endif %}
+  {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
   <fieldset {% if not editable %}disabled{% endif %}>
     <div class="grid-fields">
       <label class="span2">Resident

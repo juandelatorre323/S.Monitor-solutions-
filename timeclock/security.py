@@ -301,15 +301,32 @@ def username_taken(username, table=None, row_id=None):
     return False
 
 
+def _local(path):
+    return path.startswith("/") and not path.startswith("//") and "\\" not in path
+
+
 def safe_next(default):
     nxt = request.args.get("next", "")
-    return nxt if nxt.startswith("/") and not nxt.startswith("//") else default
+    return nxt if _local(nxt) else default
+
+
+def safe_back(default):
+    """Where an inline edit form asked to go after saving (its hidden "back" field: the list it was
+    opened from), if that's a path on this site; else `default`."""
+    back = request.form.get("back", "")
+    return back if _local(back) else default
+
+
+def here(anchor=""):
+    """This page's path and query, for an inline form's "back" field, plus an optional #anchor."""
+    return request.full_path.rstrip("?") + (f"#{anchor}" if anchor else "")
 
 
 # ------------------------------------------------------------------ registration
 
 def register(app):
     cfg = app.config
+    app.jinja_env.globals["here"] = here
     with app.app_context():
         get_db().executescript(SESSIONS_SCHEMA)
         get_db().commit()

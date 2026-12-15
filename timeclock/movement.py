@@ -35,7 +35,7 @@ from datetime import datetime, timedelta
 from flask import abort, flash, redirect, render_template, request, session, url_for
 
 from . import sites
-from .security import actor_name, audit
+from .security import actor_name, audit, safe_back
 from .db import RESIDENT_CATEGORIES, check_reg, fmt, get_db, now
 
 PURPOSES = ["Employment", "Job search", "Medical", "Treatment / counseling", "Court / legal",
@@ -78,17 +78,19 @@ RR_FIELDS = ("reg_no", "church", "phone", "address", "city_state_zip", "transpor
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
+# The request a plan was made from, if any: those plans are changed on the request itself.
+LINKED = """(SELECT id FROM religious_requests WHERE plan_id = m.id) AS religious_id,
+            (SELECT id FROM itineraries WHERE plan_id = m.id) AS itinerary_id,
+            (SELECT id FROM hd_plans WHERE plan_id = m.id) AS hd_id"""
+
+
 def plans_for(emp_id, days_back=14, limit=50):
     """A resident's movement plans from `days_back` days ago onwards, soonest first, for their Edit page.
     `source` says which request a plan belongs to (religious, itinerary, home detention), since those
     plans are changed on the request itself."""
     since = (now() - timedelta(days=days_back)).strftime("%Y-%m-%d")
     return get_db().execute(
-        """SELECT m.*,
-                  (SELECT id FROM religious_requests WHERE plan_id = m.id) AS religious_id,
-                  (SELECT id FROM itineraries WHERE plan_id = m.id) AS itinerary_id,
-                  (SELECT id FROM hd_plans WHERE plan_id = m.id) AS hd_id
-           FROM movement_plans m WHERE m.employee_id = ? AND m.plan_date >= ?
+        "SELECT m.*, " + LINKED + """ FROM movement_plans m WHERE m.employee_id = ? AND m.plan_date >= ?
            ORDER BY m.plan_date, m.depart_time LIMIT ?""", (emp_id, since, limit)).fetchall()
 
 
@@ -107,11 +109,9 @@ def register(app, staff_required, current_staff):
         return {"movement_editor": can_edit(),
                 "movement_form": {"purposes": PURPOSES, "statuses": STATUSES}}
 
-    def done(plan_id, v):
-        """Where to go after saving: back to the resident's Edit page if the plan was saved there."""
-        if request.form.get("back") == "edit":
-            return redirect(url_for("edit_employee", emp_id=v["employee_id"]) + "#movement")
-        return redirect(url_for("movement_edit", plan_id=plan_id))
+    def done(plan_id):
+        """Where to go after saving: back to the list the plan was edited on, if it was edited inline."""
+        return redirect(safe_back(url_for("movement_edit", plan_id=plan_id)))
 
     def reg_for(v, errors):
         """Check the form's register number against the resident's record. Blank uses the record's;
@@ -211,7 +211,7 @@ def register(app, staff_required, current_staff):
             "movement/form.html", plan=plan, v=values or {}, copy_of=copy_of,
             residents=residents(include_id=(values or {}).get("employee_id")),
             purposes=PURPOSES, statuses=STATUSES, editable=can_edit(),
-            back="edit" if request.form.get("back") == "edit" else "")
+            back=safe_back(""))
 
     @app.get("/movement")
     @staff_required
@@ -225,7 +225,7 @@ def register(app, staff_required, current_staff):
         if not any(k in request.args for k in ("employee", "status", "start", "end")):
             start, end = today, (now() + timedelta(days=13)).strftime("%Y-%m-%d")
         where, args = sites.scope("e.location_id")
-        sql = ["""SELECT m.*, e.name, e.category, e.location_id FROM movement_plans m
+        sql = ["""SELECT m.*, e.name, e.category, e.location_id, """ + LINKED + """ FROM movement_plans m
                   JOIN employees e ON e.id = m.employee_id WHERE 1=1""" + where]
         for cond, val in (("m.employee_id = ?", emp_id), ("m.status = ?", status),
                           ("m.plan_date >= ?", start), ("m.plan_date <= ?", end)):
@@ -274,7 +274,7 @@ def register(app, staff_required, current_staff):
             audit("plan_created", "movement_plans", cur.lastrowid, {k: v[k] for k in FIELDS if k != "notes"},
                   site_id=sites.employee_site(v["employee_id"]))
             flash("Movement plan added.", "ok")
-            return done(cur.lastrowid, v)
+            return done(cur.lastrowid)
         # Blank form, optionally pre-filled from ?resident= or copied from ?copy=<plan id>.
         copy_id = request.args.get("copy", type=int)
         if copy_id:
@@ -316,7 +316,7 @@ def register(app, staff_required, current_staff):
             if changes:
                 audit("plan_updated", "movement_plans", plan_id, changes, site_id=sites.employee_site(v["employee_id"]))
             flash("Movement plan saved.", "ok")
-            return done(plan_id, v)
+            return done(plan_id)
         return render_form(plan=plan, values={k: plan[k] for k in FIELDS})
 
     # Plans are never deleted. A plan that won't happen is set to Cancelled, which keeps the history.

@@ -232,3 +232,28 @@ function setUpAlertBar() {
   document.addEventListener("live:updated", () => run(document));
   window.nameSearch = run;                          // for parts of pages added later
 })();
+
+// Inline editing (_inline.html): an Edit button opens or closes its item's form in the row under it.
+// A link to #<form id> (e.g. after a mistake on a full-page form) opens it too.
+(function () {
+  function open(d) {
+    d.open = true;
+    const f = d.querySelector("input:not([type=hidden]), select, textarea");
+    if (f) f.focus({ preventScroll: true });
+    d.closest("tr")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-edit]");
+    if (!b) return;
+    const d = document.getElementById(b.dataset.edit);
+    if (!d) return;
+    e.preventDefault();
+    if (d.open) d.open = false; else open(d);
+  });
+  const fromHash = () => {
+    const d = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (d && d.matches("details.inline-edit")) open(d);
+  };
+  fromHash();
+  window.addEventListener("hashchange", fromHash);
+})();

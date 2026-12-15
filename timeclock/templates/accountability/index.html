@@ -68,7 +68,7 @@
     <p class="muted">No active In House Residents at this site.</p>
   {% elif not b.times %}
     <p class="muted">No count times are set for this site.{% if is_admin %} Set them under
-      <a href="{{ url_for('location_edit', site_id=b.site.id) }}">Sites → Edit</a>.{% endif %}</p>
+      <a href="{{ url_for('locations') }}#site-{{ b.site.id }}">Sites → Edit</a>.{% endif %}</p>
   {% else %}
   <div class="slots">
     {% for s in b.today %}

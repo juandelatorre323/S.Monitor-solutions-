@@ -29,7 +29,7 @@ from flask import Response, abort, current_app, flash, redirect, render_template
 
 from . import sites
 from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
-from .security import actor_name, audit
+from .security import actor_name, audit, safe_back
 
 EDITOR_CATEGORIES = ("administrative", "case_manager")
 KINDS = {"home": "Home inspection", "employment": "Employment verification"}
@@ -165,7 +165,7 @@ def register(app, staff_required, current_staff):
     def ctx(**kw):
         return dict(kinds=KINDS, fields=FIELDS, statuses=STATUSES, methods=METHODS, results=RESULTS,
                     answers=ANSWERS, checklists=CHECKLISTS, notice_methods=NOTICE_METHODS, notice_text=NOTICE_TEXT,
-                    purposes=PURPOSES, editable=can_edit(), nouns=KIND_NOUNS, shown=_shown, **kw)
+                    purposes=PURPOSES, editable=can_edit(), nouns=KIND_NOUNS, shown=_shown, closed_statuses=CLOSED, **kw)
 
     # ---------------------------------------------------------------- overview
 
@@ -296,7 +296,7 @@ def register(app, staff_required, current_staff):
         changes = {k: [rec[k], v[k]] for k in ALL_FIELDS if rec[k] != v[k]}
         if not errors and not changes:
             flash("Nothing changed.", "ok")
-            return redirect(url_for("vf_record", rec_id=rec_id))
+            return redirect(safe_back(url_for("vf_record", rec_id=rec_id)))
         if not reason:
             errors.append("Give a reason for the change, e.g. new supervisor, or moved within the building.")
         if errors:
@@ -309,7 +309,7 @@ def register(app, staff_required, current_staff):
         db.commit()
         audit("vf_changed", "vf_records", rec_id, {"changes": changes, "reason": reason}, site_id=rec["location_id"])
         flash("Saved. The change and reason are in the audit log.", "ok")
-        return redirect(url_for("vf_record", rec_id=rec_id))
+        return redirect(safe_back(url_for("vf_record", rec_id=rec_id)))
 
     @app.post("/verifications/<int:rec_id>/status")
     @staff_required

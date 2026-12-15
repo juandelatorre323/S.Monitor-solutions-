@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_inline.html" import edit_button, edit_row %}
 {% block title %}Medications · {{ emp.name }}{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('medications') }}">← Medications</a></p>
@@ -52,9 +53,30 @@
       <td>{{ m.prescriber or '—' }}{% if m.pharmacy or m.rx_number %}<br><small class="muted">{{ m.pharmacy }}{% if m.rx_number %} · Rx {{ m.rx_number }}{% endif %}</small>{% endif %}</td>
       <td>{{ m.start_date }}{% if m.end_date %}<br><small class="muted">until {{ m.end_date }}</small>{% endif %}</td>
       <td>{{ storage[m.storage] }}</td>
-      <td class="actions no-print"><a class="btn small" href="{{ url_for('med_edit', med_id=m.id) }}">{{ 'Change' if editable else 'History' }}</a>
+      <td class="actions no-print">{% if editable %}{{ edit_button("med-" ~ m.id, "Change") }}{% endif %}
+        <a class="btn small" href="{{ url_for('med_edit', med_id=m.id) }}">History</a>
         <br><small class="muted">v{{ m.version }}</small></td>
     </tr>
+    {% if editable %}
+    {% call edit_row("med-" ~ m.id, 7, "Change " ~ m.name ~ " " ~ m.strength) %}
+    <form method="post" action="{{ url_for('med_edit', med_id=m.id) }}" class="stack form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ here() }}">
+      {% with v=m, change_word='change', change_hint='e.g. Dose increased per Dr. Lee, new prescription 12/03' %}
+      {% include "medications/_form.html" %}
+      {% endwith %}
+      <div><button class="primary">Save Change</button></div>
+    </form>
+    <form method="post" action="{{ url_for('med_discontinue', med_id=m.id) }}" class="row"
+          onsubmit='return confirm({{ ("Discontinue " ~ m.name ~ "?")|tojson }});'>
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ here() }}">
+      <label class="grow">Discontinue: Reason <input name="reason" required maxlength="300" placeholder="e.g. Stopped by Dr. Lee 12/03, course finished"></label>
+      <button class="danger small">Discontinue</button>
+    </form>
+    <p class="muted small-print">A discontinued medication stays on the record and in the history.</p>
+    {% endcall %}
+    {% endif %}
     {% else %}
     <tr><td colspan="7" class="muted">No current medications.</td></tr>
     {% endfor %}

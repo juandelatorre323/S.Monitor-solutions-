@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "verifications/_macros.html" import status_tag, due_tag %}
+{% from "_inline.html" import edit_button, edit_row %}
 {% block title %}Verifications · {{ emp.name }}{% endblock %}
 {% block content %}
 <p class="no-print"><a href="{{ url_for('verifications') }}">← Verifications</a></p>
@@ -24,8 +25,22 @@
       <td>{{ status_tag(r) }}<br>{{ due_tag(x) }}</td>
       <td>{% if r.notices %}Given{% else %}<span class="tag pending">Not given</span>{% endif %}</td>
       <td>{{ r.last_verified|dt('hm') if r.last_verified else 'Never' }}</td>
-      <td class="actions no-print"><a class="btn small" href="{{ url_for('vf_record', rec_id=r.id) }}">Open</a></td>
+      <td class="actions no-print">
+        {% if editable and r.status not in closed_statuses %}{{ edit_button("vf-" ~ r.id) }}{% endif %}
+        <a class="btn small" href="{{ url_for('vf_record', rec_id=r.id) }}">Open</a></td>
     </tr>
+    {% if editable and r.status not in closed_statuses %}
+    {% call edit_row("vf-" ~ r.id, 6, "Change " ~ (r.name or nouns[kind])) %}
+    <form method="post" action="{{ url_for('vf_record', rec_id=r.id) }}" class="stack form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="{{ here() }}">
+      {% with v=r %}{% include "verifications/_fields.html" %}{% endwith %}
+      <label>Reason For Change <input name="change_reason" required maxlength="300" placeholder="e.g. New supervisor"></label>
+      <div><button class="primary small">Save</button></div>
+    </form>
+    <p class="muted small-print">Notices, verifications and status are on the record's page (Open).</p>
+    {% endcall %}
+    {% endif %}
     {% else %}
     <tr><td colspan="6" class="muted">No {{ nouns[kind] }}s on file.</td></tr>
     {% endfor %}

@@ -1,0 +1,26 @@
+{# A movement plan's form, for editing in place on a list. Needs: p (the plan, or None to add one),
+   back (where to return after saving), and either emp (the resident, fixed) or residents (to pick from).
+   Also statuses and purposes (movement_form gives both). #}
+<form method="post" action="{{ url_for('movement_edit', plan_id=p.id) if p else url_for('movement_new') }}"
+      class="form-grid" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <div class="grid-fields">
+    {% if emp %}<input type="hidden" name="employee_id" value="{{ emp.id }}">
+    {% else %}
+    <label class="span2">Resident
+      <select name="employee_id" required>
+        <option value="">Choose A Resident…</option>
+        {% for r in residents %}<option value="{{ r.id }}" {% if p and p.employee_id == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {% with v=(p or {"plan_date": today, "status": "PENDING"}) %}{% include "movement/_fields.html" %}{% endwith %}
+  </div>
+  <div class="row">
+    <button class="primary">{{ 'Save Plan' if p else 'Add Movement Plan' }}</button>
+    {% if p %}<a class="btn" href="{{ url_for('movement_new', copy=p.id) }}">Copy To A New Plan</a>{% endif %}
+  </div>
+  {% if p %}<p class="muted small-print">Created by {{ p.created_by }} on {{ p.created_at|dt }}{% if p.updated_by %} ·
+    Last edited by {{ p.updated_by }} on {{ p.updated_at|dt }}{% endif %}</p>{% endif %}
+</form>

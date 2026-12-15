@@ -1,13 +1,23 @@
 {% extends "base.html" %}
+{% from "_inline.html" import edit_button, edit_row %}
 {% block title %}Movement Plans{% endblock %}
 {% block content %}
 {% include "movement/_tabs.html" %}
 <div class="row space-between">
   <h1>Movement Plans</h1>
-  {% if editable %}<a class="btn primary-btn" href="{{ url_for('movement_new') }}">+ New Movement Plan</a>{% endif %}
 </div>
 <p class="muted">Where each In House or Home Detention Resident may go, when they leave and when they're due back.
   {% if editable %}You can add, edit and copy plans.{% else %}Only Case Managers and the admin can add or edit plans.{% endif %}</p>
+
+{% set statuses = movement_form.statuses %}{% set purposes = movement_form.purposes %}
+{% if editable %}
+<section class="card no-print">
+  <details id="new-plan" class="inline-edit" >
+    <summary class="btn primary">+ New Movement Plan</summary>
+    {% with p=None, emp=None, back=here() %}{% include "movement/_inline_form.html" %}{% endwith %}
+  </details>
+</section>
+{% endif %}
 
 <section class="card">
   <h2>Residents</h2>
@@ -55,7 +65,7 @@
   <table>
     <tr><th>Date</th><th>Leave</th><th>Return</th><th>Resident</th><th>Destination</th><th>Purpose</th><th>Status</th><th>Last Change</th><th></th></tr>
     {% for p in plans %}
-    <tr class="{{ 'inactive' if p.status in ('DENIED', 'CANCELLED') }}">
+    <tr id="row-plan-{{ p.id }}" class="{{ 'inactive' if p.status in ('DENIED', 'CANCELLED') }}">
       <td>{{ (p.plan_date ~ 'T00:00:00')|dt('date') }}</td>
       <td><strong>{{ p.depart_time }}</strong></td>
       <td><strong>{{ p.return_time }}</strong></td>
@@ -65,10 +75,19 @@
       <td><span class="tag status-{{ p.status|lower }}">{{ statuses[p.status] }}</span></td>
       <td class="tests-meta">{{ p.updated_by or p.created_by }}<br><small class="muted">{{ (p.updated_at or p.created_at)|dt }}</small></td>
       <td class="actions">
-        <a class="btn small" href="{{ url_for('movement_edit', plan_id=p.id) }}">{{ 'Edit' if editable else 'View' }}</a>
-        {% if editable %}<a class="btn small" href="{{ url_for('movement_new', copy=p.id) }}">Copy</a>{% endif %}
+        {% if p.religious_id %}<a class="btn small" href="{{ url_for('religious_view', rid=p.religious_id) }}">Religious Request</a>
+        {% elif p.itinerary_id %}<a class="btn small" href="{{ url_for('itinerary_view', iid=p.itinerary_id) }}">Itinerary</a>
+        {% elif p.hd_id %}<a class="btn small" href="{{ url_for('hd_view', hid=p.hd_id) }}">Home Detention Plan</a>
+        {% elif editable %}{{ edit_button("plan-" ~ p.id) }}
+        <a class="btn small" href="{{ url_for('movement_new', copy=p.id) }}">Copy</a>
+        {% else %}<a class="btn small" href="{{ url_for('movement_edit', plan_id=p.id) }}">View</a>{% endif %}
       </td>
     </tr>
+    {% if editable and not (p.religious_id or p.itinerary_id or p.hd_id) %}
+    {% call edit_row("plan-" ~ p.id, 9, "Edit " ~ p.name ~ "'s plan") %}
+      {% with emp={"id": p.employee_id}, back=here("row-plan-" ~ p.id) %}{% include "movement/_inline_form.html" %}{% endwith %}
+    {% endcall %}
+    {% endif %}
     {% else %}
     <tr><td colspan="9" class="muted">No movement plans in this range.</td></tr>
     {% endfor %}
