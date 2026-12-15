@@ -10,6 +10,7 @@
 <form method="post" action="{{ url_for('movement_edit', plan_id=plan.id) if plan else url_for('movement_new') }}"
       class="card form-grid" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if back == 'edit' %}<input type="hidden" name="back" value="edit">{% endif %}
   <fieldset {% if not editable %}disabled{% endif %}>
     <div class="grid-fields">
       <label class="span2">Resident
@@ -18,33 +19,7 @@
           {% for r in residents %}<option value="{{ r.id }}" {% if v.employee_id == r.id %}selected{% endif %}>{{ r.name }} ({{ r.category|category }})</option>{% endfor %}
         </select>
       </label>
-      <label>Date <input type="date" name="plan_date" value="{{ v.plan_date or '' }}" required></label>
-      <label>Status
-        <select name="status" required>
-          {% for key, label in statuses.items() %}<option value="{{ key }}" {% if v.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Leave (24h)
-        <input name="depart_time" value="{{ v.depart_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
-               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 07:30">
-      </label>
-      <label>Return By (24h)
-        <input name="return_time" value="{{ v.return_time or '' }}" required placeholder="HH:MM" inputmode="numeric"
-               pattern="([01][0-9]|2[0-3]):[0-5][0-9]" title="24-hour time, e.g. 17:45">
-      </label>
-      <label class="span2">Destination <input name="destination" value="{{ v.destination or '' }}" required maxlength="200"
-             placeholder="e.g. ABC Warehouse, County Courthouse"></label>
-      <label class="span2">Address <input name="address" value="{{ v.address or '' }}" maxlength="300"></label>
-      <label>Purpose
-        <select name="purpose" required>
-          <option value="">Choose…</option>
-          {% for p in purposes %}<option {% if v.purpose == p %}selected{% endif %}>{{ p }}</option>{% endfor %}
-        </select>
-      </label>
-      <label>Transportation <input name="transport" value="{{ v.transport or '' }}" maxlength="100"
-             placeholder="e.g. Bus, own vehicle, ride from employer"></label>
-      <label class="span2">Contact Phone At Destination <input name="contact_phone" value="{{ v.contact_phone or '' }}" maxlength="40" inputmode="tel"></label>
-      <label class="span2">Notes / Conditions <textarea name="notes" rows="4" maxlength="2000">{{ v.notes or '' }}</textarea></label>
+      {% include "movement/_fields.html" %}
     </div>
   </fieldset>
   {% if editable %}

@@ -3290,3 +3290,45 @@ def test_administrative_staff_add_employees_at_their_site(client, app):
                     ).status_code == 403
     # signed out: sent to sign in
     assert app.test_client().get("/admin/employees").status_code == 302
+
+
+def test_movement_plans_on_resident_edit_page(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Ana", "A1", "administrative"),
+                           ("Cal", "C1", "case_manager")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    plan = {"plan_date": "2099-01-05", "depart_time": "08:00", "return_time": "17:00", "destination": "ABC Works",
+            "purpose": "Employment", "status": "PENDING", "employee_id": 1, "back": "edit", "csrf": token}
+
+    # adding from the Edit page comes back to the Edit page
+    r = client.post("/movement/new", data=plan)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/admin/employees/1#movement")
+    html = client.get("/admin/employees/1").get_data(as_text=True)
+    assert 'id="movement"' in html and "ABC Works" in html and "Add Movement Plan" in html
+    assert 'action="/movement/1"' in html          # editable in place
+
+    # editing from the Edit page comes back too, and is audited
+    r = client.post("/movement/1", data={**plan, "status": "APPROVED", "return_time": "18:00"})
+    assert r.headers["Location"].endswith("/admin/employees/1#movement")
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status, return_time FROM movement_plans WHERE id=1").fetchone()[:] == ("APPROVED", "18:00")
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action='plan_updated'").fetchone()[0] == 1
+    # a bad edit shows the full form, still set to come back to the Edit page
+    html = client.post("/movement/1", data={**plan, "return_time": "07:00"}).get_data(as_text=True)
+    assert "Return time must be after" in html and 'name="back" value="edit"' in html
+    # without back=edit, the Movement Plans page works as before
+    assert client.post("/movement/1", data={**plan, "back": ""}).headers["Location"].endswith("/movement/1")
+
+    # staff the Movement Plans rules don't allow to edit see the plans read-only
+    for emp_id, user in [(2, "ana"), (3, "cal")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": STAFF_PW, "csrf": token})
+    ana, _ = staff_login(app, "ana", STAFF_PW)
+    html = ana.get("/admin/employees/1").get_data(as_text=True)
+    assert "ABC Works" in html and "Add Movement Plan" not in html and 'action="/movement/1"' not in html
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    assert 'action="/movement/1"' in cal.get("/admin/employees/1").get_data(as_text=True)
+
+    # staff records have no movement section
+    assert 'id="movement"' not in client.get("/admin/employees/2").get_data(as_text=True)

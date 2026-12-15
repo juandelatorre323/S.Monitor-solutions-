@@ -139,6 +139,64 @@
     </form>
   </details>
 </section>
+<section class="card" id="movement">
+  <div class="row space-between">
+    <h2>Movement Plans</h2>
+    <a class="btn small" href="{{ url_for('movement_list', employee=emp.id) }}">View All Plans</a>
+  </div>
+  <p class="muted">Plans from the last two weeks onwards, soonest first.
+    {% if not movement_editor %}Only Case Managers and the admin can add or change movement plans.{% endif %}</p>
+  {% set statuses = movement_form.statuses %}{% set purposes = movement_form.purposes %}
+  <table>
+    <tr><th>Date</th><th>Out – Back</th><th>Destination</th><th>Status</th><th></th></tr>
+    {% for p in movement_plans %}
+    <tr class="{{ 'inactive' if p.status in ('DENIED', 'CANCELLED') }}">
+      <td>{{ (p.plan_date ~ 'T00:00:00')|dt('date') }}</td>
+      <td><strong>{{ p.depart_time }}–{{ p.return_time }}</strong></td>
+      <td>{{ p.destination }}<br><small class="muted">{{ p.purpose }}</small></td>
+      <td><span class="tag status-{{ p.status|lower }}">{{ statuses[p.status] }}</span></td>
+      <td class="actions">
+        {% if p.religious_id %}<a class="btn small" href="{{ url_for('religious_view', rid=p.religious_id) }}">Religious Request</a>
+        {% elif p.itinerary_id %}<a class="btn small" href="{{ url_for('itinerary_view', iid=p.itinerary_id) }}">Itinerary</a>
+        {% elif p.hd_id %}<a class="btn small" href="{{ url_for('hd_view', hid=p.hd_id) }}">Home Detention Plan</a>
+        {% elif movement_editor %}<a class="btn small" href="#plan-{{ p.id }}" onclick="document.getElementById('plan-{{ p.id }}').open = true">Edit</a>
+        {% else %}<a class="btn small" href="{{ url_for('movement_edit', plan_id=p.id) }}">View</a>{% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No movement plans from the last two weeks onwards.</td></tr>
+    {% endfor %}
+  </table>
+  {% if movement_editor %}
+  {% for p in movement_plans if not (p.religious_id or p.itinerary_id or p.hd_id) %}
+  <details id="plan-{{ p.id }}" class="plan-edit">
+    <summary>Edit: {{ (p.plan_date ~ 'T00:00:00')|dt('date') }} · {{ p.destination }}</summary>
+    <form method="post" action="{{ url_for('movement_edit', plan_id=p.id) }}" class="form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="edit">
+      <input type="hidden" name="employee_id" value="{{ emp.id }}">
+      <div class="grid-fields">{% with v=p %}{% include "movement/_fields.html" %}{% endwith %}</div>
+      <div class="row"><button class="primary">Save Plan</button>
+        <a class="btn" href="{{ url_for('movement_new', copy=p.id) }}">Copy To A New Plan</a></div>
+      <p class="muted small-print">Created by {{ p.created_by }} on {{ p.created_at|dt }}{% if p.updated_by %} ·
+        Last edited by {{ p.updated_by }} on {{ p.updated_at|dt }}{% endif %}</p>
+    </form>
+  </details>
+  {% endfor %}
+  {% endif %}
+  {% if movement_editor and not emp.archived_at %}
+  <details>
+    <summary class="btn primary">Add Movement Plan</summary>
+    <form method="post" action="{{ url_for('movement_new') }}" class="form-grid" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="back" value="edit">
+      <input type="hidden" name="employee_id" value="{{ emp.id }}">
+      <div class="grid-fields">{% with v={"plan_date": now_ts[:10], "status": "PENDING"} %}{% include "movement/_fields.html" %}{% endwith %}</div>
+      <div><button class="primary">Add Movement Plan</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
 {% endif %}
 <script>
   // The description is for residents only: show it when a resident category is picked.

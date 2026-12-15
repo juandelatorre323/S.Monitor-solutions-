@@ -949,6 +949,8 @@ def create_app(test_config=None):
                 except sqlite3.IntegrityError:
                     flash(f"Tag {uid} is already assigned to someone else.", "error")
         return render_template("admin/employee_edit.html", emp=emp, now_ts=fmt(now()),
+                               movement_plans=movement.plans_for(emp_id) if emp["category"] in RESIDENT_CATEGORIES
+                               else [],
                                transfers=people.transfers(emp_id), archive_blocker=people.archive_blocker(emp),
                                form=request.form if request.method == "POST" else None)
 
