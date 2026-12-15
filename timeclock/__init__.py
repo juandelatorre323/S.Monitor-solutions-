@@ -764,6 +764,17 @@ def create_app(test_config=None):
             return view(*a, **kw)
         return wrapped
 
+    def resident_editor_required(view):
+        """The admin, Administrative staff and Case Managers: everyone who can edit residents."""
+        @wraps(view)
+        def wrapped(*a, **kw):
+            if not (_current_staff() or session.get("admin")):
+                return redirect(url_for("login", next=request.path))
+            if not sites.resident_editor():
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+
     # Two lists of people: Employees (staff) and Residents, each with its own add form and filters.
     def list_for(category):
         """The list a person of this category is on."""
@@ -775,8 +786,10 @@ def create_app(test_config=None):
         return _people_list("employees")
 
     @app.get("/admin/residents")
-    @employee_adder_required
+    @resident_editor_required
     def residents_list():
+        """Case Managers see this list too (and edit from it), but only the admin and Administrative staff
+        can add people."""
         return _people_list("residents")
 
     def _people_list(group):

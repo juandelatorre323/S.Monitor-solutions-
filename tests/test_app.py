@@ -3467,3 +3467,28 @@ def test_separate_residents_list(client, app):
     client.post("/api/scan", json={"uid": "ZZ9"})
     dash = client.get("/admin").get_data(as_text=True)
     assert 'href="/admin/employees?uid=ZZ9"' in dash and 'href="/admin/residents?uid=ZZ9"' in dash
+
+
+def test_case_managers_see_residents_list(client, app):
+    token = login(client)
+    for name, uid, cat in [("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor"),
+                           ("Ivy", "I1", "in_house_resident")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    for emp_id, user in [(1, "cal"), (2, "sue")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": STAFF_PW, "csrf": token})
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    assert 'href="/admin/residents"' in cal.get("/staff").get_data(as_text=True)
+    html = cal.get("/admin/residents").get_data(as_text=True)
+    assert "<td>Ivy</td>" in html and 'data-edit="emp-3"' in html          # see and edit residents
+    assert "Add Resident" not in html and "Ask an admin or Administrative staff" in html
+    assert "Residents Without A Register Number" not in html
+    # still can't add people, or see the staff list
+    assert cal.post("/admin/employees", data={"name": "X", "tag_uid": "X1", "category": "in_house_resident",
+                                              "csrf": csrf_from(cal, "/staff")}).status_code == 403
+    assert cal.get("/admin/employees").status_code == 403
+    assert 'href="/admin/employees"' not in cal.get("/staff").get_data(as_text=True)
+    # Security Monitors don't get it
+    sue, _ = staff_login(app, "sue", STAFF_PW)
+    assert sue.get("/admin/residents").status_code == 403
+    assert 'href="/admin/residents"' not in sue.get("/staff").get_data(as_text=True)

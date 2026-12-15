@@ -5,6 +5,7 @@
 {% set residents_page = group == "residents" %}
 <h1>{{ "Residents" if residents_page else "Employees" }}{% if current_site %} · {{ current_site.name }}{% endif %}</h1>
 
+{% if can_add_employees %}
 <section class="card">
   <h2>{{ "Add Resident" if residents_page else "Add Employee" }}</h2>
   <form method="post" action="{{ url_for('add_employee') }}" class="row" autocomplete="off">
@@ -33,6 +34,9 @@
   <p class="muted">Tip: click the Tag ID box and tap the badge on a USB reader to fill it in.</p>
   {% if not is_admin %}<p class="muted">New people are added to your site.{% if not residents_page %} Ask an admin to give a new staff member a Staff Log login.{% endif %}</p>{% endif %}
 </section>
+{% else %}
+<p class="muted">Ask an admin or Administrative staff to add a new resident.</p>
+{% endif %}
 
 {% if missing_reg %}
 <section class="card danger" id="reg-numbers">
