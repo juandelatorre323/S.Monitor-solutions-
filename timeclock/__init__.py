@@ -753,8 +753,19 @@ def create_app(test_config=None):
             flash("Nothing to save. Enter a register number next to a resident.", "error")
         return redirect(url_for("employees") + "#reg-numbers")
 
+    def employee_adder_required(view):
+        """The admin, or Administrative staff (held to their own site by sites.scope)."""
+        @wraps(view)
+        def wrapped(*a, **kw):
+            if not (_current_staff() or session.get("admin")):
+                return redirect(url_for("login", next=request.path))
+            if not sites.employee_adder():
+                abort(403)
+            return view(*a, **kw)
+        return wrapped
+
     @app.get("/admin/employees")
-    @admin_required
+    @employee_adder_required
     def employees():
         where, args = sites.scope("e.location_id")
         rows = get_db().execute(
@@ -774,15 +785,20 @@ def create_app(test_config=None):
         return render_template("admin/employees.html", employees=rows, counts=counts,
                                cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")),
                                show_archived=show_archived, archived_count=archived_count,
-                               missing_reg=[] if show_archived else _missing_reg())
+                               missing_reg=[] if show_archived or not session.get("admin") else _missing_reg())
 
     @app.post("/admin/employees")
-    @admin_required
+    @employee_adder_required
     def add_employee():
+        """Add a person. The admin picks any site; Administrative staff always add to their own site."""
         name = request.form.get("name", "").strip()
         uid = normalize_uid(request.form.get("tag_uid"))
         category = request.form.get("category", DEFAULT_CATEGORY)
-        site_id = request.form.get("location_id", type=int) or sites.current_site_id() or sites.default_site_id()
+        if session.get("admin"):
+            site_id = (request.form.get("location_id", type=int) or sites.current_site_id()
+                       or sites.default_site_id())
+        else:
+            site_id = sites.current_site_id()
         if not name or not uid:
             flash("Name and tag are both required.", "error")
             return redirect(url_for("employees", uid=uid))

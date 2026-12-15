@@ -3246,3 +3246,47 @@ def test_data_folder_can_live_elsewhere(monkeypatch, tmp_path):
     assert app.instance_path == str(folder)
     assert app.config["DATABASE"] == str(folder / "timeclock.db")
     assert (folder / "secret_key").exists() and (folder / "timeclock.db").exists()
+
+
+def test_administrative_staff_add_employees_at_their_site(client, app):
+    token = login(client)
+    client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
+    for name, uid, cat, site in [("Ana", "A1", "administrative", 1), ("Cal", "C1", "case_manager", 1),
+                                 ("Dee", "D1", "in_house_resident", 2)]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat,
+                                              "location_id": site, "csrf": token})
+    for emp_id, user in [(1, "ana"), (2, "cal")]:
+        client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
+                                                       "password": STAFF_PW, "csrf": token})
+
+    ana, _ = staff_login(app, "ana", STAFF_PW)
+    html = ana.get("/admin/employees").get_data(as_text=True)
+    assert "Add Employee" in html and 'href="/admin/employees"' in html
+    assert "Dee" not in html                       # another site's people stay hidden
+    assert 'name="location_id"' not in html        # no site picker for staff
+    t = csrf_from(ana, "/admin/employees")
+    # a site picked on the form is ignored: staff always add to their own site
+    ana.post("/admin/employees", data={"name": "Ned", "tag_uid": "N1", "category": "in_house_resident",
+                                       "location_id": 2, "csrf": t})
+    ana.post("/admin/employees", data={"name": "Sam", "tag_uid": "S9", "category": "security_monitor", "csrf": t})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT location_id FROM employees WHERE name='Ned'").fetchone()[0] == 1
+        assert db.execute("SELECT category FROM employees WHERE name='Sam'").fetchone()[0] == "security_monitor"
+        assert db.execute("SELECT actor_type, actor_name FROM audit_log WHERE action='employee_created' "
+                          "ORDER BY id DESC LIMIT 1").fetchone()[:] == ("staff", "Ana")
+    # still can't give anyone a login or touch staff records
+    ana.post("/admin/employees/5", data={"action": "set_login", "username": "sam", "password": STAFF_PW, "csrf": t})
+    with app.app_context():
+        assert get_db().execute("SELECT username FROM employees WHERE name='Sam'").fetchone()[0] is None
+    assert ana.get("/admin/employees/2").status_code == 403
+    assert ana.get("/admin").status_code == 302
+
+    # other staff categories can't add people
+    cal, _ = staff_login(app, "cal", STAFF_PW)
+    assert cal.get("/admin/employees").status_code == 403
+    assert 'href="/admin/employees"' not in cal.get("/staff").get_data(as_text=True)
+    assert cal.post("/admin/employees", data={"name": "X", "tag_uid": "X1", "csrf": csrf_from(cal, "/staff")}
+                    ).status_code == 403
+    # signed out: sent to sign in
+    assert app.test_client().get("/admin/employees").status_code == 302

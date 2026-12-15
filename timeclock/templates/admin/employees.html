@@ -19,7 +19,7 @@
     </label>
     <label>Reg. # <small class="muted">(Residents)</small>
       <input name="reg_no" maxlength="12" placeholder="12345-678" inputmode="numeric" size="10"></label>
-    {% if sites_list|length > 1 %}
+    {% if is_admin and sites_list|length > 1 %}
     <label>Site
       <select name="location_id" required>
         {% for s in sites_list %}<option value="{{ s.id }}" {% if (current_site.id if current_site else None) == s.id %}selected{% endif %}>{{ s.name }}{% if not s.active %} (Inactive){% endif %}</option>{% endfor %}
@@ -29,6 +29,7 @@
     <button class="primary">Add</button>
   </form>
   <p class="muted">Tip: click the Tag ID box and tap the badge on a USB reader to fill it in.</p>
+  {% if not is_admin %}<p class="muted">New people are added to your site. Ask an admin to give a new staff member a Staff Log login.</p>{% endif %}
 </section>
 
 {% if missing_reg %}
@@ -72,7 +73,7 @@
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       {% if show_site %}<td>{{ site_names[e.location_id] }}</td>{% endif %}
       <td>{% if e.archived_at %}{% if e.archived_tag %}<code>{{ e.archived_tag }}</code> <span class="muted">(Released)</span>{% else %}—{% endif %}{% else %}<code>{{ e.tag_uid }}</code>{% endif %}</td>
-      <td>{% if e.reg_no %}{{ e.reg_no }}{% elif e.category in resident_categories %}<a class="tag pending" href="#reg-numbers">Missing</a>{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td>{% if e.reg_no %}{{ e.reg_no }}{% elif e.category in resident_categories %}{% if is_admin %}<a class="tag pending" href="#reg-numbers">Missing</a>{% else %}<span class="tag pending">Missing</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>
         {% if e.archived_at %}<span class="tag off" title="{{ e.archive_reason }}">Archived {{ e.archived_at|dt('date') }}</span>
         {% elif not e.active %}<span class="tag off">Deactivated</span>
@@ -81,8 +82,13 @@
       </td>
       <td>{{ e.last_ts|dt if e.last_ts else '—' }}</td>
       <td class="actions">
+        {% if is_admin %}
         <a class="btn small" href="{{ url_for('edit_employee', emp_id=e.id) }}">{{ 'View' if e.archived_at else 'Edit' }}</a>
         <a class="btn small" href="{{ url_for('logs', employee=e.id, start='', end='') }}">Logs</a>
+        {% else %}
+        {% if e.category in resident_categories %}<a class="btn small" href="{{ url_for('edit_employee', emp_id=e.id) }}">{{ 'View' if e.archived_at else 'Edit' }}</a>{% endif %}
+        <a class="btn small" href="{{ url_for('staff_log', employee=e.id, start='', end='') }}">Logs</a>
+        {% endif %}
       </td>
     </tr>
     {% else %}

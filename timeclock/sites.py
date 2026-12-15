@@ -106,6 +106,18 @@ def resident_editor():
     return bool(staff and staff["category"] in RESIDENT_EDITORS)
 
 
+EMPLOYEE_ADDERS = ("administrative",)
+
+
+def employee_adder():
+    """May the person signed in add new people (staff and residents)? The admin, at any site, and
+    Administrative staff, at their own site only. Giving someone a Staff Log login stays with the admin."""
+    if session.get("admin"):
+        return True
+    staff = current_staff()
+    return bool(staff and staff["category"] in EMPLOYEE_ADDERS)
+
+
 def require(location_id):
     """404 for records belonging to another site, so their existence isn't revealed."""
     if not in_scope(location_id):
@@ -148,6 +160,7 @@ def register(app, admin_required):
     def _site_ctx():
         sid = current_site_id()
         return {"current_site": get_site(sid), "sites_list": all_sites(), "site_names": names(),
+                "can_add_employees": employee_adder(), "can_edit_residents": resident_editor(),
                 "default_count_times": current_app.config["COUNT_TIMES"]}
 
     @app.post("/admin/site")
