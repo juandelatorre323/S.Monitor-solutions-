@@ -39,7 +39,7 @@
   <div class="stat"><span>{{ employee_count }}</span>active employees</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
   <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>Residents Overdue</a>
-  {% if missing_reg %}<a class="stat alert" href="{{ url_for('employees') }}#reg-numbers"><span>{{ missing_reg }}</span>Residents Without A Reg. #</a>{% endif %}
+  {% if missing_reg %}<a class="stat alert" href="{{ url_for('residents_list') }}#reg-numbers"><span>{{ missing_reg }}</span>Residents Without A Reg. #</a>{% endif %}
 </div>
 
 {% if unknown %}
@@ -54,7 +54,8 @@
       <td>{{ u.last_seen|dt }}</td>
       <td>{{ u.count }}</td>
       <td class="actions">
-        <a class="btn small" href="{{ url_for('employees', uid=u.tag_uid) }}">Register</a>
+        <a class="btn small" href="{{ url_for('employees', uid=u.tag_uid) }}">Add As Staff</a>
+        <a class="btn small" href="{{ url_for('residents_list', uid=u.tag_uid) }}">Add As Resident</a>
         <form method="post" action="{{ url_for('dismiss_unknown', uid=u.tag_uid) }}" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf_token() }}">
           <button class="small">Dismiss</button>

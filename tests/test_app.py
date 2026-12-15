@@ -1046,10 +1046,10 @@ def test_multi_site(client, app):
     html = client.get("/admin").get_data(as_text=True)
     assert "/kiosk/downtown" in html and "View Site" in html
     client.post("/admin/site", data={"site_id": 2, "next": "/admin/employees", "csrf": token})
-    html = client.get("/admin/employees").get_data(as_text=True)
-    assert "<td>Rex</td>" in html and "<td>Ivy</td>" not in html and "Employees · Downtown" in html
+    html = client.get("/admin/residents").get_data(as_text=True)
+    assert "<td>Rex</td>" in html and "<td>Ivy</td>" not in html and "Residents · Downtown" in html
     client.post("/admin/site", data={"site_id": "", "csrf": token})
-    html = client.get("/admin/employees").get_data(as_text=True)
+    html = client.get("/admin/residents").get_data(as_text=True)
     assert "<td>Rex</td>" in html and "<td>Ivy</td>" in html
     csv_text = client.get("/admin/export.csv?start=2000-01-01&end=2100-01-01").get_data(as_text=True)
     assert "Home Site,Scanned At Site" in csv_text and "Sue,Security Monitors,S1,Onsite" in csv_text
@@ -1948,7 +1948,7 @@ def test_register_numbers(client, app):
     assert normalize_reg("12345678") == normalize_reg(" 12345 678") == "12345-678"
     assert normalize_reg("1234-5678") is None and normalize_reg("123456789") is None
     token = _acct_setup(client, app, "")                                 # Ivy=1, Rex=2, Hal=3 residents
-    html = client.get("/admin/employees").get_data(as_text=True)
+    html = client.get("/admin/residents").get_data(as_text=True)
     assert "Residents Without A Register Number (3)" in html
     assert "3</span>Residents Without A Reg. #" in client.get("/admin").get_data(as_text=True)
 
@@ -2466,9 +2466,9 @@ def test_archive_and_restore(client, app):
     client.post("/admin/employees", data={"name": "Max", "tag_uid": "I1", "category": "in_house_resident",
                                           "csrf": token})
     # out of the day-to-day lists, but every record is kept and searchable
-    html = client.get("/admin/employees").get_data(as_text=True)
+    html = client.get("/admin/residents").get_data(as_text=True)
     assert "Max" in html and "Ivy" not in html
-    html = client.get("/admin/employees?archived=1").get_data(as_text=True)
+    html = client.get("/admin/residents?archived=1").get_data(as_text=True)
     assert "Ivy" in html and "Max" not in html and "(Released)" in html
     assert "Ivy" in client.get("/admin/logs?employee=1&start=&end=").get_data(as_text=True)
     assert "Offsite Now (0)" in client.get("/eta").get_data(as_text=True)        # never shown as overdue
@@ -3397,9 +3397,9 @@ def test_employee_editor_inline_on_employees_list(client, app):
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Ana", "A1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
 
-    html = client.get("/admin/employees?category=in_house_resident").get_data(as_text=True)
+    html = client.get("/admin/residents?category=in_house_resident").get_data(as_text=True)
     assert 'data-edit="emp-1"' in html and 'id="row-emp-1"' in html
-    assert 'data-load="/admin/employees/1?inline=1&amp;back=/admin/employees?category%3Din_house_resident"' in html
+    assert 'data-load="/admin/employees/1?inline=1&amp;back=/admin/residents?category%3Din_house_resident"' in html
 
     # the editor alone, with every form posting to the right place and coming back to the list
     frag = client.get("/admin/employees/1?inline=1&back=/admin/employees").get_data(as_text=True)
@@ -3429,6 +3429,41 @@ def test_employee_editor_inline_on_employees_list(client, app):
 
     # Administrative staff get the editor for residents only
     ana, _ = staff_login(app, "ana", STAFF_PW)
+    assert 'data-edit="emp-1"' in ana.get("/admin/residents").get_data(as_text=True)
     html = ana.get("/admin/employees").get_data(as_text=True)
-    assert 'data-edit="emp-1"' in html and 'data-edit="emp-2"' not in html
+    assert "<td>Ana</td>" in html and 'data-edit="emp-2"' not in html
     assert ana.get("/admin/employees/2?inline=1&back=/admin/employees").status_code == 403
+
+
+
+def test_separate_residents_list(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ana", "A1", "administrative"), ("Sue", "S1", "security_monitor"),
+                           ("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident")]:
+        r = client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+        # adding someone lands on the list they belong on
+        assert r.headers["Location"].endswith("/admin/residents" if "resident" in cat else "/admin/employees")
+
+    staff = client.get("/admin/employees").get_data(as_text=True)
+    assert "<td>Ana</td>" in staff and "<td>Sue</td>" in staff and "<td>Ivy</td>" not in staff and "<td>Hal</td>" not in staff
+    assert "Add Employee" in staff and 'name="reg_no"' not in staff and "<th>Reg. #</th>" not in staff
+    assert 'value="in_house_resident"' not in staff and "Residents Without A Register Number" not in staff
+
+    res = client.get("/admin/residents").get_data(as_text=True)
+    assert "<h1>Residents" in res and "Add Resident" in res
+    assert "<td>Ivy</td>" in res and "<td>Hal</td>" in res and "<td>Ana</td>" not in res
+    assert 'value="administrative"' not in res and 'name="reg_no"' in res and "<th>Reg. #</th>" in res
+    assert "Residents Without A Register Number (2)" in res
+    assert 'href="/admin/residents?category=home_detention_resident"' in res
+
+    # a category from the other list is ignored as a filter
+    assert "<td>Ivy</td>" in client.get("/admin/residents?category=administrative").get_data(as_text=True)
+    # both lists are in the menu; saving a person returns to their own list
+    assert 'href="/admin/residents"' in client.get("/admin").get_data(as_text=True)
+    r = client.post("/admin/employees/3", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                               "active": "on", "csrf": token})
+    assert r.headers["Location"].endswith("/admin/residents")
+    # an unknown badge can be added as staff or as a resident
+    client.post("/api/scan", json={"uid": "ZZ9"})
+    dash = client.get("/admin").get_data(as_text=True)
+    assert 'href="/admin/employees?uid=ZZ9"' in dash and 'href="/admin/residents?uid=ZZ9"' in dash

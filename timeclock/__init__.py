@@ -751,7 +751,7 @@ def create_app(test_config=None):
             flash("Register numbers saved: " + ", ".join(saved) + ".", "ok")
         elif not errors:
             flash("Nothing to save. Enter a register number next to a resident.", "error")
-        return redirect(url_for("employees") + "#reg-numbers")
+        return redirect(url_for("residents_list") + "#reg-numbers")
 
     def employee_adder_required(view):
         """The admin, or Administrative staff (held to their own site by sites.scope)."""
@@ -764,10 +764,27 @@ def create_app(test_config=None):
             return view(*a, **kw)
         return wrapped
 
+    # Two lists of people: Employees (staff) and Residents, each with its own add form and filters.
+    def list_for(category):
+        """The list a person of this category is on."""
+        return "residents_list" if category in RESIDENT_CATEGORIES else "employees"
+
     @app.get("/admin/employees")
     @employee_adder_required
     def employees():
+        return _people_list("employees")
+
+    @app.get("/admin/residents")
+    @employee_adder_required
+    def residents_list():
+        return _people_list("residents")
+
+    def _people_list(group):
+        group_cats = [(k, label) for k, label in CATEGORIES if (k in RESIDENT_CATEGORIES) == (group == "residents")]
+        marks = ",".join("?" * len(group_cats))
         where, args = sites.scope("e.location_id")
+        where = f" AND e.category IN ({marks})" + where
+        args = [k for k, _ in group_cats] + args
         rows = get_db().execute(
             f"""SELECT e.*, (SELECT direction FROM punches WHERE employee_id = e.id AND voided_at IS NULL
                             ORDER BY ts DESC, id DESC LIMIT 1) AS last_dir,
@@ -779,13 +796,17 @@ def create_app(test_config=None):
         archived_count = sum(1 for r in rows if r["archived_at"])
         rows = [r for r in rows if bool(r["archived_at"]) == show_archived]
         cat = request.args.get("category") or ""
-        counts = {k: sum(1 for r in rows if r["category"] == k) for k, _ in CATEGORIES}
-        if cat:
+        counts = {k: sum(1 for r in rows if r["category"] == k) for k, _ in group_cats}
+        if cat in counts:
             rows = [r for r in rows if r["category"] == cat]
-        return render_template("admin/employees.html", employees=rows, counts=counts,
+        else:
+            cat = ""
+        return render_template("admin/employees.html", employees=rows, counts=counts, group=group,
+                               group_categories=group_cats, list_endpoint=request.endpoint,
                                cat_filter=cat, prefill_uid=normalize_uid(request.args.get("uid")),
                                show_archived=show_archived, archived_count=archived_count,
-                               missing_reg=[] if show_archived or not session.get("admin") else _missing_reg())
+                               missing_reg=[] if group != "residents" or show_archived or not session.get("admin")
+                               else _missing_reg())
 
     @app.post("/admin/employees")
     @employee_adder_required
@@ -794,6 +815,7 @@ def create_app(test_config=None):
         name = request.form.get("name", "").strip()
         uid = normalize_uid(request.form.get("tag_uid"))
         category = request.form.get("category", DEFAULT_CATEGORY)
+        listing = list_for(category)
         if session.get("admin"):
             site_id = (request.form.get("location_id", type=int) or sites.current_site_id()
                        or sites.default_site_id())
@@ -801,19 +823,19 @@ def create_app(test_config=None):
             site_id = sites.current_site_id()
         if not name or not uid:
             flash("Name and tag are both required.", "error")
-            return redirect(url_for("employees", uid=uid))
+            return redirect(url_for(listing, uid=uid))
         if category not in CATEGORY_LABELS:
             flash("Pick a valid category.", "error")
-            return redirect(url_for("employees", uid=uid))
+            return redirect(url_for(listing, uid=uid))
         if sites.get_site(site_id) is None:
             flash("Pick a site.", "error")
-            return redirect(url_for("employees", uid=uid))
+            return redirect(url_for(listing, uid=uid))
         reg, err = check_reg(request.form.get("reg_no"))
         if reg and category not in RESIDENT_CATEGORIES:
             err = "Only residents have a register number."
         if err:
             flash(err, "error")
-            return redirect(url_for("employees", uid=uid))
+            return redirect(url_for(listing, uid=uid))
         db = get_db()
         try:
             cur = db.execute("INSERT INTO employees (name, tag_uid, category, created_at, location_id, reg_no) "
@@ -827,7 +849,7 @@ def create_app(test_config=None):
                 "ok")
         except sqlite3.IntegrityError:
             flash(f"Tag {uid} is already assigned to someone else.", "error")
-        return redirect(url_for("employees"))
+        return redirect(url_for(listing))
 
     @app.route("/admin/employees/<int:emp_id>", methods=["GET", "POST"])
     @staff_required
@@ -843,7 +865,7 @@ def create_app(test_config=None):
             if not sites.resident_editor() or emp["category"] not in RESIDENT_CATEGORIES:
                 abort(403)
             sites.require(emp["location_id"])
-        done = url_for("employees") if admin else url_for("edit_employee", emp_id=emp_id)
+        done = url_for(list_for(emp["category"])) if admin else url_for("edit_employee", emp_id=emp_id)
         # Opened in the person's row on the Employees list: saving goes back to the list (the row), and the
         # other actions reopen the editor there. Otherwise this page, as before.
         back = security.safe_back("")
@@ -886,7 +908,7 @@ def create_app(test_config=None):
                 audit("employee_deleted", "employees", emp_id, {"name": emp["name"], "tag": emp["tag_uid"]},
                       site_id=emp["location_id"])
                 flash(f"Deleted {emp['name']}.", "ok")
-                return redirect(listing or (url_for("employees") if admin else url_for("medications")))
+                return redirect(listing or (url_for(list_for(emp["category"])) if admin else url_for("medications")))
             if action in ("archive", "restore", "transfer"):
                 if action == "archive":
                     ok, msg = people.archive(emp, request.form.get("archive_reason"))

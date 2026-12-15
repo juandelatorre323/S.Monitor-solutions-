@@ -2,6 +2,7 @@
    (inline_back set: where to return after saving; idp: a prefix keeping its ids unique on that page). #}
 {% from "_inline.html" import edit_button, edit_row %}
 {% set idp = idp or "" %}
+{% set home_list = 'residents_list' if emp.category in resident_categories else 'employees' %}
 {% set back_input %}{% if inline_back %}<input type="hidden" name="back" value="{{ inline_back }}">{% endif %}{% endset %}
 <div class="employee-editor">
 {% if emp.archived_at %}
@@ -18,7 +19,7 @@
   <div class="row">
     {% if is_admin %}<a class="btn" href="{{ url_for('logs', employee=emp.id, start='', end='') }}">Scan Logs</a>{% endif %}
     {% if emp.category in resident_categories %}<a class="btn" href="{{ url_for('report_resident', emp_id=emp.id) }}">Activity Report</a>{% endif %}
-    {% if is_admin %}<a class="btn" href="{{ url_for('employees', archived=1) }}">Back To Archived</a>{% endif %}
+    {% if is_admin %}<a class="btn" href="{{ url_for(home_list, archived=1) }}">Back To Archived</a>{% endif %}
   </div>
   <form method="post" action="{{ url_for('edit_employee', emp_id=emp.id) }}" class="row" style="margin-top:.75rem"
         onsubmit='return confirm({{ ("Restore " ~ emp.name ~ "? They become active again and can scan.")|tojson }});'>
@@ -93,7 +94,7 @@
   <div class="row">
     <button class="primary" name="action" value="save">Save</button>
     {% if inline_back %}<button type="button" class="btn" data-edit="emp-{{ emp.id }}">Close</button>
-    {% else %}<a class="btn" href="{{ url_for('employees') if is_admin else url_for('resident_meds', emp_id=emp.id) }}">Cancel</a>{% endif %}
+    {% else %}<a class="btn" href="{{ url_for(home_list) if is_admin else url_for('resident_meds', emp_id=emp.id) }}">Cancel</a>{% endif %}
   </div>
 </form>
 {% if emp.category in resident_categories %}

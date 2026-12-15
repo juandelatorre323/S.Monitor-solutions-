@@ -24,7 +24,8 @@
     <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="staff-nav" aria-label="Menu">☰ Menu</button>
     <nav id="staff-nav">
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
-      {% if can_add_employees %}<a href="{{ url_for('employees') }}">Employees</a>{% endif %}
+      {% if can_add_employees %}<a href="{{ url_for('employees') }}">Employees</a>
+      <a href="{{ url_for('residents_list') }}">Residents</a>{% endif %}
       <a href="{{ url_for('logbook') }}">Log Book</a>
       <a href="{{ url_for('movement_list') }}">Movement Plans</a>
       <a href="{{ url_for('accountability') }}">Accountability</a>
@@ -49,6 +50,7 @@
     <nav id="admin-nav">
       <a href="{{ url_for('dashboard') }}">Dashboard</a>
       <a href="{{ url_for('employees') }}">Employees</a>
+      <a href="{{ url_for('residents_list') }}">Residents</a>
       <a href="{{ url_for('logs') }}">Logs &amp; Hours</a>
       <a href="{{ url_for('staff_log') }}">Staff Log</a>
       <a href="{{ url_for('logbook') }}">Log Book</a>
