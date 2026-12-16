@@ -251,12 +251,15 @@ function setUpAlertBar() {
     if (d.open) d.open = false; else open(d);
   });
   // Editors too big to put in every row (an employee's Edit page) load the first time they open.
-  async function load(d) {
+  // `live`: reloading after a live update, not because someone opened it. That mustn't count as activity
+  // (the session would never time out) or take the keyboard focus.
+  async function load(d, live) {
     const box = d.querySelector(".inline-load[data-load]");
     if (!box || box.dataset.loaded) return;
     box.dataset.loaded = "1";
     try {
-      const res = await fetch(box.dataset.load, { credentials: "same-origin", cache: "no-store" });
+      const res = await fetch(box.dataset.load, { credentials: "same-origin", cache: "no-store",
+                                                  headers: live ? { "X-Live-Refresh": "1" } : {} });
       if (res.redirected || !res.ok) { if (res.redirected) location.reload(); else throw new Error(res.status); return; }
       box.innerHTML = await res.text();
       for (const old of box.querySelectorAll("script")) {      // run its scripts (innerHTML doesn't)
@@ -267,7 +270,7 @@ function setUpAlertBar() {
       stackTables(box);
       if (window.nameSearch) window.nameSearch(box);
       const f = box.querySelector("input:not([type=hidden]), select, textarea");
-      if (f && d.open) f.focus({ preventScroll: true });
+      if (f && d.open && !live) f.focus({ preventScroll: true });
     } catch (e) {
       delete box.dataset.loaded;
       box.innerHTML = '<p class="bad">Couldn\'t load this. Close it and try again, or open it as a full page.</p>';
@@ -276,9 +279,10 @@ function setUpAlertBar() {
   document.addEventListener("toggle", (e) => {
     if (e.target.matches && e.target.matches("details.inline-edit") && e.target.open) load(e.target);
   }, true);
-  // Live updates redraw the page: reload editors that are still open.
+  // Live updates redraw the page: reload editors that are still open. This runs before the redraw's own
+  // "toggle" events, which then find the editor already loading.
   document.addEventListener("live:updated", () => {
-    document.querySelectorAll("details.inline-edit[open]").forEach(load);
+    document.querySelectorAll("details.inline-edit[open]").forEach((d) => load(d, true));
   });
 
   const fromHash = () => {

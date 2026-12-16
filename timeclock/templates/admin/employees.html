@@ -72,14 +72,16 @@
 <section class="card">
   <table>
     {% set show_site = sites_list|length > 1 and not current_site %}
-    {% set cols = 6 + (1 if show_site else 0) + (1 if residents_page else 0) %}
-    <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}<th>Tag ID</th>{% if residents_page %}<th>Reg. #</th>{% endif %}<th>Status</th><th>Last Scan</th><th></th></tr>
+    {# A staff badge number signs in at a kiosk without a password, so only the admin sees them. #}
+    {% set show_tags = residents_page or is_admin %}
+    {% set cols = 5 + (1 if show_tags else 0) + (1 if show_site else 0) + (1 if residents_page else 0) %}
+    <tr><th>Name</th><th>Category</th>{% if show_site %}<th>Site</th>{% endif %}{% if show_tags %}<th>Tag ID</th>{% endif %}{% if residents_page %}<th>Reg. #</th>{% endif %}<th>Status</th><th>Last Scan</th><th></th></tr>
     {% for e in employees %}
     <tr id="row-emp-{{ e.id }}" class="{{ '' if e.active else 'inactive' }}">
       <td>{{ e.name }}</td>
       <td><span class="cat cat-{{ e.category }}">{{ e.category|category }}</span></td>
       {% if show_site %}<td>{{ site_names[e.location_id] }}</td>{% endif %}
-      <td>{% if e.archived_at %}{% if e.archived_tag %}<code>{{ e.archived_tag }}</code> <span class="muted">(Released)</span>{% else %}—{% endif %}{% else %}<code>{{ e.tag_uid }}</code>{% endif %}</td>
+      {% if show_tags %}<td>{% if e.archived_at %}{% if e.archived_tag %}<code>{{ e.archived_tag }}</code> <span class="muted">(Released)</span>{% else %}—{% endif %}{% else %}<code>{{ e.tag_uid }}</code>{% endif %}</td>{% endif %}
       {% if residents_page %}<td>{% if e.reg_no %}{{ e.reg_no }}{% elif e.category in resident_categories %}{% if is_admin %}<a class="tag pending" href="#reg-numbers">Missing</a>{% else %}<span class="tag pending">Missing</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
       <td>
         {% if e.archived_at %}<span class="tag off" title="{{ e.archive_reason }}">Archived {{ e.archived_at|dt('date') }}</span>

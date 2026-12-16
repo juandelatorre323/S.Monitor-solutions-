@@ -302,7 +302,10 @@ def username_taken(username, table=None, row_id=None):
 
 
 def _local(path):
-    return path.startswith("/") and not path.startswith("//") and "\\" not in path
+    """Is this a path on this site? Tabs and other control characters are refused because they're dropped
+    on the way to the browser, which would turn "/<tab>/evil.example" into another website's address."""
+    return (path.startswith("/") and not path.startswith("//") and "\\" not in path
+            and not any(ord(ch) < 32 or ord(ch) == 127 for ch in path))
 
 
 def safe_next(default):

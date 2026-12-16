@@ -3492,3 +3492,29 @@ def test_case_managers_see_residents_list(client, app):
     sue, _ = staff_login(app, "sue", STAFF_PW)
     assert sue.get("/admin/residents").status_code == 403
     assert 'href="/admin/residents"' not in sue.get("/staff").get_data(as_text=True)
+
+
+def test_staff_badge_numbers_only_shown_to_admin(client, app):
+    token = login(client)
+    for name, uid, cat in [("Ana", "ANATAG1", "administrative"), ("Cal", "CALTAG2", "case_manager"),
+                           ("Ivy", "IVYTAG3", "in_house_resident")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    client.post("/admin/employees/1", data={"action": "set_login", "username": "ana", "password": STAFF_PW,
+                                            "csrf": token})
+    ana, _ = staff_login(app, "ana", STAFF_PW)
+    html = ana.get("/admin/employees").get_data(as_text=True)
+    assert "<td>Cal</td>" in html and "CALTAG2" not in html and "<th>Tag ID</th>" not in html
+    assert "IVYTAG3" in ana.get("/admin/residents").get_data(as_text=True)      # residents' are still shown
+    assert "CALTAG2" in client.get("/admin/employees").get_data(as_text=True)   # and everyone's, to the admin
+
+
+def test_redirects_stay_on_this_site(client):
+    token = login(client)
+    client.post("/admin/employees", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "csrf": token})
+    for bad in ("/\t/evil.example", "/\\evil.example", "//evil.example", "https://evil.example"):
+        r = client.post("/admin/employees/1", data={"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident",
+                                                    "active": "on", "back": bad, "csrf": token})
+        assert r.status_code == 302 and "evil" not in r.headers["Location"], bad
+        r = client.post("/login", query_string={"next": bad}, data={"username": "boss", "password": ADMIN_PW,
+                                                                    "accept": "1", "csrf": token})
+        assert r.status_code == 302 and "evil" not in r.headers["Location"], bad
