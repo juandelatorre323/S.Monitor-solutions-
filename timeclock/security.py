@@ -385,7 +385,7 @@ def register(app):
         # Someone whose password was set by an admin must choose their own before going on.
         row = current_staff() or current_admin()
         if row is not None and must_change(row) and request.endpoint not in (
-                "account_password", "logout", "staff_logout", "login", "staff_login"):
+                "account_password", "logout", "staff_logout", "login", "staff_login", "privacy", "terms"):
             if request.path.startswith("/api/"):
                 abort(403)
             return redirect(url_for("account_password"))

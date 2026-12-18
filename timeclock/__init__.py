@@ -107,6 +107,8 @@ def create_app(test_config=None):
         MAX_CONTENT_LENGTH=10 * 1024 * 1024,
         FORCE_PASSWORD_CHANGE=os.environ.get("FORCE_PASSWORD_CHANGE", "1") != "0",
         LOGIN_BANNER=os.environ.get("LOGIN_BANNER", ""),
+        # Who to ask about privacy or the terms, shown on /privacy and /terms (an email, phone number or address).
+        PRIVACY_CONTACT=os.environ.get("PRIVACY_CONTACT", "").strip(),
         SESSION_COOKIE_SECURE=os.environ.get("SECURE_COOKIES", "0") == "1",
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",

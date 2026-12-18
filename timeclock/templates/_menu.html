@@ -44,6 +44,8 @@
         {% if staff_user and not is_admin %}<span class="muted">{{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>{% endif %}
         <a href="{{ url_for('account_password') }}"><strong>Change Password</strong></a>
         <a href="{{ url_for('login') }}"><strong>Switch User</strong><small>Sign in as someone else</small></a>
+        <a href="{{ url_for('privacy') }}"><strong>Privacy Policy</strong></a>
+        <a href="{{ url_for('terms') }}"><strong>Terms And Conditions</strong></a>
       </div>
     </details>
     <form method="post" action="{{ url_for('logout') if is_admin else url_for('staff_logout') }}" class="inline">

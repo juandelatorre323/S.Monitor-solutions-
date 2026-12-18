@@ -20,4 +20,5 @@
     {% for word, meaning in words %}<dt>{{ word }}</dt><dd>{{ meaning }}</dd>{% endfor %}
   </dl>
 </section>
+<p class="muted">What the app records and who can see it: <a href="{{ url_for('privacy') }}">Privacy Policy</a>. The rules for using it: <a href="{{ url_for('terms') }}">Terms And Conditions</a></p>
 {% endblock %}

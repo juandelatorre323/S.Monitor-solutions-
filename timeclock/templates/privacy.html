@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Privacy Policy{% endblock %}
+{% block live_watch %}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{# Keep this true to what the app does: update it, and the date in menu.py, when the app starts or stops
+   collecting or sharing something. #}
+{% block content %}
+<h1>Privacy Policy</h1>
+<p class="muted">{{ company }} · Last updated {{ updated }}</p>
+
+<section class="card policy">
+  <p>This policy explains what the {{ company }} time clock records, why, and who can see it. It covers this website,
+    the badge kiosks and the S.Monitor iPhone app, which shows this same website.</p>
+
+  <h2>What We Record</h2>
+  <ul>
+    <li><strong>Everyone with a badge:</strong> name, badge number, role, site, and the time of each scan.</li>
+    <li><strong>Staff and admins who sign in:</strong> username, a scrambled (hashed) password that can't be read back,
+      and a log of sign-ins and of what they add, change, export or, for sensitive records, view. The log includes the
+      device's internet (IP) address.</li>
+    <li><strong>Residents:</strong> register number, date of birth, physical description and photo; breathalyzer and
+      urinalysis results; medications and allergies; searches and what was found; calls, head counts, bed assignments
+      and isolation or quarantine status; movement plans, religious service requests, and home and job checks; and
+      incident reports.</li>
+    <li><strong>Visitors:</strong> name, phone number if given, who they visited, the type of ID checked, and the times
+      they arrived and left.</li>
+    <li><strong>Other people:</strong> contacts named in a record, such as an employer or someone who took a call.</li>
+  </ul>
+
+  <h2>Why We Record It</h2>
+  <p>To know who is in the building, keep people safe, account for residents, give medications correctly, record staff
+    hours, and keep the records the facility is required to keep.</p>
+
+  <h2>Who Can See It</h2>
+  <ul>
+    <li>Staff see records for their own site only, and some pages are limited to certain roles. Admins can see every
+      site.</li>
+    <li>Approved kiosk screens show the names of people who are onsite.</li>
+    <li>Records may be given to the agencies that oversee the facility, or to others when the law requires it.</li>
+    <li>We don't sell personal information or use it for advertising.</li>
+  </ul>
+
+  <h2>Where It's Kept</h2>
+  <p>Records are kept on a computer we control. Cloudflare, an internet security company, carries the traffic between
+    your device and that computer, so it handles the information as it passes through. If off-site backups are used, they
+    are encrypted before they leave our computer and are stored with Cloudflare.</p>
+
+  <h2>How It's Protected</h2>
+  <p>The public website uses an encrypted (HTTPS) connection. Each person signs in with their own account. Accounts lock
+    after repeated wrong passwords, and sign-ins end after {{ idle }} minutes without use. Changes are written to an audit
+    log that can't be edited in the app. No system is perfectly secure, so tell us straight away if you think someone has
+    seen information they shouldn't have.</p>
+
+  <h2>Cookies</h2>
+  <p>We use only the cookies the site needs: one keeps you signed in, and one marks a screen as an approved kiosk. Your
+    browser also remembers small display choices, such as notices you've closed. Cloudflare may set its own security
+    cookies. There are no advertising or tracking cookies.</p>
+
+  <h2>How Long It's Kept</h2>
+  <p>Records are kept for as long as the facility's contract and the law require. Wrong entries are crossed out with a
+    reason and stay in the record. They are not erased automatically.</p>
+
+  <h2>Your Choices</h2>
+  <p>You can ask to see the information recorded about you, or ask for a mistake to be corrected. Some records can't be
+    changed or removed because the facility must keep them. If that applies to your request, we'll tell you.</p>
+
+  <h2>Contact</h2>
+  {% if contact %}<p>Questions or requests: <strong>{{ contact }}</strong></p>
+  {% else %}<p>Ask a staff member or the administrator at your facility.</p>{% endif %}
+
+  <h2>Changes</h2>
+  <p>If this policy changes, the new version will be posted here with a new date.</p>
+</section>
+{% endblock %}

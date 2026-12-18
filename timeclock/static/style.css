@@ -579,3 +579,7 @@ details.menu > summary::after { content: " ▾"; color: var(--muted); }
   details.menu > summary { padding: .7rem .2rem; }
   .menu-list, .menu-end .menu-list { position: static; min-width: 0; padding: 0 0 .5rem .8rem; border: none; box-shadow: none; }
 }
+
+/* Privacy policy */
+.policy h2 { margin: 1.4rem 0 .4rem; }
+.policy li { margin-bottom: .4rem; }

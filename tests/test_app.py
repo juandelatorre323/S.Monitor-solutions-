@@ -3551,3 +3551,25 @@ def test_menu_tasks_and_help_only_offer_pages_that_open(app):
     anon = app.test_client()
     assert anon.get("/help").status_code == 302
     assert "Staff Sign In" in anon.get("/").get_data(as_text=True)
+
+
+def test_privacy_policy_and_terms_are_public_and_linked(app):
+    c = app.test_client()
+    r = c.get("/privacy")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "<h1>Privacy Policy</h1>" in html and "administrator at your facility" in html
+    assert "<h1>Terms And Conditions</h1>" in c.get("/terms").get_data(as_text=True)
+    for page in ("/", "/login"):
+        html = c.get(page).get_data(as_text=True)
+        assert 'href="/privacy"' in html and 'href="/terms"' in html
+    login(c)
+    assert 'href="/privacy"' in c.get("/help").get_data(as_text=True)
+    app.config["PRIVACY_CONTACT"] = "privacy@example.com"
+    assert "privacy@example.com" in c.get("/privacy").get_data(as_text=True)
+    # someone who must change their password first can still read it
+    app.config["FORCE_PASSWORD_CHANGE"] = True
+    with app.app_context():
+        get_db().execute("UPDATE admins SET must_change_password = 1")
+        get_db().commit()
+    assert c.get("/help").status_code == 302 and c.get("/privacy").status_code == 200
+    assert c.get("/terms").status_code == 200

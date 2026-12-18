@@ -1,6 +1,6 @@
-"""The menu, the "What Do You Need To Do?" buttons and the How Do I page.
+"""The menu, the "What Do You Need To Do?" buttons, the How Do I page, the privacy policy and the terms.
 
-All three are built from the lists below, so wording is changed in one place. Each item names who
+The first three are built from the lists below, so wording is changed in one place. Each item names who
 sees it: the same rule the page itself uses, so nobody is offered a page they can't open. Hiding an
 item is only a convenience; every page still checks access itself.
 """
@@ -152,6 +152,10 @@ WORDS = [
 ]
 
 
+PRIVACY_UPDATED = "December 18, 2026"        # change with the wording of templates/privacy.html
+TERMS_UPDATED = "December 18, 2026"          # change with the wording of templates/terms.html
+
+
 def register(app, current_staff):
 
     def access():
@@ -198,3 +202,14 @@ def register(app, current_staff):
         topics = [{"id": key, "question": q, "steps": steps, "url": url_for(page) if page else None, "button": button}
                   for key, q, steps, page, button, who in HELP if can[who]]
         return render_template("help.html", topics=topics, words=WORDS)
+
+    @app.get("/privacy")
+    def privacy():
+        """Public: people read it before signing in, and app stores link to it."""
+        return render_template("privacy.html", updated=PRIVACY_UPDATED, contact=app.config["PRIVACY_CONTACT"],
+                               idle=app.config["SESSION_IDLE_MINUTES"])
+
+    @app.get("/terms")
+    def terms():
+        """Public, like the privacy policy."""
+        return render_template("terms.html", updated=TERMS_UPDATED, contact=app.config["PRIVACY_CONTACT"])

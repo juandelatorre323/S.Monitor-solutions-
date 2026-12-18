@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Terms And Conditions{% endblock %}
+{% block live_watch %}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{# Plain-language terms. Change the date in menu.py when the wording changes. #}
+{% block content %}
+<h1>Terms And Conditions</h1>
+<p class="muted">{{ company }} · Last updated {{ updated }}</p>
+
+<section class="card policy">
+  <p>These terms cover the {{ company }} time clock: this website, the badge kiosks and the S.Monitor iPhone app. By
+    signing in or scanning a badge you agree to follow them. If you don't agree, don't use the system and speak to the
+    administrator at your facility.</p>
+
+  <h2>Who May Use It</h2>
+  <ul>
+    <li>Only people the facility has authorized, and only for official purposes.</li>
+    <li>Staff and admins may open only the records they need for their work.</li>
+    <li>Your access can be limited or ended at any time, for example when your role changes.</li>
+  </ul>
+
+  <h2>Your Account And Badge</h2>
+  <ul>
+    <li>Use only your own account and badge. Don't share your password or lend your badge.</li>
+    <li>Sign out when you leave a shared screen.</li>
+    <li>Report a lost badge, or a password someone else may know, to an admin straight away.</li>
+    <li>What is done under your account is recorded under your name.</li>
+  </ul>
+
+  <h2>Keep Records Honest</h2>
+  <ul>
+    <li>Enter what really happened, with the right person and time.</li>
+    <li>Don't scan a badge for someone else, unless your facility's procedures allow staff to do so.</li>
+    <li>If you make a mistake, have the entry corrected or voided. Don't try to hide it.</li>
+  </ul>
+
+  <h2>What You Must Not Do</h2>
+  <ul>
+    <li>Look up, copy, photograph, export or share information without a work reason and permission.</li>
+    <li>Try to get around sign-in, site limits, kiosk approval or the audit log.</li>
+    <li>Interfere with the system, or use it to harass or harm anyone.</li>
+  </ul>
+
+  <h2>Monitoring</h2>
+  <p>Activity is logged and may be reviewed and audited. Misuse may lead to loss of access, disciplinary action, or civil
+    or criminal penalties.</p>
+
+  <h2>Limits Of The System</h2>
+  <p>The system supports staff and doesn't replace their judgment, in-person checks or the facility's procedures. It can be
+    unavailable, and a badge scan shows only that a badge was scanned. If it's down, follow the facility's backup
+    procedure. It doesn't contact emergency services: in an emergency, call 911.</p>
+
+  <h2>Privacy</h2>
+  <p>The <a href="{{ url_for('privacy') }}">Privacy Policy</a> explains what is recorded and who can see it.</p>
+
+  <h2>Other Rules Still Apply</h2>
+  <p>These terms don't replace the law, the facility's contract, its policies or your employment terms. If they conflict,
+    those come first.</p>
+
+  <h2>Changes And Questions</h2>
+  <p>New versions are posted here with a new date.
+    {% if contact %}Questions: <strong>{{ contact }}</strong>{% else %}For questions, ask the administrator at your facility.{% endif %}</p>
+</section>
+{% endblock %}

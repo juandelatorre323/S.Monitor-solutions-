@@ -267,6 +267,7 @@ Accountability and security settings (see [Resident accountability](#resident-ac
 | `PASSWORD_MIN_LENGTH` | `12` | Minimum length for new passwords |
 | `FORCE_PASSWORD_CHANGE` | `1` | When an admin sets someone's password, that person must choose a new one at first sign-in |
 | `LOGIN_BANNER` | Privacy Act notice | System-use notice shown on every sign-in page. Users must tick "I accept" to sign in. |
+| `PRIVACY_CONTACT` | *(blank)* | Who to contact with questions, shown on the public privacy policy (`/privacy`) and terms (`/terms`). Blank tells people to ask their facility. The wording is in `timeclock/templates/privacy.html` and `terms.html` |
 | `SECURE_COOKIES` | `0` | Set to `1` when served over HTTPS, so session cookies are only sent over HTTPS (also turns on HSTS) |
 | `TRUST_PROXY` | `0` | Set to `1` behind a reverse proxy (nginx, IIS, a load balancer, a Cloudflare Tunnel) so the audit log records the real client address. Behind Cloudflare it uses the `CF-Connecting-IP` header, believed only on connections from the same computer |
 
