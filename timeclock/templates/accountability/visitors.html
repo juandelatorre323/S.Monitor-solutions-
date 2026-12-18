@@ -38,7 +38,7 @@
   {% else %}<p class="muted">No visitors are signed in.</p>{% endif %}
 </section>
 
-<section class="card no-print">
+<section class="card no-print" id="visitor-form">
   <h2>Sign In A Visitor</h2>
   {% if residents %}
   {% set on_post = request.method == 'POST' %}

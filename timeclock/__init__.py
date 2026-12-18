@@ -12,7 +12,7 @@ from functools import wraps
 from flask import (Flask, Response, abort, current_app, flash, jsonify, make_response, redirect,
                    render_template, request, session, url_for)
 
-from . import accountability, beds, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, movement, native, reports, security, sites, verifications, visitors
+from . import accountability, beds, call_log, clock, eta, homedetention, incidents, kiosks, people, photos, logbook, mar, medications, menu, movement, native, reports, security, sites, verifications, visitors
 from .security import audit, audit_seen, actor_name, hash_password
 from werkzeug.security import check_password_hash
 from .sites import current_staff as _current_staff
@@ -1140,6 +1140,7 @@ def create_app(test_config=None):
     mar.register(app, staff_required, _current_staff)
     verifications.register(app, staff_required, _current_staff)
     native.register(app)
+    menu.register(app, _current_staff)
 
     return app
 

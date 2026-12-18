@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}How Do I…?{% endblock %}
+{% block live_watch %}{% endblock %}
+{% block main_class %}page medium{% endblock %}
+{% block content %}
+<h1>How Do I…?</h1>
+<p class="muted">Press a question to see the steps.</p>
+<section class="card help">
+  {% for t in topics %}
+  <details id="{{ t.id }}">
+    <summary>{{ t.question }}</summary>
+    <ol>{% for s in t.steps %}<li>{{ s }}</li>{% endfor %}</ol>
+    {% if t.url %}<p><a class="btn" href="{{ t.url }}">{{ t.button }}</a></p>{% endif %}
+  </details>
+  {% endfor %}
+</section>
+<section class="card">
+  <h2>What The Words Mean</h2>
+  <dl class="words">
+    {% for word, meaning in words %}<dt>{{ word }}</dt><dd>{{ meaning }}</dd>{% endfor %}
+  </dl>
+</section>
+{% endblock %}

@@ -6,6 +6,7 @@
 <div class="flash error">No kiosk is approved yet, so anyone can send badge scans from any device.
   <a href="{{ url_for('kiosk_devices') }}">Approve the kiosk</a>: open this page on the kiosk itself.</div>
 {% endif %}
+{% include "_tasks.html" %}
 
 {% if site_summary and site_summary|length > 1 %}
 <section class="card">
@@ -36,7 +37,7 @@
 <div class="stats">
   <div class="stat"><span>{{ present|length }}</span>onsite now</div>
   <div class="stat"><span>{{ today_punches|length }}</span>scans today</div>
-  <div class="stat"><span>{{ employee_count }}</span>active employees</div>
+  <div class="stat"><span>{{ employee_count }}</span>active people</div>
   <div class="stat {{ 'alert' if unknown else '' }}"><span>{{ unknown|length }}</span>unknown tags</div>
   <a class="stat {{ 'alert danger-stat' if overdue else '' }}" href="{{ url_for('eta_log') }}"><span>{{ overdue }}</span>Residents Overdue</a>
   {% if missing_reg %}<a class="stat alert" href="{{ url_for('residents_list') }}#reg-numbers"><span>{{ missing_reg }}</span>Residents Without A Reg. #</a>{% endif %}

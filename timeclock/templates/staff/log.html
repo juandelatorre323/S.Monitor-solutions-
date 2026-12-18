@@ -4,6 +4,7 @@
 {% block title %}Staff Log{% endblock %}
 {% block content %}
 <h1>Staff Log</h1>
+{% include "_tasks.html" %}
 <p class="muted">Onsite/Offsite scans with Breathalyzer (BA) and Urinalysis (UA) results, and vehicle searches, pat downs
   and bag checks, in one log. Shows the last 7 days unless you pick dates. Tick a result box and it saves right away.
   Official calls are in the <a href="{{ url_for('call_log') }}">Call Log</a>.</p>
@@ -45,7 +46,7 @@
   {% if is_admin %}<a class="btn" href="{{ url_for('export_secondary', employee=f.employee, start=f.start, end=f.end, kind=f.type) }}">Export Searches CSV</a>{% endif %}
 </form>
 
-<section class="card">
+<section class="card" id="entries">
   <h2>Entries ({{ entries|length }}{% if entries|length >= 2000 %}, Showing Newest 2000{% endif %})</h2>
   <table>
     <tr><th>Time</th><th>Person</th><th>Category</th><th>Entry</th>

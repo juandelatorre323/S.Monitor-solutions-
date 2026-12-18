@@ -1,0 +1,57 @@
+{# The top bar. What's in it, and who sees what, is in menu.py. #}
+{% set signed_in = is_admin or staff_user %}
+{% set me = admin_user if is_admin else staff_user %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('dashboard') if is_admin else url_for('staff_log') }}">{{ company }}</a>
+  <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="main-nav" aria-label="Menu">☰ Menu</button>
+  <nav id="main-nav" aria-label="Main menu">
+    {% if signed_in %}
+    {% set home = 'dashboard' if is_admin else 'staff_log' %}
+    <a href="{{ url_for(home) }}" {% if request.endpoint == home %}class="on" aria-current="page"{% endif %}>Home</a>
+    {% for s in menu_sections() %}
+    {% if s.links|length == 1 %}
+    <a href="{{ s.links[0].url }}" {% if s.on %}class="on" aria-current="page"{% endif %}>{{ s.links[0].name }}</a>
+    {% else %}
+    <details class="menu">
+      <summary class="{{ 'on' if s.on }}">{{ s.title }}</summary>
+      <div class="menu-list">
+        {% for i in s.links %}
+        <a href="{{ i.url }}" {% if i.on %}class="on" aria-current="page"{% endif %}><strong>{{ i.name }}</strong><small>{{ i.hint }}</small></a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+    {% endfor %}
+    <a href="{{ url_for('how_do_i') }}" {% if request.endpoint == 'how_do_i' %}class="on" aria-current="page"{% endif %}>How Do I…?</a>
+    {% endif %}
+    <a href="{{ url_for('site_kiosk', code=current_site.code) if current_site else url_for('kiosk') }}">Kiosk</a>
+    {% if is_admin and sites_list|length > 1 %}
+    <form method="post" action="{{ url_for('switch_site') }}" class="inline site-switch">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ request.full_path if request.method == 'GET' else '' }}">
+      <label class="sr-only" for="site-switch">Viewing Site</label>
+      <select id="site-switch" name="site_id" onchange="this.form.submit()">
+        <option value="">All Sites</option>
+        {% for s in sites_list %}<option value="{{ s.id }}" {% if current_site and current_site.id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+      </select>
+      <noscript><button class="small">Go</button></noscript>
+    </form>
+    {% endif %}
+    {% if signed_in %}
+    <details class="menu menu-end">
+      <summary>{{ me.name if me else 'Account' }}</summary>
+      <div class="menu-list">
+        {% if staff_user and not is_admin %}<span class="muted">{{ staff_user.category|category }}{% if sites_list|length > 1 and current_site %} · {{ current_site.name }}{% endif %}</span>{% endif %}
+        <a href="{{ url_for('account_password') }}"><strong>Change Password</strong></a>
+        <a href="{{ url_for('login') }}"><strong>Switch User</strong><small>Sign in as someone else</small></a>
+      </div>
+    </details>
+    <form method="post" action="{{ url_for('logout') if is_admin else url_for('staff_logout') }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="small">Log Out</button>
+    </form>
+    {% else %}
+    <a href="{{ url_for('login') }}">Sign In</a>
+    {% endif %}
+  </nav>
+</header>

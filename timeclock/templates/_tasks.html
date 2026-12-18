@@ -1,0 +1,12 @@
+{# Buttons for the everyday jobs, on the start pages. The list is in menu.py. #}
+<section class="tasks no-print" aria-labelledby="tasks-title">
+  <div class="row space-between">
+    <h2 id="tasks-title">What Do You Need To Do?</h2>
+    <a href="{{ url_for('how_do_i') }}">Not sure how? See the steps</a>
+  </div>
+  <div class="task-grid">
+    {% for t in start_tasks() %}
+    <a class="task {{ 'urgent' if t.urgent }}" href="{{ t.url }}"><strong>{{ t.name }}</strong><small>{{ t.hint }}</small></a>
+    {% endfor %}
+  </div>
+</section>

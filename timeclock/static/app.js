@@ -56,6 +56,15 @@ function setUpAlertBar() {
       toggle.setAttribute("aria-expanded", open ? "true" : "false");
     });
   }
+  // Menu sections: opening one closes the others; a click elsewhere or Escape closes them.
+  const sections = [...document.querySelectorAll(".topbar details.menu")];
+  const closeMenus = (except) => sections.forEach((d) => { if (d !== except) d.open = false; });
+  sections.forEach((d) => d.addEventListener("toggle", () => { if (d.open) closeMenus(d); }));
+  document.addEventListener("click", (e) => { if (!e.target.closest(".topbar details.menu")) closeMenus(null); });
+  document.addEventListener("keydown", (e) => {
+    const open = e.key === "Escape" && sections.find((d) => d.open);
+    if (open) { open.open = false; open.querySelector("summary").focus(); }
+  });
   stackTables(document);
   setUpAlertBar();
 })();

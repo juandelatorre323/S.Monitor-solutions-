@@ -6,6 +6,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 
 ## Features
 
+- **Finding your way around:** the menu groups pages by purpose, the start pages have a button for each everyday job, and **How Do I…?** (`/help`) gives short steps and explains the terms. Everyone sees only what their role can open. The wording is all in `timeclock/menu.py`.
 - **Kiosk page** (`/`): a large clock with a scan prompt. Each scan shows a coloured confirmation (welcome / goodbye with the time) and a beep. A side panel lists who is onsite right now.
 - **Onsite and offsite:** each scan flips the person between Onsite and Offsite, so they don't need to pick a button.
 - **Double-tap protection:** a second scan of the same tag within 10 seconds is ignored (you can change this).

@@ -526,3 +526,56 @@ tr.edit-row:not(:has(details[open])) { display: none; }
 tr.edit-row > td { background: var(--bg); border-left: 3px solid var(--accent); }
 details.inline-edit > summary { cursor: pointer; font-weight: 600; margin-bottom: .75rem; }
 details.inline-edit form + form { margin-top: 1rem; }
+
+/* Grouped menu (_menu.html) */
+.topbar nav { gap: .35rem .9rem; }
+.topbar nav > a, details.menu > summary { padding: .35rem .1rem; border-bottom: 2px solid transparent; }
+.topbar nav > a.on, details.menu > summary.on { border-bottom-color: var(--accent); font-weight: 600; }
+details.menu { position: relative; }
+details.menu > summary { cursor: pointer; color: var(--accent); list-style: none; white-space: nowrap; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu > summary::after { content: " ▾"; color: var(--muted); }
+.menu-list { position: absolute; left: 0; top: calc(100% + .4rem); z-index: 30; min-width: 17rem; padding: .4rem;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.menu-end .menu-list { left: auto; right: 0; min-width: 14rem; }
+.menu-list a, .menu-list > span { display: block; padding: .5rem .7rem; border-radius: 7px; }
+.menu-list a { color: var(--text); }
+.menu-list a:hover, .menu-list a:focus-visible, .menu-list a.on { background: var(--out-bg); }
+.menu-list small { display: block; color: var(--muted); }
+
+/* Everyday jobs on the start pages (_tasks.html) */
+.tasks { margin-bottom: 1.25rem; }
+.tasks .row { margin-bottom: .6rem; }
+.tasks h2 { margin: 0; }
+.task-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .6rem; }
+.task { display: block; padding: .7rem .85rem; border-radius: 10px; text-decoration: none; color: var(--text);
+  background: var(--panel); border: 1px solid var(--line); }
+.task:hover { border-color: var(--accent); }
+.task strong { display: block; color: var(--accent); }
+.task small { color: var(--muted); }
+.task.urgent strong { color: var(--err); }
+
+/* How Do I page */
+.help details { border-bottom: 1px solid var(--line); }
+.help details:last-child { border-bottom: none; }
+.help summary { cursor: pointer; padding: .75rem .2rem; font-weight: 600; }
+.help ol { margin: 0 0 .9rem; padding-left: 1.6rem; }
+.help li { margin-bottom: .35rem; }
+.words { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1.2rem; margin: 0; }
+.words dt { font-weight: 600; }
+.words dd { margin: 0; }
+
+.admin-link p { margin: .5rem 0; }
+.admin-link .btn { width: 100%; text-align: center; font-size: 1rem; }
+
+@media (max-width: 900px) { .task-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 760px) {
+  .task-grid { grid-template-columns: 1fr 1fr; }
+  .words { grid-template-columns: 1fr; gap: .1rem; }
+  .words dd { margin-bottom: .6rem; }
+  .topbar.open { max-height: 100vh; overflow-y: auto; z-index: 45; }  /* above the scan-in pop-ups */
+  .topbar nav > a, details.menu > summary { border-bottom: none; }
+  .topbar.open nav > details { border-top: 1px solid var(--line); }
+  details.menu > summary { padding: .7rem .2rem; }
+  .menu-list, .menu-end .menu-list { position: static; min-width: 0; padding: 0 0 .5rem .8rem; border: none; box-shadow: none; }
+}

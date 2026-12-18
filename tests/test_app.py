@@ -3518,3 +3518,36 @@ def test_redirects_stay_on_this_site(client):
         r = client.post("/login", query_string={"next": bad}, data={"username": "boss", "password": ADMIN_PW,
                                                                     "accept": "1", "csrf": token})
         assert r.status_code == 302 and "evil" not in r.headers["Location"], bad
+
+
+def test_menu_tasks_and_help_only_offer_pages_that_open(app):
+    """Every link in the menu, the start-page buttons and the How Do I page opens for that person."""
+    admin = app.test_client()
+    login(admin)
+    t = csrf_from(admin, "/admin/employees")
+    people = (("ada", "administrative"), ("cal", "case_manager"), ("sue", "security_monitor"))
+    for i, (name, cat) in enumerate(people, 1):
+        admin.post("/admin/employees", data={"name": name.title(), "tag_uid": f"T{i}", "category": cat, "csrf": t})
+        admin.post(f"/admin/employees/{i}", data={"action": "set_login", "username": name, "password": STAFF_PW, "csrf": t})
+    clients = {"admin": admin, **{name: staff_login(app, name, STAFF_PW)[0] for name, _ in people}}
+    pages = {}
+    for who, c in clients.items():
+        html = "".join(c.get(p).get_data(as_text=True) for p in ("/admin" if who == "admin" else "/staff", "/help"))
+        assert "What Do You Need To Do?" in html and "How Do I…?" in html
+        nav = re.search(r'<nav id="main-nav".*?</nav>', html, re.S).group(0)
+        parts = [nav] + re.findall(r'<div class="task-grid">.*?</div>|<section class="card help">.*?</section>', html, re.S)
+        links = {u.replace("&amp;", "&").split("#")[0] for part in parts for u in re.findall(r'href="([^"]+)"', part)}
+        for url in sorted(links):
+            assert c.get(url).status_code == 200, (who, url)
+        pages[who] = links
+    assert {"/admin/audit", "/admin/locations", "/eta", "/reports"} <= pages["admin"]
+    assert "/admin/employees" in pages["ada"] and "/eta" not in pages["ada"]
+    assert "/admin/residents" in pages["cal"] and "/admin/employees" not in pages["cal"]
+    assert "/eta" in pages["sue"] and not {"/admin/residents", "/reports", "/admin/audit"} & pages["sue"]
+    # the menu marks the page you're on, by its closest match
+    nav = clients["sue"].get("/logbook/incidents/new").get_data(as_text=True)
+    assert re.search(r'href="/logbook/incidents" class="on"', nav) and not re.search(r'href="/logbook" class="on"', nav)
+    # the help page needs a sign-in, and the kiosk offers one clear way to do that
+    anon = app.test_client()
+    assert anon.get("/help").status_code == 302
+    assert "Staff Sign In" in anon.get("/").get_data(as_text=True)

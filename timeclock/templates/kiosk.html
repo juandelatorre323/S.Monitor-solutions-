@@ -23,7 +23,7 @@
     <div id="card-cat" class="scan-cat" hidden></div>
     {% if can_scan %}
     <div id="card-title" class="scan-title">Scan Badge</div>
-    <div id="card-sub" class="scan-sub">Hold Your RFID Badge To The Reader To Go Onsite Or Offsite</div>
+    <div id="card-sub" class="scan-sub">Hold Your Badge To The Reader When You Arrive And When You Leave</div>
     {% else %}
     <div id="card-title" class="scan-title">Scanning Is Off Here</div>
     <div id="card-sub" class="scan-sub">This Device Isn't An Approved Kiosk. Scan Your Badge At The Kiosk.</div>
@@ -62,11 +62,15 @@
   <p class="muted">Names are hidden on this device. They show on approved kiosks, or when staff are signed in.</p>
   {% endif %}
   <div class="admin-link">
-    <a href="{{ url_for('staff_log') }}">Staff Log</a> ·
-    {% if is_admin %}<a href="{{ url_for('kiosk_devices') }}">Kiosks</a> ·{% endif %}
-    {% if overdue_alert %}<span class="monitor-on">Overdue Alerts On</span> ·
-    {% else %}<a href="{{ url_for('login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Sign In</a> ·{% endif %}
-    <a href="{{ url_for('dashboard') }}">Admin</a>
+    {% if is_admin or staff_user %}
+    <p>Signed in as <strong>{{ admin_user.name if is_admin and admin_user else staff_user.name }}</strong>
+      {%- if overdue_alert %} · <span class="monitor-on">Overdue Alerts On</span>{% endif %}</p>
+    <a class="btn primary" href="{{ url_for('dashboard') if is_admin else url_for('staff_log') }}">Back To {{ 'Dashboard' if is_admin else 'Staff Log' }}</a>
+    <p>{% if is_admin %}<a href="{{ url_for('kiosk_devices') }}">Kiosks</a> · {% endif %}<a href="{{ url_for('login') }}">Switch User</a></p>
+    {% else %}
+    <a class="btn primary" href="{{ url_for('login') }}">Staff Sign In</a>
+    <p><a href="{{ url_for('login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Sign in and stay on this screen</a></p>
+    {% endif %}
   </div>
 </aside>
 
