@@ -10,7 +10,7 @@
 {% if rr %}<p><span class="tag status-{{ rr.status|lower }}">{{ statuses[rr.status] }}</span>
   {% if rr.approved_by %}<span class="muted">Approved by {{ rr.approved_by }} on {{ rr.approved_at|dt('hm') }}</span>{% endif %}</p>{% endif %}
 {% if rr and rr.verified_at %}<p class="muted">Verified, so this request can't be changed.</p>
-{% elif not editable %}<p class="muted">View only. Only Case Managers and the admin can change or approve requests.</p>{% endif %}
+{% elif not editable %}<p class="muted">View only. Only Administrative / Case Managers and the admin can change or approve requests.</p>{% endif %}
 
 <form method="post" action="{{ url_for('religious_view', rid=rr.id) if rr else url_for('religious_new') }}" class="card form-grid" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

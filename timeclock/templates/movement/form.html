@@ -5,7 +5,7 @@
 <p><a href="{{ url_for('movement_list') }}">← All Movement Plans</a></p>
 <h1>{% if plan %}Movement Plan · {{ plan.name }}{% elif copy_of %}Copy Of {{ copy_of.name }}'s Plan{% else %}New Movement Plan{% endif %}</h1>
 {% if copy_of %}<p class="muted">Copied from the plan for {{ (copy_of.plan_date ~ 'T00:00:00')|dt('date') }}. Change the date and anything else, then save it as a new plan.</p>{% endif %}
-{% if not editable %}<p class="muted">View only. Only Case Managers and the admin can change movement plans.</p>{% endif %}
+{% if not editable %}<p class="muted">View only. Only Administrative / Case Managers and the admin can change movement plans.</p>{% endif %}
 
 <form method="post" action="{{ url_for('movement_edit', plan_id=plan.id) if plan else url_for('movement_new') }}"
       class="card form-grid" autocomplete="off">

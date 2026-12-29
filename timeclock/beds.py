@@ -25,7 +25,7 @@ from .security import actor_name, audit, audit_seen
 HOUSED = "in_house_resident"
 FLAGS = {"ISOLATION": "Isolation", "QUARANTINE": "Quarantine"}
 ROSTERS = {"fire": "Fire Drill Roster", "count": "Headcount Sheet", "day": "24-Hour Headcount Sheet"}
-SETUP_CATEGORIES = ("administrative", "case_manager")     # may change rooms and beds, with the admin
+SETUP_CATEGORIES = ("administrative",)     # may change rooms and beds, with the admin
 MAX_BEDS = 40
 SYSTEM = ("system", None, "System")
 

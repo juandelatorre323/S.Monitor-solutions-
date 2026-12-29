@@ -1,6 +1,6 @@
 """Movement plans: where a resident may go, when they leave and when they're due back.
 
-Case Managers (and the admin) create and edit plans for any In House or Home Detention
+Administrative / Case Managers (and the admin) create and edit plans for any In House or Home Detention
 Resident. Other staff can view them. Plans are never deleted; a plan that won't happen is
 cancelled.
 
@@ -42,7 +42,7 @@ PURPOSES = ["Employment", "Job search", "Medical", "Treatment / counseling", "Co
             "Probation / parole office", "Education", "Religious services", "Family / personal",
             "Shopping / errands", "Volunteering", "Community time", "Programming", "Other"]
 STATUSES = {"PENDING": "Pending", "APPROVED": "Approved", "DENIED": "Denied", "CANCELLED": "Cancelled"}
-EDITOR_CATEGORIES = ("case_manager",)
+EDITOR_CATEGORIES = ("administrative",)
 FIELDS = ("employee_id", "plan_date", "depart_time", "return_time", "destination", "address",
           "purpose", "transport", "contact_phone", "notes", "status")
 TRANSPORT_MODES = ["POV", "T/P", "Bus", "Walk", "Taxi", "Bike", "Uber/Lyft"]
@@ -950,7 +950,7 @@ def register(app, staff_required, current_staff):
             "movement/hd_form.html", hd=hd, v=v, rows=rows, changes=changes, residents=hd_residents(
                 v.get("employee_id")), statuses=STATUSES, modes=TRANSPORT_MODES, mode_help=TRANSPORT_HELP,
             rules=HD_RULES, over=over, approved=approved, editor=can_edit(),
-            # Before approval only Case Managers edit; once approved, any staff member can record a
+            # Before approval only Administrative / Case Managers edit; once approved, any staff member can record a
             # change the resident called in for, until the plan is over.
             editable=not over and (approved or can_edit()) and (not hd or hd["status"] != "CANCELLED"),
             home=approved_home(v.get("employee_id")), now_hm=now().strftime("%H:%M"),

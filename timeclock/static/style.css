@@ -116,13 +116,11 @@ body.kiosk { min-height: 100vh; }
 .cat { display: inline-block; font-size: .75rem; font-weight: 600; padding: .1rem .5rem; border-radius: 6px;
   background: var(--c-bg); color: var(--c-fg); white-space: nowrap; }
 .cat-administrative          { --c-fg: #6639ba; --c-bg: #f3eefc; }
-.cat-case_manager            { --c-fg: #0b6e70; --c-bg: #e3f5f5; }
 .cat-security_monitor        { --c-fg: #b42318; --c-bg: #fdeceb; }
 .cat-in_house_resident       { --c-fg: #0b5cad; --c-bg: #e7f0fb; }
 .cat-home_detention_resident { --c-fg: #8a5a00; --c-bg: #fff4d6; }
 @media (prefers-color-scheme: dark) {
   .cat-administrative          { --c-fg: #c4a6ff; --c-bg: #2a1d45; }
-  .cat-case_manager            { --c-fg: #5fd4d6; --c-bg: #0f3233; }
   .cat-security_monitor        { --c-fg: #ff7b72; --c-bg: #3d1614; }
   .cat-in_house_resident       { --c-fg: #66a6ff; --c-bg: #132741; }
   .cat-home_detention_resident { --c-fg: #e3b341; --c-bg: #3a2e0c; }

@@ -214,7 +214,7 @@ def create_app(test_config=None):
 
     def _render_kiosk(site):
         staff = _current_staff()
-        # Overdue banner: the admin, or a Security Monitor / Case Manager from this site.
+        # Overdue banner: the admin, or a Security Monitor or Administrative / Case Manager from this site.
         alert = eta.can_see_alert(staff) and (session.get("admin") or staff["location_id"] == site["id"])
         # Never send SCAN_API_KEY to the page: anyone on the internet can open it.
         resp = make_response(render_template("kiosk.html", site=site, overdue_alert=alert,
@@ -234,7 +234,7 @@ def create_app(test_config=None):
             site = sites.get_site(kiosks.device()["location_id"])
         result = clock.record_scan(data.get("uid"), app.config["DEBOUNCE_SECONDS"],
                                    site_id=site["id"] if site else None)
-        # A Security Monitor or Case Manager scanning their own badge sees who is overdue at the
+        # A Security Monitor or Administrative / Case Manager scanning their own badge sees who is overdue at the
         # site they scanned at.
         if result.get("category") in eta.ALERT_CATEGORIES and result["status"] in ("in", "out", "duplicate"):
             result["overdue"] = eta.overdue_list(site["id"] if site else result["location_id"])
@@ -756,7 +756,7 @@ def create_app(test_config=None):
         return redirect(url_for("residents_list") + "#reg-numbers")
 
     def employee_adder_required(view):
-        """The admin, or Administrative staff (held to their own site by sites.scope)."""
+        """The admin, or Administrative / Case Managers (held to their own site by sites.scope)."""
         @wraps(view)
         def wrapped(*a, **kw):
             if not (_current_staff() or session.get("admin")):
@@ -767,7 +767,7 @@ def create_app(test_config=None):
         return wrapped
 
     def resident_editor_required(view):
-        """The admin, Administrative staff and Case Managers: everyone who can edit residents."""
+        """The admin and Administrative / Case Managers: everyone who can edit residents."""
         @wraps(view)
         def wrapped(*a, **kw):
             if not (_current_staff() or session.get("admin")):
@@ -790,8 +790,7 @@ def create_app(test_config=None):
     @app.get("/admin/residents")
     @resident_editor_required
     def residents_list():
-        """Case Managers see this list too (and edit from it), but only the admin and Administrative staff
-        can add people."""
+        """The admin and Administrative / Case Managers (at their own site)."""
         return _people_list("residents")
 
     def _people_list(group):
@@ -826,7 +825,7 @@ def create_app(test_config=None):
     @app.post("/admin/employees")
     @employee_adder_required
     def add_employee():
-        """Add a person. The admin picks any site; Administrative staff always add to their own site."""
+        """Add a person. The admin picks any site; Administrative / Case Managers always add to their own site."""
         name = request.form.get("name", "").strip()
         uid = normalize_uid(request.form.get("tag_uid"))
         category = request.form.get("category", DEFAULT_CATEGORY)
@@ -869,7 +868,7 @@ def create_app(test_config=None):
     @app.route("/admin/employees/<int:emp_id>", methods=["GET", "POST"])
     @staff_required
     def edit_employee(emp_id):
-        """The admin edits anyone. Administrative staff and Case Managers edit residents at their own site
+        """The admin edits anyone. Administrative / Case Managers edit residents at their own site
         (everything on the page; residents have no logins, and a resident stays a resident)."""
         db = get_db()
         emp = db.execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone()
@@ -1150,7 +1149,7 @@ def create_app(test_config=None):
 def _set_staff_login(emp):
     back = redirect(security.safe_back(url_for("edit_employee", emp_id=emp["id"])))
     if emp["category"] not in STAFF_CATEGORIES:
-        flash("Only Administrative, Case Managers and Security Monitors can have a Staff Log login.", "error")
+        flash("Only Administrative / Case Managers and Security Monitors can have a Staff Log login.", "error")
         return back
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")

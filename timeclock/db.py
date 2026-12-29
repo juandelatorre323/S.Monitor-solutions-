@@ -9,8 +9,7 @@ from flask import current_app, g
 
 # (key stored in the database, label shown to people), in display order.
 CATEGORIES = [
-    ("administrative", "Administrative"),
-    ("case_manager", "Case Managers"),
+    ("administrative", "Administrative / Case Managers"),
     ("security_monitor", "Security Monitors"),
     ("in_house_resident", "In House Residents"),
     ("home_detention_resident", "Home Detention Residents"),
@@ -21,8 +20,12 @@ CATEGORY_LABELS = dict(CATEGORIES)
 DIRECTION_LABELS = {"IN": "Onsite", "OUT": "Offsite"}
 DEFAULT_CATEGORY = CATEGORIES[0][0]
 
+# Administrative / Case Managers used to be two categories; they are now one, stored as
+# "administrative". Databases from before the merge are moved over in init_db.
+MERGED_CATEGORIES = {"case_manager": "administrative"}
+
 # Categories whose members can be given a login to the read-only Staff Log.
-STAFF_CATEGORIES = ("administrative", "case_manager", "security_monitor")
+STAFF_CATEGORIES = ("administrative", "security_monitor")
 
 # Physical description kept on each resident's record (edited on the person's page).
 SEXES = {"M": "Male", "F": "Female"}
@@ -797,6 +800,8 @@ def init_db(app):
                    "ON employees(username COLLATE NOCASE)")
         _migrate_sites(db)
         _migrate_security(db)
+        for old, new in MERGED_CATEGORIES.items():
+            db.execute("UPDATE employees SET category = ? WHERE category = ?", (new, old))
         # Headcount schedule per site: comma-separated HH:MM; blank uses COUNT_TIMES.
         if "count_times" not in {r["name"] for r in db.execute("PRAGMA table_info(locations)")}:
             db.execute("ALTER TABLE locations ADD COLUMN count_times TEXT NOT NULL DEFAULT ''")

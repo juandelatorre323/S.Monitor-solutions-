@@ -13,7 +13,7 @@
   {% if it.approved_by %}<span class="muted">Approved by {{ it.approved_by }} on {{ it.approved_at|dt('hm') }}</span>{% endif %}
   · <span class="muted">Requested {{ it.created_at|dt('hm') }} by {{ it.created_by }}</span></p>{% endif %}
 {% if over %}<p class="muted">This trip is over, so the request can't be changed.</p>
-{% elif not editable %}<p class="muted">View only. Only Case Managers and the admin can change or approve requests.</p>{% endif %}
+{% elif not editable %}<p class="muted">View only. Only Administrative / Case Managers and the admin can change or approve requests.</p>{% endif %}
 
 <form method="post" action="{{ url_for('itinerary_view', iid=it.id) if it else url_for('itinerary_new') }}" class="card" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

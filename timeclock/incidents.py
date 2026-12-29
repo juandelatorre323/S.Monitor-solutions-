@@ -2,7 +2,7 @@
 
 Any staff member (or the admin) can file a report. Filing also writes an "Incident" entry in
 the Log Book that links to the report. The original report can't be edited: anyone can add
-a time-stamped addendum, and reviewers (the admin, Administrative staff and Case Managers)
+a time-stamped addendum, and reviewers (the admin and Administrative / Case Managers)
 set the status with review notes.
 """
 import re
@@ -20,7 +20,7 @@ TYPES = ["Altercation / fight", "Contraband", "Substance use", "Medical emergenc
 SEVERITIES = {"LOW": "Low", "MEDIUM": "Medium", "HIGH": "High", "CRITICAL": "Critical"}
 NOTIFY = ["Case manager", "Administrator on duty", "Probation / parole officer", "Family / emergency contact"]
 STATUSES = {"OPEN": "Open", "REVIEW": "Under review", "CLOSED": "Closed"}
-REVIEWER_CATEGORIES = ("administrative", "case_manager")
+REVIEWER_CATEGORIES = ("administrative",)
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 

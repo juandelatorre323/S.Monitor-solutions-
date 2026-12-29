@@ -426,7 +426,7 @@ def register(app):
     @app.route("/login", methods=["GET", "POST"])
     @app.route("/admin/login", methods=["GET", "POST"])
     def login():
-        """The one sign-in page, for admins and for staff (Administrative, Case Managers and Security
+        """The one sign-in page, for admins and for staff (Administrative / Case Managers and Security
         Monitors). The username decides which account it is; each lands on their own start page."""
         setup = admin_count() == 0
         if request.method == "POST":
@@ -482,7 +482,7 @@ def register(app):
                   who=("anonymous", None, "Anonymous"), site_id=kiosk["location_id"])
             flash({"unknown badge": "That badge isn't registered to anyone.",
                    "no staff login": "This badge can't be used to sign in. Badge sign-in is for Administrative "
-                                     "staff, Case Managers and Security Monitors with a Staff Log login.",
+                                     "/ Case Managers and Security Monitors with a Staff Log login.",
                    "another site's kiosk": "This badge belongs to someone at another site. Sign in with your "
                                            "username and password.",
                    "locked": "This account is locked after too many failed attempts. Ask an admin to unlock it.",

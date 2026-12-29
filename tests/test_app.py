@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from timeclock import clock, create_app
-from timeclock.db import get_db
+from timeclock.db import CATEGORY_LABELS, get_db, init_db
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_toggle_in_out_and_shift(app):
     assert scan(app, "04a1b2c3", T0)["status"] == "in"
     r = scan(app, "04:A1:B2:C3", T0 + timedelta(hours=8, minutes=30))
     assert r["status"] == "out" and r["shift_seconds"] == 8.5 * 3600
-    assert r["category_label"] == "Administrative"
+    assert r["category_label"] == "Administrative / Case Managers"
     assert scan(app, "04A1B2C3", T0 + timedelta(hours=9))["status"] == "in"
 
 
@@ -138,7 +138,7 @@ def test_admin_flow(client, app):
     client.post("/admin/punches", data={"employee_id": 1, "direction": "OUT",
                                         "ts": "2099-01-01T17:00", "csrf": token})
     csv_text = client.get("/admin/export.csv?start=2099-01-01&end=2099-01-01").get_data(as_text=True)
-    assert "Ben,Administrative,NEW1,Offsite,01/01/2099 17:00,Manual Entry" in csv_text
+    assert "Ben,Administrative / Case Managers,NEW1,Offsite,01/01/2099 17:00,Manual Entry" in csv_text
     assert client.get("/admin/logs").status_code == 200
     assert client.get("/admin/employees/1").status_code == 200
 
@@ -150,14 +150,14 @@ def test_csrf_required(client):
 
 def test_categories(client, app):
     token = login(client)
-    for name, uid, cat in [("Ana", "A1", "case_manager"), ("Sam", "S1", "security_monitor"),
+    for name, uid, cat in [("Ana", "A1", "administrative"), ("Sam", "S1", "security_monitor"),
                            ("Rex", "R1", "home_detention_resident")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     # invalid category rejected
     client.post("/admin/employees", data={"name": "Bad", "tag_uid": "B1", "category": "nope", "csrf": token})
     with app.app_context():
         rows = {r["name"]: r["category"] for r in get_db().execute("SELECT name, category FROM employees")}
-    assert rows == {"Ana": "case_manager", "Sam": "security_monitor", "Rex": "home_detention_resident"}
+    assert rows == {"Ana": "administrative", "Sam": "security_monitor", "Rex": "home_detention_resident"}
 
     for uid in ("A1", "S1", "R1"):
         client.post("/api/scan", json={"uid": uid})
@@ -167,8 +167,8 @@ def test_categories(client, app):
     client.get("/admin")  # consume flash messages
     html = client.get("/admin/employees?category=security_monitor").get_data(as_text=True)
     assert "Sam" in html and "Ana" not in html
-    csv_text = client.get("/admin/export.csv?category=case_manager").get_data(as_text=True)
-    assert "Ana,Case Managers,A1,Onsite" in csv_text and "Sam" not in csv_text
+    csv_text = client.get("/admin/export.csv?category=administrative").get_data(as_text=True)
+    assert "Ana,Administrative / Case Managers,A1,Onsite" in csv_text and "Sam" not in csv_text
     html = client.get("/admin/logs?category=home_detention_resident").get_data(as_text=True)
     assert "<td>Rex</td>" in html and "<td>Sam</td>" not in html
 
@@ -194,7 +194,7 @@ def test_existing_database_gets_category_column(tmp_path):
 
 def test_24_hour_times(client, app):
     token = login(client)
-    client.post("/admin/employees", data={"name": "Eve", "tag_uid": "E1", "category": "case_manager", "csrf": token})
+    client.post("/admin/employees", data={"name": "Eve", "tag_uid": "E1", "category": "administrative", "csrf": token})
     client.post("/admin/punches", data={"employee_id": 1, "direction": "IN", "date": "2099-02-03",
                                         "time": "17:45", "csrf": token})
     html = client.get("/admin/logs?start=2099-02-03&end=2099-02-03").get_data(as_text=True)
@@ -217,7 +217,7 @@ def staff_login(app, username, password):
 
 def test_staff_log_access(client, app):
     token = login(client)
-    people = [("Ana", "A1", "administrative"), ("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor"),
+    people = [("Ana", "A1", "administrative"), ("Cal", "C1", "administrative"), ("Sue", "S1", "security_monitor"),
               ("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident")]
     for name, uid, cat in people:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
@@ -315,7 +315,7 @@ def test_ba_ua_results(client, app):
 def test_secondary_log(client, app):
     token = login(client)
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
-                           ("Cal", "C1", "case_manager")]:
+                           ("Cal", "C1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
                                            "password": STAFF_PW, "csrf": token})
@@ -394,7 +394,7 @@ def test_secondary_pat_down_and_bag_check(client, app):
 def test_resident_scan_in_opens_checkin(client, app):
     token = login(client)
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
-                           ("Cal", "C1", "case_manager")]:
+                           ("Cal", "C1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
                                            "password": STAFF_PW, "csrf": token})
@@ -525,7 +525,7 @@ def plan_form(**kw):
 def test_movement_plans(client, app):
     token = login(client)
     people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
-              ("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor")]
+              ("Cal", "C1", "administrative"), ("Sue", "S1", "security_monitor")]
     for name, uid, cat in people:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(3, "cal"), (4, "sue")]:
@@ -591,7 +591,7 @@ def test_eta_log(client, app):
     token = login(client)
     people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
               ("Rex", "R1", "in_house_resident"), ("Sue", "S1", "security_monitor"),
-              ("Cal", "C1", "case_manager"), ("Ada", "A1", "administrative")]
+              ("Cal", "C1", "administrative"), ("Ada", "A1", "administrative")]
     for name, uid, cat in people:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(4, "sue"), (5, "cal"), (6, "ada")]:
@@ -618,12 +618,12 @@ def test_eta_log(client, app):
     assert out.index("Ivy") < out.index("Rex") < out.index("Hal")        # overdue, no ETA, on time
     assert '<span>1</span>Residents Overdue' in client.get("/admin").get_data(as_text=True)
 
-    # case managers can use it too; administrative staff can't
+    # Administrative / Case Managers can use it too
     cm, _ = staff_login(app, "cal", STAFF_PW)
     assert cm.get("/eta").status_code == 200
     ad, _ = staff_login(app, "ada", STAFF_PW)
-    assert ad.get("/eta").status_code == 403
-    assert "ETA Log" not in ad.get("/staff").get_data(as_text=True)
+    assert ad.get("/eta").status_code == 200
+    assert "ETA Log" in ad.get("/staff").get_data(as_text=True)
     assert app.test_client().get("/eta").status_code == 302
 
     st = csrf_from(sm, "/eta")
@@ -805,7 +805,7 @@ def test_logbook(client, app):
 def test_incident_reports(client, app):
     token = login(client)
     people = [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
-              ("Sue", "S1", "security_monitor"), ("Cal", "C1", "case_manager")]
+              ("Sue", "S1", "security_monitor"), ("Cal", "C1", "administrative")]
     for name, uid, cat in people:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(3, "sue"), (4, "cal")]:
@@ -867,7 +867,7 @@ def test_incident_reports(client, app):
 def test_kiosk_overdue_alert(client, app):
     token = login(client)
     people = [("Ivy", "I1", "in_house_resident"), ("Sue", "S1", "security_monitor"),
-              ("Cal", "C1", "case_manager"), ("Hal", "H1", "home_detention_resident")]
+              ("Cal", "C1", "administrative"), ("Hal", "H1", "home_detention_resident")]
     for name, uid, cat in people:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(2, "sue"), (3, "cal")]:
@@ -892,11 +892,11 @@ def test_kiosk_overdue_alert(client, app):
     cm, _ = staff_login(app, "cal", STAFF_PW)
     assert "overdue-banner" in cm.get("/").get_data(as_text=True)
     assert [o["name"] for o in cm.get("/api/overdue").json["overdue"]] == ["Ivy"]
-    # administrative staff don't
+    # and so does anyone else in Administrative / Case Managers
     ada_token = csrf_from(client, "/admin/employees")
     client.post("/admin/employees", data={"name": "Ada", "tag_uid": "A1", "category": "administrative",
                                           "csrf": ada_token})
-    assert "overdue" not in anon.post("/api/scan", json={"uid": "A1"}).json
+    assert [o["name"] for o in anon.post("/api/scan", json={"uid": "A1"}).json["overdue"]] == ["Ivy"]
 
     # a security monitor's badge scan lists who is overdue
     r = anon.post("/api/scan", json={"uid": "S1"}).json
@@ -1268,7 +1268,7 @@ def _acct_setup(client, app, count_times):
     token = login(client)
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Rex", "R1", "in_house_resident"),
                            ("Hal", "H1", "home_detention_resident"), ("Sue", "S1", "security_monitor"),
-                           ("Cal", "C1", "case_manager")]:
+                           ("Cal", "C1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(4, "sue"), (5, "cal")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
@@ -1964,7 +1964,7 @@ def test_register_numbers(client, app):
     client.post("/admin/employees", data={"name": "Zed", "tag_uid": "Z1", "category": "in_house_resident",
                                           "reg_no": "33333 444", "csrf": token})
     assert "Only residents" in client.post("/admin/employees", data={
-        "name": "Amy", "tag_uid": "A9", "category": "case_manager", "reg_no": "44444-555", "csrf": token},
+        "name": "Amy", "tag_uid": "A9", "category": "administrative", "reg_no": "44444-555", "csrf": token},
         follow_redirects=True).get_data(as_text=True)
     edit = {"name": "Ivy", "tag_uid": "I1", "category": "in_house_resident", "active": "on", "csrf": token}
     assert "corrected but not removed" in client.post("/admin/employees/1", data={**edit, "reg_no": ""},
@@ -2525,7 +2525,7 @@ def test_transfer_between_sites(client, app):
 def test_call_log(client, app):
     token = login(client)
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hal", "H1", "home_detention_resident"),
-                           ("Cal", "C1", "case_manager")]:
+                           ("Cal", "C1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     client.post("/admin/employees/3", data={"action": "set_login", "username": "cal",
                                            "password": STAFF_PW, "csrf": token})
@@ -3151,7 +3151,7 @@ def test_staff_can_edit_residents(client, app):
     ct = csrf_from(cal, "/medications")
     page = cal.get("/admin/employees/1").get_data(as_text=True)
     assert 'id="medications"' in page and "Staff Log Login" not in page
-    assert 'value="case_manager"' not in page                          # only resident categories offered
+    assert 'value="administrative"' not in page                          # only resident categories offered
     assert "Edit Resident" in cal.get("/medications/resident/1").get_data(as_text=True)
     assert sue.get("/admin/employees/1").status_code == 403            # Security Monitors can't
     assert cal.get("/admin/employees/4").status_code == 403            # staff records are admin-only
@@ -3159,7 +3159,7 @@ def test_staff_can_edit_residents(client, app):
     form = {"name": "Ivy Lane", "tag_uid": "I1", "category": "in_house_resident", "active": "on", "csrf": ct}
     r = cal.post("/admin/employees/1", data=form)
     assert r.status_code == 302 and r.headers["Location"].endswith("/admin/employees/1")
-    cal.post("/admin/employees/1", data={**form, "category": "case_manager"})          # can't make staff
+    cal.post("/admin/employees/1", data={**form, "category": "administrative"})          # can't make staff
     assert cal.post("/admin/employees/1", data={"action": "set_login", "username": "ivy",
                                                 "password": STAFF_PW, "csrf": ct}).status_code == 403
     r = cal.post("/medications/resident/1", data={**med_form(name="Zinc"), "back": "edit", "csrf": ct})
@@ -3251,7 +3251,7 @@ def test_data_folder_can_live_elsewhere(monkeypatch, tmp_path):
 def test_administrative_staff_add_employees_at_their_site(client, app):
     token = login(client)
     client.post("/admin/locations", data={"name": "Downtown", "code": "downtown", "csrf": token})
-    for name, uid, cat, site in [("Ana", "A1", "administrative", 1), ("Cal", "C1", "case_manager", 1),
+    for name, uid, cat, site in [("Ana", "A1", "administrative", 1), ("Cal", "C1", "administrative", 1),
                                  ("Dee", "D1", "in_house_resident", 2)]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat,
                                               "location_id": site, "csrf": token})
@@ -3282,12 +3282,10 @@ def test_administrative_staff_add_employees_at_their_site(client, app):
     assert ana.get("/admin/employees/2").status_code == 403
     assert ana.get("/admin").status_code == 302
 
-    # other staff categories can't add people
+    # Case Managers are in the same category now, so they can add people too
     cal, _ = staff_login(app, "cal", STAFF_PW)
-    assert cal.get("/admin/employees").status_code == 403
-    assert 'href="/admin/employees"' not in cal.get("/staff").get_data(as_text=True)
-    assert cal.post("/admin/employees", data={"name": "X", "tag_uid": "X1", "csrf": csrf_from(cal, "/staff")}
-                    ).status_code == 403
+    assert cal.get("/admin/employees").status_code == 200
+    assert 'href="/admin/employees"' in cal.get("/staff").get_data(as_text=True)
     # signed out: sent to sign in
     assert app.test_client().get("/admin/employees").status_code == 302
 
@@ -3295,7 +3293,7 @@ def test_administrative_staff_add_employees_at_their_site(client, app):
 def test_movement_plans_on_resident_edit_page(client, app):
     token = login(client)
     for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Ana", "A1", "administrative"),
-                           ("Cal", "C1", "case_manager")]:
+                           ("Cal", "C1", "administrative")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     plan = {"plan_date": "2099-01-05", "depart_time": "08:00", "return_time": "17:00", "destination": "ABC Works",
             "purpose": "Employment", "status": "PENDING", "employee_id": 1, "back": "/admin/employees/1#movement",
@@ -3323,13 +3321,13 @@ def test_movement_plans_on_resident_edit_page(client, app):
     # without back=edit, the Movement Plans page works as before
     assert client.post("/movement/1", data={**plan, "back": ""}).headers["Location"].endswith("/movement/1")
 
-    # staff the Movement Plans rules don't allow to edit see the plans read-only
+    # Administrative / Case Managers can edit plans from the Edit page
     for emp_id, user in [(2, "ana"), (3, "cal")]:
         client.post(f"/admin/employees/{emp_id}", data={"action": "set_login", "username": user,
                                                        "password": STAFF_PW, "csrf": token})
     ana, _ = staff_login(app, "ana", STAFF_PW)
     html = ana.get("/admin/employees/1").get_data(as_text=True)
-    assert "ABC Works" in html and "Add Movement Plan" not in html and 'action="/movement/1"' not in html
+    assert "ABC Works" in html and "Add Movement Plan" in html and 'action="/movement/1"' in html
     cal, _ = staff_login(app, "cal", STAFF_PW)
     assert 'action="/movement/1"' in cal.get("/admin/employees/1").get_data(as_text=True)
 
@@ -3469,9 +3467,20 @@ def test_separate_residents_list(client, app):
     assert 'href="/admin/employees?uid=ZZ9"' in dash and 'href="/admin/residents?uid=ZZ9"' in dash
 
 
-def test_case_managers_see_residents_list(client, app):
+def test_case_managers_merged_into_administrative(app):
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO employees (name, tag_uid, category, created_at) VALUES ('Old', 'OLD1', 'case_manager', '2026-01-01T00:00:00')")
+        db.commit()
+    init_db(app)
+    with app.app_context():
+        assert get_db().execute("SELECT category FROM employees WHERE name = 'Old'").fetchone()[0] == "administrative"
+    assert "case_manager" not in CATEGORY_LABELS and CATEGORY_LABELS["administrative"] == "Administrative / Case Managers"
+
+
+def test_case_managers_see_and_add_residents(client, app):
     token = login(client)
-    for name, uid, cat in [("Cal", "C1", "case_manager"), ("Sue", "S1", "security_monitor"),
+    for name, uid, cat in [("Cal", "C1", "administrative"), ("Sue", "S1", "security_monitor"),
                            ("Ivy", "I1", "in_house_resident")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     for emp_id, user in [(1, "cal"), (2, "sue")]:
@@ -3481,13 +3490,10 @@ def test_case_managers_see_residents_list(client, app):
     assert 'href="/admin/residents"' in cal.get("/staff").get_data(as_text=True)
     html = cal.get("/admin/residents").get_data(as_text=True)
     assert "<td>Ivy</td>" in html and 'data-edit="emp-3"' in html          # see and edit residents
-    assert "Add Resident" not in html and "Ask an admin or Administrative staff" in html
-    assert "Residents Without A Register Number" not in html
-    # still can't add people, or see the staff list
+    assert "Add Resident" in html                                      # one category with Administrative now
     assert cal.post("/admin/employees", data={"name": "X", "tag_uid": "X1", "category": "in_house_resident",
-                                              "csrf": csrf_from(cal, "/staff")}).status_code == 403
-    assert cal.get("/admin/employees").status_code == 403
-    assert 'href="/admin/employees"' not in cal.get("/staff").get_data(as_text=True)
+                                              "csrf": csrf_from(cal, "/staff")}).status_code == 302
+    assert cal.get("/admin/employees").status_code == 200
     # Security Monitors don't get it
     sue, _ = staff_login(app, "sue", STAFF_PW)
     assert sue.get("/admin/residents").status_code == 403
@@ -3496,7 +3502,7 @@ def test_case_managers_see_residents_list(client, app):
 
 def test_staff_badge_numbers_only_shown_to_admin(client, app):
     token = login(client)
-    for name, uid, cat in [("Ana", "ANATAG1", "administrative"), ("Cal", "CALTAG2", "case_manager"),
+    for name, uid, cat in [("Ana", "ANATAG1", "administrative"), ("Cal", "CALTAG2", "administrative"),
                            ("Ivy", "IVYTAG3", "in_house_resident")]:
         client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
     client.post("/admin/employees/1", data={"action": "set_login", "username": "ana", "password": STAFF_PW,
@@ -3525,7 +3531,7 @@ def test_menu_tasks_and_help_only_offer_pages_that_open(app):
     admin = app.test_client()
     login(admin)
     t = csrf_from(admin, "/admin/employees")
-    people = (("ada", "administrative"), ("cal", "case_manager"), ("sue", "security_monitor"))
+    people = (("ada", "administrative"), ("cal", "administrative"), ("sue", "security_monitor"))
     for i, (name, cat) in enumerate(people, 1):
         admin.post("/admin/employees", data={"name": name.title(), "tag_uid": f"T{i}", "category": cat, "csrf": t})
         admin.post(f"/admin/employees/{i}", data={"action": "set_login", "username": name, "password": STAFF_PW, "csrf": t})
@@ -3541,8 +3547,7 @@ def test_menu_tasks_and_help_only_offer_pages_that_open(app):
             assert c.get(url).status_code == 200, (who, url)
         pages[who] = links
     assert {"/admin/audit", "/admin/locations", "/eta", "/reports"} <= pages["admin"]
-    assert "/admin/employees" in pages["ada"] and "/eta" not in pages["ada"]
-    assert "/admin/residents" in pages["cal"] and "/admin/employees" not in pages["cal"]
+    assert {"/admin/employees", "/admin/residents", "/eta", "/reports"} <= pages["ada"] and pages["cal"] == pages["ada"]
     assert "/eta" in pages["sue"] and not {"/admin/residents", "/reports", "/admin/audit"} & pages["sue"]
     # the menu marks the page you're on, by its closest match
     nav = clients["sue"].get("/logbook/incidents/new").get_data(as_text=True)

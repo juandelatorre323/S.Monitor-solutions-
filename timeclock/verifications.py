@@ -18,7 +18,7 @@ Approved residences and verified jobs fall due again after HOME_INSPECT_DAYS and
 EMPLOYMENT_VERIFY_DAYS. Pending ones are always due.
 
 Who can do what: all staff and the admin can view and record verifications and notices. Only
-the admin, Administrative staff and Case Managers can add or change residences and employers,
+the admin and Administrative / Case Managers can add or change residences and employers,
 or set their status.
 """
 import io
@@ -31,7 +31,7 @@ from . import sites
 from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now, parse
 from .security import actor_name, audit, safe_back
 
-EDITOR_CATEGORIES = ("administrative", "case_manager")
+EDITOR_CATEGORIES = ("administrative",)
 KINDS = {"home": "Home inspection", "employment": "Employment verification"}
 KIND_NOUNS = {"home": "residence", "employment": "employer"}
 

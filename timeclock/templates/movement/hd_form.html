@@ -17,7 +17,7 @@
 {% if over %}<p class="muted">This plan is over, so it can't be changed.</p>
 {% elif approved %}<div class="card-alert"><span>This plan is approved. Only record a change here when the resident has called the RRC
   for approval <strong>before</strong> the location change. Stops already started can't be changed.</span></div>
-{% elif not editable %}<p class="muted">View only. Only Case Managers and the admin can change or approve plans.</p>{% endif %}
+{% elif not editable %}<p class="muted">View only. Only Administrative / Case Managers and the admin can change or approve plans.</p>{% endif %}
 
 <form method="post" action="{{ url_for('hd_view', hid=hd.id) if hd else url_for('hd_new') }}" class="card" autocomplete="off">
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">

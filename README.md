@@ -15,19 +15,19 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Sites list:** each site has a name, an address, a phone number and a short **kiosk code**. Existing data is moved to a default *Main Site* the first time the app starts with this version. Rename it on the Sites page.
   - **Everyone belongs to one site:** pick the site when adding someone, and change it under Employees (or Residents) → Edit. Their scans, BA/UA results, Secondary Log entries, movement plans and ETA Log entries go with them.
   - **Log Book entries and incident reports** are recorded at the site of the person who wrote them.
-  - **Staff see only their own site:** Administrative staff, Case Managers and Security Monitors see only their site's people and records on every page. Opening another site's record by its link shows "not found".
+  - **Staff see only their own site:** Administrative / Case Managers and Security Monitors see only their site's people and records on every page. Opening another site's record by its link shows "not found".
   - **The admin sees every site.** A site switcher in the top bar narrows every page (dashboard, employees, logs, exports and so on) to one site. With *All sites* selected, the dashboard shows a per-site summary (onsite now, active people, residents overdue, kiosk link), and new Log Book entries and incident reports ask which site they're for.
   - **One kiosk link per site:** for example `/kiosk/downtown`. Open it on that site's kiosk and bookmark it. Each scan records the site it was made at, so a staff member visiting another site shows in that site's *Onsite now* list, and in exports as *scanned_at_site*. The overdue alert on a kiosk lists that site's residents only. With one active site, `/` is its kiosk. With several, `/` asks which site the kiosk is at.
   - **Transferring someone to another site:** on their Edit page, use **Transfer To Another Site** and give a reason. From then on they belong to the new site. Their past scans and log entries stay with the site where they happened. Each transfer is listed under **Site History** and in the audit log of both sites. A person's site can only be changed this way, so every move is on record.
   - **Approved kiosks only:** badge scans are only accepted from devices an admin has approved, so residents can't sign in or out from their own phones. On the kiosk itself, sign in as an admin, open **Sites → Kiosks**, name the kiosk, pick its site and click **Approve This Device**; then log out. The limit turns on with the first approval, and the dashboard shows a warning until then. Approval is tied to that browser and web address: clearing its cookies, or switching browser or address, means approving again. Remove a lost or retired kiosk on the same page. Approvals and removals are in the audit log.
   - **Names are hidden elsewhere:** the kiosk page's *Onsite Now* list shows only on approved kiosks, or when staff or an admin are signed in. Everyone else sees no names.
   - **Adding a medication from a resident's Edit page:** residents' Edit pages have a **Medications** section with **Add Medication** (the same form, reason and history as on the Medications page) and a link to their full medication record.
-  - **Movement plans on a resident's Edit page:** residents' Edit pages have a **Movement Plans** section listing their plans from the last two weeks onwards. Case Managers and the admin can add a plan (**Add Movement Plan**) and edit any plan right there (**Edit** opens the plan's form below the list); saving comes back to the Edit page. Plans made from a religious services request, an itinerary or a home detention plan link to that request instead, since they're changed there. Other staff see the list read-only. The **Movement Plans** tab still lists everyone's plans.
+  - **Movement plans on a resident's Edit page:** residents' Edit pages have a **Movement Plans** section listing their plans from the last two weeks onwards. Administrative / Case Managers and the admin can add a plan (**Add Movement Plan**) and edit any plan right there (**Edit** opens the plan's form below the list); saving comes back to the Edit page. Plans made from a religious services request, an itinerary or a home detention plan link to that request instead, since they're changed there. Other staff see the list read-only. The **Movement Plans** tab still lists everyone's plans.
   - **Editing in place:** on the Sites list, the Movement Plans list, a resident's Medications and a resident's Verifications, **Edit** (or **Change**) opens that item's form in a row right under it. Save and you're back on the same list, with your filters kept. A mistake on the Sites list shows the form again there; elsewhere the item's full page opens with the error and what you typed. New movement plans are added from **+ New Movement Plan** at the top of the list. Each item's own page (History, Open) still works for its history, notices and checks.
-  - **Separate lists for staff and residents:** **Employees** lists Administrative staff, Case Managers and Security Monitors; **Residents** lists In House and Home Detention Residents, with their register numbers and the box for filling in missing ones. Each has its own add form, category filters and archived view, and adding or saving someone returns to the list they're on. An unknown badge on the dashboard can be added as staff or as a resident. Administrative staff see both lists for their site. Case Managers see the Residents list for their site and can edit residents from it, but only the admin and Administrative staff can add people.
-  - **Editing people from the Employees and Residents lists:** **Edit** on a person's row opens their whole Edit page (details, photo, medications, movement plans, login, transfer, archive and delete) in the row under them, loaded the first time it's opened. **Save** returns to the list at their row; the other actions (a photo, a login, a medication or plan) come back with their editor still open. Filters are kept. **Open as a full page** at the bottom opens the usual Edit page. Administrative staff get this for residents.
-  - **Administrative staff can add people:** Administrative staff get an **Employees** tab that lists their site's people and has the **Add Employee** form. They can add staff and residents in any category, always at their own site (there's no site picker for them). Giving a new staff member a Staff Log login stays with the admin. Staff badge numbers (Tag IDs) are shown only to the admin, because a badge number signs in at a kiosk. Each addition is in the audit log under their name.
-  - **Staff can edit residents:** Administrative staff and Case Managers can open a resident's Edit page (the **Edit Resident** button on the resident's medication record) and change everything on it: details, badge, photo, medications, archive, transfer and delete. Only for residents at their own site, a resident can't be made staff, and logins stay with the admin. Every change is in the audit log under their name.
+  - **Separate lists for staff and residents:** **Employees** lists Administrative / Case Managers and Security Monitors; **Residents** lists In House and Home Detention Residents, with their register numbers and the box for filling in missing ones. Each has its own add form, category filters and archived view, and adding or saving someone returns to the list they're on. An unknown badge on the dashboard can be added as staff or as a resident. Administrative staff see both lists for their site. Case Managers see the Residents list for their site and can edit residents from it, but only the admin and Administrative staff can add people.
+  - **Editing people from the Employees and Residents lists:** **Edit** on a person's row opens their whole Edit page (details, photo, medications, movement plans, login, transfer, archive and delete) in the row under them, loaded the first time it's opened. **Save** returns to the list at their row; the other actions (a photo, a login, a medication or plan) come back with their editor still open. Filters are kept. **Open as a full page** at the bottom opens the usual Edit page. Administrative / Case Managers get this for residents.
+  - **Administrative / Case Managers can add people:** Administrative / Case Managers get an **Employees** tab that lists their site's people and has the **Add Employee** form. They can add staff and residents in any category, always at their own site (there's no site picker for them). Giving a new staff member a Staff Log login stays with the admin. Staff badge numbers (Tag IDs) are shown only to the admin, because a badge number signs in at a kiosk. Each addition is in the audit log under their name.
+  - **Staff can edit residents:** Administrative / Case Managers can open a resident's Edit page (the **Edit Resident** button on the resident's medication record) and change everything on it: details, badge, photo, medications, archive, transfer and delete. Only for residents at their own site, a resident can't be made staff, and logins stay with the admin. Every change is in the audit log under their name.
   - **Typing a badge number:** if a badge won't read, type its number in the **Type Badge Number** box on the kiosk and press Enter. The box only shows on devices that may scan, and it clears itself after 15 seconds.
   - **Back to the kiosk when left idle:** opening the kiosk marks that browser tab as a kiosk. If someone in that tab goes on to another page, such as Staff Sign In, Admin or the Staff Log, and walks away, the page goes back to the kiosk after 2 minutes with nobody touching it. A countdown shows for the last 15 seconds; a tap keeps the page open. Staying signed in is unchanged. Other tabs and computers aren't affected. Change the time with `KIOSK_IDLE_SECONDS` (0 turns it off).
   - **Deactivating or deleting a site:** unticking *Active* takes its kiosk offline. A site can only be deleted while nobody belongs to it and it has no records.
@@ -44,13 +44,13 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Existing data:** the first time the app starts with this version, residents without a number get the one from their latest religious service or movement plan request, if it's valid and nobody else has it.
   - **Request forms:** religious service and movement plan requests fill in the resident's number. A number that doesn't match the resident's record is refused. If the resident has no number yet, the one entered on the form is saved to their record.
 - **Name search:** every dropdown that lists people (residents, staff, employees) has a search box beside it. Type any part of a name to narrow the list; Enter picks the first match. Clearing the box shows everyone again.
-- **Five employee categories:** Administrative, Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are onsite.
-- **Staff Log** (`/staff`): one log of past Onsite/Offsite scans (read-only, apart from BA/UA results) and of vehicle searches, pat downs and bag checks (see **Searches** below), for **Administrative, Case Managers and Security Monitors**. Each staff member signs in with their own username and password. Residents can't have a login. Staff can filter by person, category, date and BA/UA results (any positive, BA positive or UA positive). It shows the last 7 days by default. They can't edit or delete anything or open the admin pages.
+- **Four employee categories:** Administrative / Case Managers, Security Monitors, In House Residents and Home Detention Residents. Each person gets one when they are added, and it can be changed later. The category shows as a coloured label on the kiosk and the admin pages. Employees, logs, hours and CSV exports can all be filtered by category, and the dashboard shows how many people from each category are onsite.
+- **Staff Log** (`/staff`): one log of past Onsite/Offsite scans (read-only, apart from BA/UA results) and of vehicle searches, pat downs and bag checks (see **Searches** below), for **Administrative / Case Managers and Security Monitors**. Each staff member signs in with their own username and password. Residents can't have a login. Staff can filter by person, category, date and BA/UA results (any positive, BA positive or UA positive). It shows the last 7 days by default. They can't edit or delete anything or open the admin pages.
 - **Breathalyzer (BA) and Urinalysis (UA) results:** every scan by an **In House Resident** or **Home Detention Resident** has BA and UA columns, each with a Positive and a Negative check box. They appear in both the admin Logs and the Staff Log.
   - Ticking one box unticks the other, and ticking neither means the test wasn't done.
   - Each tick saves straight away and records who set it and when.
   - Positive results are highlighted in red.
-  - The admin and all staff (Administrative, Case Managers, Security Monitors) can record results. Apart from these results, the Staff Log stays read-only.
+  - The admin and all staff (Administrative / Case Managers, Security Monitors) can record results. Apart from these results, the Staff Log stays read-only.
   - The scans CSV includes the BA and UA results, who recorded them and when.
   - **Second staff verifies every UA.** Once a UA result is recorded, it shows **Needs second staff** in red until a different staff member verifies it:
     - Either that person, signed in themselves, picks **Me**, or someone picks them from the list and they confirm with their own badge (approved kiosks only) or password.
@@ -83,8 +83,8 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
 - **Movement Plans** (`/movement`): a form for each In House or Home Detention Resident that says where they may go, when they leave and when they must be back.
   - **What's on the form:** date, 24-hour leave and return-by times, destination, address, purpose, transportation, contact phone, notes or conditions, and status (Pending, Approved, Denied or Cancelled).
   - **Residents overview:** lists every resident with their upcoming approved and pending plans, their next time out, and buttons to view or add plans.
-  - **Who can change plans:** **Case Managers** and the admin can add, edit and copy plans for any resident. *Copy* pre-fills a new form for the next day, which is handy for repeating schedules such as work shifts.
-  - **Who can only view:** Administrative staff and Security Monitors see the same pages read-only.
+  - **Who can change plans:** **Administrative / Case Managers** and the admin can add, edit and copy plans for any resident. *Copy* pre-fills a new form for the next day, which is handy for repeating schedules such as work shifts.
+  - **Who can only view:** Security Monitors see the same pages read-only.
   - **Deleting:** plans are never deleted. A plan that won't happen is set to Cancelled.
   - **Audit trail:** each plan records who created it and who last edited it, with time stamps.
   - **Customising:** to change the purpose choices, edit `PURPOSES` in `timeclock/movement.py`.
@@ -114,7 +114,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
     - **Verification on return:** any staff member records whether the resident brought back the service bulletin or program; *No bulletin* needs a note. Approved requests past their return time and not yet verified are listed under **Waiting for verification**. A verified request can't be changed, which a database trigger enforces.
     - **Print pass:** prints the request in the same layout as the paper form, with the transport mode circled and lines for the resident's signature and the program manager's approval.
     - **Copy to next week** starts a new pending request for the same church a week later.
-- **ETA Log** (`/eta`): every resident who is offsite, and when they're expected back. It's for **Security Monitors**, **Case Managers** and the admin.
+- **ETA Log** (`/eta`): every resident who is offsite, and when they're expected back. It's for **Security Monitors**, **Administrative / Case Managers** and the admin.
   - **Opening:** an entry opens automatically when an In House or Home Detention Resident scans **Offsite**, whether by badge or by a manual punch. The ETA is the return-by time of their **approved movement plan** for that day. With no approved plan, the entry shows *No approved plan* and has no ETA.
   - **Offsite now:** lists **Overdue** residents first, highlighted red, then those with no ETA, then everyone else by soonest ETA. A live countdown shows "due in 25 min" or "40 min late", and the page refreshes every minute.
   - **Verified:** a check box that saves immediately and records who ticked it and when.
@@ -122,9 +122,9 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Follows the movement plan:** while the resident is out, the ETA stays matched to their plan's return-by time. A plan approved, edited, cancelled or denied after they left updates the entry the next time the log is viewed or checked, and each change is recorded in the Audit Log as *ETA matched to movement plan*. Once staff extend an ETA by hand, their time is kept. Entries for residents who are already back are not changed.
   - **Closing:** the entry closes when the resident scans **Onsite** again. The **Returned** list then shows whether they were on time or how many minutes late, with the original ETA if it was extended. It can be filtered by resident and date.
   - **Dashboard:** the admin dashboard shows a **residents overdue** count that links to the log.
-  - **Kiosk overdue alert (Security Monitors and Case Managers):** the public kiosk never shows resident names. Two ways a Security Monitor or Case Manager sees overdue residents there:
-    - **Badge scan:** when a Security Monitor or Case Manager scans their own badge, the scan card lists every overdue resident and how late they are, for 15 seconds. It shows "No residents overdue" when everyone is on time.
-    - **Signed in on the kiosk:** tap **Staff Sign In** at the bottom of the kiosk and sign in with a Security Monitor or Case Manager login (the admin login also works). The kiosk then keeps a red **overdue banner** at the top. It refreshes every 30 seconds, sounds a tone when a new resident becomes overdue, and links to the ETA Log. The footer shows *Overdue Alerts On* while it's active. Administrative staff don't get the alert.
+  - **Kiosk overdue alert (Security Monitors and Administrative / Case Managers):** the public kiosk never shows resident names. Two ways a Security Monitor or Administrative / Case Manager sees overdue residents there:
+    - **Badge scan:** when a Security Monitor or Administrative / Case Manager scans their own badge, the scan card lists every overdue resident and how late they are, for 15 seconds. It shows "No residents overdue" when everyone is on time.
+    - **Signed in on the kiosk:** tap **Staff Sign In** at the bottom of the kiosk and sign in with a Security Monitor or Administrative / Case Manager login (the admin login also works). The kiosk then keeps a red **overdue banner** at the top. It refreshes every 30 seconds, sounds a tone when a new resident becomes overdue, and links to the ETA Log. The footer shows *Overdue Alerts On* while it's active.
 - **Log Book** (`/logbook`): a time-stamped record of everything that happens on a shift. All staff and the admin can use it.
   - **Onsite activity:** headcount / round, incident, visitor, delivery, maintenance, shift change or general note. Each has details and, optionally, a resident and a person contacted.
   - **Offsite verification:** checks that a resident who is out is where they should be. It records the method (phone call to the resident, call to the employer or destination, site visit, GPS / electronic monitoring, other), who was contacted, details, and **Verified / Not verified** check boxes. A *Verified* result also ticks Verified on the resident's open ETA Log entry. *Not verified* is highlighted red.
@@ -137,7 +137,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
     - **Check boxes:** injuries (details required), medical/EMS, police called, who was notified, and follow-up needed (details required).
     - **Log Book entry:** filing adds an *Incident* entry to the Log Book, highlighted, that links to the full report.
     - **No editing:** the original report can't be changed. Anyone can add time-stamped **addenda**.
-    - **Review:** the admin, Administrative staff and Case Managers can set the status to Open, Under review or Closed. Closing needs review notes, and every review is added to the addenda so nothing is overwritten.
+    - **Review:** the admin and Administrative / Case Managers can set the status to Open, Under review or Closed. Closing needs review notes, and every review is added to the addenda so nothing is overwritten.
     - **Report list:** open reports appear first and can be filtered by status, resident and date. The **Incident reports** button on the Log Book shows how many are still open. Each report has a print layout.
 - **Admin area** (`/admin`), password protected:
   - Dashboard: who is in now, today's activity and unregistered tags.
@@ -150,7 +150,7 @@ An employee taps their badge once to go **onsite** and again to go **offsite**. 
   - **Readable CSV files:** every export except the audit log uses plain headings (*Date And Time*, *Scanned At Site*), dates as 12/31/2026 and times as 12/31/2026 08:30 (24-hour), and Yes/No. The audit log CSV keeps its raw values so its hash chain can still be checked.
 - All data is kept in one SQLite file. No database server is needed.
 
-To rename the categories or add more, edit the `CATEGORIES` list in `timeclock/db.py`. If you upgrade a database created before categories existed, everyone in it is set to Administrative and can be changed afterwards.
+To rename the categories or add more, edit the `CATEGORIES` list in `timeclock/db.py`. If you upgrade a database created before categories existed, everyone in it is set to Administrative / Case Managers and can be changed afterwards. Anyone stored as a Case Manager from before the two categories were merged is moved to Administrative / Case Managers when the app starts.
 
 ## Quick start
 
@@ -186,7 +186,7 @@ To use it from phones **outside** the building's network, put it behind a revers
 
 ## Giving staff access to the Staff Log
 
-1. In the admin area, open **Employees**, then **Edit** on the person. They must be in Administrative, Case Managers or Security Monitors.
+1. In the admin area, open **Employees**, then **Edit** on the person. They must be in Administrative / Case Managers or Security Monitors.
 2. Under **Staff Log login**, choose a username and a password of at least 8 characters, then click **Create login**. Each username can belong to only one person, across admin and staff logins.
 3. The person signs in on the same sign-in page as admins: the **Sign In** link on the kiosk, or `/login`. The old addresses `/admin/login` and `/staff/login` open the same page.
 
@@ -300,7 +300,7 @@ Internally, and in the API, onsite is stored as `IN` and offsite as `OUT`. `stat
 - Saved counts can't be edited. The count page lists differences from the scans, for example someone marked present who never scanned back Onsite.
 - A count outside a scheduled window (a recount or an emergency count) is saved as an extra count.
 
-**Beds and rooms** (*Beds And Rooms* tab, `/accountability/beds`). Admins, Administrative staff and Case Managers add the rooms under **Set Up Rooms**; all staff can assign beds.
+**Beds and rooms** (*Beds And Rooms* tab, `/accountability/beds`). Admins and Administrative / Case Managers add the rooms under **Set Up Rooms**; all staff can assign beds.
 
 - Drag an In House Resident onto a bed. On a touch screen, tap the resident and then the bed. Dropping onto a taken bed offers to swap the two.
 - Flag a resident as in **Isolation** or **Quarantine**, and set rooms aside for it. The app warns before mixing flagged and unflagged residents, or men and women, in one room. The audit log records any warning that was overridden.
@@ -325,7 +325,7 @@ Paper sheets don't replace the count in the app: enter each count under Accounta
 - Open cases show in the alert bar until they are closed. Only one open case per resident.
 - The step list and wording are in `timeclock/accountability.py` (`STEPS`). Check them, and the notification deadlines, against your contract's Statement of Work and your escape procedure.
 
-**Reports.** **Reports** in the top bar, for the admin, Administrative staff and Case Managers. Opening a report is recorded in the audit log.
+**Reports.** **Reports** in the top bar, for the admin and Administrative / Case Managers. Opening a report is recorded in the audit log.
 
 - **Daily accountability report** (one site, one day):
   - population, and every scheduled count (done, missed or upcoming) plus extra counts;
@@ -344,7 +344,7 @@ Paper sheets don't replace the count in the app: enter each count under Accounta
 - discontinued medications, with when, by whom and why;
 - the full change history. Each page can be printed.
 
-**Who can do what.** All staff and the admin can view, because Security Monitors often observe residents taking medication. Only the admin, Administrative staff and Case Managers can add, change or discontinue (`EDITOR_CATEGORIES` in `timeclock/medications.py`). Staff only see residents of their own site.
+**Who can do what.** All staff and the admin can view, because Security Monitors often observe residents taking medication. Only the admin and Administrative / Case Managers can add, change or discontinue (`EDITOR_CATEGORIES` in `timeclock/medications.py`). Staff only see residents of their own site.
 
 **How it's made auditable**
 
@@ -387,7 +387,7 @@ All staff can record doses and counts and void entries. All of it goes in the au
 - **Due now.** Pending records, and approved or verified ones whose last Verified result is older than `HOME_INSPECT_DAYS` or `EMPLOYMENT_VERIFY_DAYS` (default 30 each), are listed under **Due now**. Voiding the last good verification makes a record due again.
 - **Export.** **Export CSV** lists every record with its status, last verification and notice count.
 
-All staff can record notices and verifications. Only Administrative staff, Case Managers and the admin can add or change residences and employers, set their status or export. Every action goes in the audit log under the person's name. A resident with a verification record can't be deleted, only deactivated.
+All staff can record notices and verifications. Only Administrative / Case Managers and the admin can add or change residences and employers, set their status or export. Every action goes in the audit log under the person's name. A resident with a verification record can't be deleted, only deactivated.
 
 ## Security and audit
 

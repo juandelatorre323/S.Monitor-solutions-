@@ -69,7 +69,7 @@
     <p>{% if is_admin %}<a href="{{ url_for('kiosk_devices') }}">Kiosks</a> · {% endif %}<a href="{{ url_for('login') }}">Switch User</a></p>
     {% else %}
     <a class="btn primary" href="{{ url_for('login') }}">Staff Sign In</a>
-    <p><a href="{{ url_for('login', next=request.path) }}" title="Sign in as a Security Monitor or Case Manager to keep overdue alerts on this screen">Sign in and stay on this screen</a></p>
+    <p><a href="{{ url_for('login', next=request.path) }}" title="Sign in as a Security Monitor or Administrative / Case Manager to keep overdue alerts on this screen">Sign in and stay on this screen</a></p>
     {% endif %}
     <p><a href="{{ url_for('privacy') }}">Privacy Policy</a> · <a href="{{ url_for('terms') }}">Terms And Conditions</a></p>
   </div>

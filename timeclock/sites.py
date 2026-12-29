@@ -6,7 +6,7 @@ reports carry their own site. Each scan also records the site whose kiosk took i
 is what "Onsite now" is based on.
 
 Who sees what:
-- Staff (Administrative, Case Managers, Security Monitors) see only their own site.
+- Staff (Administrative / Case Managers, Security Monitors) see only their own site.
 - The admin sees every site, or one site picked with the site switcher in the top bar.
 - Each kiosk is opened at its own link, /kiosk/<code>.
 """
@@ -94,12 +94,12 @@ def in_scope(location_id):
     return sid is None or location_id == sid
 
 
-RESIDENT_EDITORS = ("administrative", "case_manager")
+RESIDENT_EDITORS = ("administrative",)
 
 
 def resident_editor():
     """May the person signed in edit residents' records (Edit page, photo, medications)? The admin, and
-    Administrative staff and Case Managers (at their own site)."""
+    Administrative / Case Managers (at their own site)."""
     if session.get("admin"):
         return True
     staff = current_staff()
@@ -111,7 +111,7 @@ EMPLOYEE_ADDERS = ("administrative",)
 
 def employee_adder():
     """May the person signed in add new people (staff and residents)? The admin, at any site, and
-    Administrative staff, at their own site only. Giving someone a Staff Log login stays with the admin."""
+    Administrative / Case Managers, at their own site only. Giving someone a Staff Log login stays with the admin."""
     if session.get("admin"):
         return True
     staff = current_staff()

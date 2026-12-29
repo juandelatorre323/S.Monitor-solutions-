@@ -148,7 +148,7 @@
     <a class="btn small" href="{{ url_for('movement_list', employee=emp.id) }}">View All Plans</a>
   </div>
   <p class="muted">Plans from the last two weeks onwards, soonest first.
-    {% if not movement_editor %}Only Case Managers and the admin can add or change movement plans.{% endif %}</p>
+    {% if not movement_editor %}Only Administrative / Case Managers and the admin can add or change movement plans.{% endif %}</p>
   {% set statuses = movement_form.statuses %}{% set purposes = movement_form.purposes %}
   <table>
     <tr><th>Date</th><th>Out – Back</th><th>Destination</th><th>Status</th><th></th></tr>
@@ -247,7 +247,7 @@
     </form>
     {% endif %}
   {% else %}
-    <p class="muted">Only Administrative, Case Managers and Security Monitors can have a Staff Log login.
+    <p class="muted">Only Administrative / Case Managers and Security Monitors can have a Staff Log login.
       {% if emp.password_hash %}This person has an old login that no longer works because of their category.{% endif %}</p>
   {% endif %}
 </section>

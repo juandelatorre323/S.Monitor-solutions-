@@ -15,13 +15,13 @@ from flask import (abort, flash, has_request_context, jsonify, redirect, render_
                    url_for)
 
 # Who sees the overdue alert on the kiosk (plus the admin).
-ALERT_CATEGORIES = ("security_monitor", "case_manager")
+ALERT_CATEGORIES = ("security_monitor", "administrative")
 
 from . import sites
 from .security import actor_name, audit
 from .db import RESIDENT_CATEGORIES, fmt, get_db, now, parse
 
-ETA_CATEGORIES = ("security_monitor", "case_manager")
+ETA_CATEGORIES = ("security_monitor", "administrative")
 # Entries whose Offsite scan was voided (the departure didn't happen) are left out.
 _NOT_VOIDED = "l.out_punch_id NOT IN (SELECT id FROM punches WHERE voided_at IS NOT NULL)"
 # Archived people have left the program: their last departure stays in the history but is never overdue.
@@ -166,10 +166,10 @@ def register(app, current_staff):
 
     @app.get("/api/overdue")
     def api_overdue():
-        """Overdue residents for the kiosk banner. Security Monitors, Case Managers and the admin only."""
+        """Overdue residents for the kiosk banner. Security Monitors, Administrative / Case Managers and the admin only."""
         staff = current_staff()
         if not can_see_alert(staff):
-            return jsonify({"error": "Sign in as a Security Monitor or Case Manager to see overdue alerts."}), 403
+            return jsonify({"error": "Sign in as a Security Monitor or Administrative / Case Manager to see overdue alerts."}), 403
         if session.get("admin"):
             # The admin's kiosk shows that kiosk's site (?site=<code>), else the site they're viewing.
             site = sites.site_by_code(request.args.get("site")) if request.args.get("site") else None

@@ -12,7 +12,7 @@ What makes it auditable:
   written to the audit log (hash-chained, see security.py).
 
 Who can do what: all staff and the admin can view (Security Monitors often observe residents
-taking their medication). Only the admin, Administrative staff and Case Managers can add,
+taking their medication). Only the admin and Administrative / Case Managers can add,
 change or discontinue.
 """
 import io
@@ -26,7 +26,7 @@ from . import sites
 from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, fmt, get_db, now
 from .security import actor_name, audit, audit_seen, safe_back
 
-EDITOR_CATEGORIES = ("administrative", "case_manager")
+EDITOR_CATEGORIES = ("administrative",)
 ROUTES = ["Oral", "Sublingual", "Topical", "Inhaled", "Injection", "Eye drops", "Ear drops", "Nasal", "Patch",
           "Other"]
 FREQUENCIES = ["Once daily", "Twice daily", "Three times daily", "Four times daily", "Every morning",

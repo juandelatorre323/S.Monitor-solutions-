@@ -7,7 +7,7 @@
   usually asks about. Printable and CSV.
 - Resident activity: one resident's full record over a date range.
 
-Who can see them: the admin, Administrative staff and Case Managers.
+Who can see them: the admin and Administrative / Case Managers.
 """
 import io
 from datetime import datetime, timedelta
@@ -20,7 +20,7 @@ from .call_log import ALL_ENTRIES_SQL, ENTRY_TYPE
 from .db import ReadableCSV, CATEGORY_LABELS, RESIDENT_CATEGORIES, SECONDARY_TYPES, fmt, get_db, now, parse
 from .security import actor_name, audit
 
-REPORT_CATEGORIES = ("administrative", "case_manager")
+REPORT_CATEGORIES = ("administrative",)
 _NOT_VOIDED = "l.out_punch_id NOT IN (SELECT id FROM punches WHERE voided_at IS NOT NULL)"
 # Secondary Log results that are flagged (contraband found, call not verified).
 _FLAGGED = " OR ".join(f"(s.kind = '{k}' AND s.result = '{t['flag']}')"
