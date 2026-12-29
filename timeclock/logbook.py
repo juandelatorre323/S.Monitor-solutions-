@@ -17,7 +17,7 @@ from .db import (CATEGORY_LABELS, DIRECTION_LABELS, RESIDENT_CATEGORIES, SECONDA
                  fmt, get_db, now)
 
 # "Incident" is a quick one-line note; full reports go through the incident report form.
-ONSITE_TYPES = ["Headcount / round", "Incident", "Visitor", "Delivery", "Maintenance", "Shift change",
+ONSITE_TYPES = ["Headcount / Wellness", "Incident", "Visitor", "Delivery", "Maintenance", "Shift change",
                 "General note"]
 VERIFY_METHODS = ["Phone call to resident", "Call to employer / destination", "Site visit",
                   "GPS / electronic monitoring", "Other"]

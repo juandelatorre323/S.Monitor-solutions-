@@ -759,7 +759,7 @@ def test_logbook(client, app):
         get_db().commit()
 
     # onsite activity, no resident needed
-    sm.post("/logbook", data={"kind": "onsite", "date": today, "time": t, "onsite_type": "Headcount / round",
+    sm.post("/logbook", data={"kind": "onsite", "date": today, "time": t, "onsite_type": "Headcount / Wellness",
                               "details": "Headcount: 12 present", "csrf": st})
     # offsite verification, verified -> also ticks the ETA entry
     r = sm.post("/logbook", data={"kind": "offsite", "date": today, "time": t, "method": "Call to employer / destination",
