@@ -185,6 +185,8 @@ body.embed .acct-bar { display: none; }
 .checkin-toast button { font-size: 1.2rem; line-height: 1; padding: 0 .2rem; }
 @media print { .checkin-toasts { display: none; } }
 .result-opts .tick + .tick { margin-top: 0; }
+.tick.shown, .tick.shown input { cursor: default; }
+.tick.shown:not(:has(input:checked)) { color: var(--muted); }
 label.grow { flex: 1 1 220px; }
 
 /* Movement plans */

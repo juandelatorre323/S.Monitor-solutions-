@@ -23,7 +23,7 @@ LABELS = {
 # Stored codes shown as words.
 CODES = {**TEST_RESULTS, **CATEGORY_LABELS, **{k: t["label"] for k, t in SECONDARY_TYPES.items()},
          "official_call": "Official Call",
-         "VERIFIED": "Verified", "UNVERIFIED": "Not verified", "REACHED": "Reached", "NO_CONTACT": "No contact",
+         "VERIFIED": "Verified", "UNVERIFIED": "Not verified", "REACHED": "Successful call", "NO_CONTACT": "Unsuccessful call",
          "CLEAR": "Clear", "FOUND": "Contraband found", "IN": "Onsite", "OUT": "Offsite",
          "call_in": "Resident call-in", "check_in": "Monitor check-in", "onsite": "Onsite", "offsite": "Offsite"}
 _TS = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$")

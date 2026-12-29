@@ -12,7 +12,7 @@
   can't be edited or deleted. An official call's result can be corrected: tick the other box. It saves straight away.</p>
 {% else %}
 <p class="muted no-print">Every call about a resident's whereabouts, in one log: official calls by staff, call-ins from
-  Home Detention Residents, and check-ins by security monitors. Each entry has its own time stamp and records whether
+  Home Detention Residents, and check-ins on any resident by security monitors. Each entry has its own time stamp and records whether
   the resident's whereabouts were verified. Entries can't be edited or deleted. An official call's result can be
   corrected: tick the other box. It saves straight away.</p>
 {% endif %}
@@ -28,7 +28,7 @@
       {% for c in (s.call_in, s.check_in) %}
       <td>{% if c %}{{ c.ts|dt('hm') }}<br>
         <small class="{{ 'bad' if c.location_result == 'UNVERIFIED' or c.contact_result == 'NO_CONTACT' else 'muted' }}">
-          {% if c.contact_result == 'NO_CONTACT' %}No contact{% else %}{{ location_results[c.location_result] }}{% endif %}{% if c.location %} · {{ c.location }}{% endif %}</small>
+          {% if c.contact_result == 'NO_CONTACT' %}{{ contact_results.NO_CONTACT }}{% else %}{{ location_results[c.location_result] }}{% endif %}{% if c.location %} · {{ c.location }}{% endif %}</small>
         {% else %}<span class="muted">—</span>{% endif %}</td>
       {% endfor %}
       <td>{% if s.problems %}{% for p in s.problems %}<span class="tag off">{{ p }}</span> {% endfor %}
@@ -50,7 +50,7 @@
   {% if residents %}
   <fieldset class="row call-types">
     <legend>Type</legend>
-    {% for key, label in types.items() if key == 'official' or callers %}
+    {% for key, label in types.items() if key != 'call_in' or can_call_in %}
     <label class="tick"><input type="radio" name="call_type" value="{{ key }}" {% if form_type == key %}checked{% endif %}>
       <strong>{{ label }}</strong></label>
     {% endfor %}
@@ -91,12 +91,12 @@
         data-type="call_in check_in">
     {% if in_house %}<input type="hidden" name="log" value="in_house">{% endif %}
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-    <input type="hidden" name="kind" value="{{ form_type if form_type in kinds else 'call_in' }}">
+    <input type="hidden" name="kind" value="{{ form_type if form_type in kinds else 'check_in' }}">
     <div class="row">
-      <label>{{ 'In House' if in_house else 'Home Detention' }} Resident
+      <label>Resident
         <select name="employee_id" required>
           <option value="">Choose A Resident…</option>
-          {% for r in callers %}<option value="{{ r.id }}" {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+          {% for r in callers %}<option value="{{ r.id }}" {% if not in_house and r.category == 'in_house_resident' %}data-check-in-only{% endif %} {% if form_employee == r.id %}selected{% endif %}>{{ r.name }}{% if not in_house %} ({{ r.category|category }}){% endif %}</option>{% endfor %}
         </select>
       </label>
       <label>Date <input type="date" name="date" value="{{ today }}" required></label>
@@ -117,7 +117,7 @@
       </label>
       <label>Phone Number (Optional) <input name="phone" maxlength="40" placeholder="e.g. 555-0100" size="14"></label>
       <fieldset class="result-pick" data-for="check_in">
-        <legend>Contact</legend>
+        <legend>Call Result</legend>
         <span class="result-opts" data-group="contact">
           {% for k, label in contact_results.items() %}
           <label class="tick {{ 'pos' if k == 'NO_CONTACT' else 'neg' }}"><input type="checkbox" name="contact_result" value="{{ k }}"> {{ label }}</label>
@@ -209,7 +209,10 @@
       </td>
       {% else %}
       <td>
-        {% if c.contact_result %}{{ contact_results[c.contact_result] }}<br>{% endif %}
+        {% if c.contact_result %}{% for k, label in contact_results.items() %}
+        <label class="tick shown {{ 'pos' if k == 'NO_CONTACT' else 'neg' }}"><input type="checkbox" disabled {% if c.contact_result == k %}checked{% endif %}
+               aria-label="{{ label }} for {{ c.name }}"> {{ label }}</label>
+        {% endfor %}{% endif %}
         {% if c.location_result %}<span class="{{ 'bad' if c.location_result == 'UNVERIFIED' }}">{{ location_results[c.location_result] }}</span>{% endif %}
       </td>
       {% endif %}
@@ -241,8 +244,8 @@
 <script src="{{ url_for('static', filename='tests.js', v='20261209') }}"></script>
 <script>
   // One type at a time: Official Call shows its form; Resident Call-In and Monitor Check-In share the
-  // Home Detention form and show their own fields. In each result pair only one box can be ticked, and
-  // "No contact" means the location can't be verified.
+  // same form and show their own fields. Check-ins are for every resident; on the main Call Log, call-ins are
+  // for Home Detention Residents. In each result pair only one box can be ticked, and an unsuccessful call means the location can't be verified.
   (function () {
     const picks = document.querySelectorAll("input[name=call_type]");
     const forms = document.querySelectorAll("#call-form form[data-type]");
@@ -257,6 +260,10 @@
         const on = el.dataset.for === kind;
         el.hidden = !on;
         for (const x of el.querySelectorAll("input, select")) { x.disabled = !on; if (!on && x.type === "checkbox") x.checked = false; }
+      }
+      for (const o of hd.querySelectorAll("option[data-check-in-only]")) {
+        o.hidden = o.disabled = kind !== "check_in";
+        if (o.disabled && o.selected) hd.elements.employee_id.value = "";
       }
       const noContact = hd.querySelector("input[value=NO_CONTACT]").checked;
       const verified = hd.querySelector("[data-group=location] input[value=VERIFIED]");
@@ -274,7 +281,7 @@
         const contact = hd.querySelector("[data-group=contact] input:checked");
         const loc = hd.querySelector("[data-group=location] input:checked");
         let msg = "";
-        if (hd.elements.kind.value === "check_in" && !contact) msg = "Tick Reached resident or No contact.";
+        if (hd.elements.kind.value === "check_in" && !contact) msg = "Tick Successful call or Unsuccessful call.";
         else if (!loc && !(contact && contact.value === "NO_CONTACT")) msg = "Tick Location verified or Location not verified.";
         if (msg) { e.preventDefault(); alert(msg); }
       });

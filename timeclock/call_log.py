@@ -5,7 +5,7 @@ Three types of entry share the page and the list:
     about, when, the number called, who they spoke with, why, and whether the whereabouts were verified.
     Saved in call_log; the result can be corrected.
   * Resident Call-In and Monitor Check-In: Home Detention Residents calling in, and security monitors
-    checking on them, with the location verified or not. Saved in hd_calls (homedetention.py, which also
+    checking on any resident (a successful call or not), with the location verified or not. Saved in hd_calls (homedetention.py, which also
     keeps their rules and the Last Contact summary shown here).
 The In House Call Log (/accountability/calls/in-house) is the same log for In House Residents only: their
 official calls, and their own call-ins and check-ins while they're out.
@@ -182,7 +182,7 @@ def register(app, staff_required, admin_required):
         return render_template(
             "accountability/calls.html", calls=entries(f, limit=2000), residents=people, in_house=in_house,
             page="in_house_calls" if in_house else "call_log",
-            callers=people if in_house else [r for r in hd_people if r["active"]],
+            callers=people, can_call_in=in_house or any(r["active"] for r in hd_people),
             summary=[] if in_house else homedetention.summary(hd_people),
             hours=current_app.config["HD_CONTACT_HOURS"], types=TYPES,
             f={k: v or "" for k, v in f.items()}, results=RESULTS, flag=FLAG, purposes=PURPOSES,

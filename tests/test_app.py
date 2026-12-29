@@ -2652,6 +2652,8 @@ def test_in_house_call_log(client, app):
                     follow_redirects=True)
     assert "Pick an In House Resident." in r.get_data(as_text=True)
     client.post("/accountability/home-detention", data={**when, **bad, "employee_id": 1})
+    html = client.get("/accountability/calls").get_data(as_text=True)
+    assert "Ivy (In House Residents)" in html.split('id="hd-add"')[1].split("</form>")[0]
     html = client.get(url).get_data(as_text=True)
     assert "<h1>In House Call Log" in html and "Calls (2)" in html
     assert "Job site" in html and "Contact 1" in html and "Contact 2" not in html and "<td>Hank</td>" not in html
@@ -2662,6 +2664,33 @@ def test_in_house_call_log(client, app):
                                                    "purpose": "Other", "result": "UNVERIFIED"})
     assert r.headers["Location"].endswith(url)
     assert app.test_client().get(url).status_code == 302
+
+
+def test_check_ins_tick_successful_or_unsuccessful_for_every_resident(client, app):
+    from timeclock.db import now as real_now
+    token = login(client)
+    for name, uid, cat in [("Ivy", "I1", "in_house_resident"), ("Hank", "H1", "home_detention_resident"),
+                           ("Sue", "S1", "security_monitor")]:
+        client.post("/admin/employees", data={"name": name, "tag_uid": uid, "category": cat, "csrf": token})
+    t = real_now() - timedelta(minutes=1)
+    check = {"date": t.strftime("%Y-%m-%d"), "time": t.strftime("%H:%M"), "csrf": token, "kind": "check_in",
+             "method": "Phone call to resident"}
+
+    def post(**kw):
+        return client.post("/accountability/home-detention", data={**check, **kw}, follow_redirects=True).get_data(as_text=True)
+
+    form = client.get("/accountability/calls").get_data(as_text=True).split('id="hd-add"')[1].split("</form>")[0]
+    assert "Successful call" in form and "Unsuccessful call" in form and "Ivy" in form and "Hank" in form
+    assert "Tick Successful call or Unsuccessful call." in post(employee_id=1, location_result="VERIFIED")
+    assert "Pick an In House or Home Detention Resident." in post(employee_id=3, contact_result="NO_CONTACT")
+    assert "logged for Ivy" in post(employee_id=1, contact_result="REACHED", location_result="VERIFIED")
+    html = post(employee_id=2, contact_result="NO_CONTACT")
+    assert "logged for Hank" in html and "Last check: unsuccessful call" in html
+    ticked = lambda label, name: re.search(rf'checked\s+aria-label="{label} for {name}"', html) is not None
+    assert ticked("Successful call", "Ivy") and not ticked("Unsuccessful call", "Ivy")
+    assert ticked("Unsuccessful call", "Hank") and not ticked("Successful call", "Hank")
+    csv_text = client.get("/admin/calls.csv").get_data(as_text=True)
+    assert ",Successful call," in csv_text and ",Unsuccessful call," in csv_text
 
 
 def test_scans_only_from_approved_kiosks(client, app):

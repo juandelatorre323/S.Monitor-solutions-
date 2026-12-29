@@ -4,8 +4,8 @@ in the Call Log (call_log.py, /accountability/calls); the old Home Detention add
 Two logs on one page:
   * Call-ins: a Home Detention Resident calls in; staff record where they say they are and
     whether that location was verified (caller ID, call-back, GPS, video...).
-  * Monitor check-ins: a security monitor checks on the resident (phone call, home visit, GPS...),
-    records whether they reached them and whether the location was verified.
+  * Monitor check-ins: a security monitor checks on any resident, In House or Home Detention (phone call,
+    visit, GPS...), and ticks whether the call was successful and whether the location was verified.
 
 Entries can't be edited or deleted; the admin can void one with a reason and it stays visible.
 A summary shows, for each active Home Detention Resident, when they were last heard from and
@@ -18,7 +18,7 @@ from flask import abort, current_app, flash, redirect, request, session, url_for
 
 from . import sites
 from .security import actor_name, audit
-from .db import fmt, get_db, now
+from .db import RESIDENT_CATEGORIES, fmt, get_db, now
 
 HD_CATEGORY = "home_detention_resident"
 IN_HOUSE = "in_house_resident"
@@ -27,13 +27,14 @@ KINDS = {"call_in": "Resident call-in", "check_in": "Monitor check-in"}
 CALL_IN_METHODS = ["Caller ID matches approved phone", "Called back on approved phone",
                    "GPS / electronic monitoring", "Video call", "Other"]
 # How the monitor checked on the resident.
-CHECK_IN_METHODS = ["Phone call to resident", "Home visit", "GPS / electronic monitoring", "Video call", "Other"]
+CHECK_IN_METHODS = ["Phone call to resident", "Home visit", "In-person visit", "GPS / electronic monitoring", "Video call", "Other"]
 METHODS = {"call_in": CALL_IN_METHODS, "check_in": CHECK_IN_METHODS}
 # The In House Call Log: In House Residents calling in, or checked on, while they're out.
 IN_HOUSE_METHODS = {"call_in": CALL_IN_METHODS,
-                    "check_in": [m.replace("Home visit", "In-person visit") for m in CHECK_IN_METHODS]}
+                    "check_in": [m for m in CHECK_IN_METHODS if m != "Home visit"]}
 LOCATION_RESULTS = {"VERIFIED": "Location verified", "UNVERIFIED": "Location not verified"}
-CONTACT_RESULTS = {"REACHED": "Reached resident", "NO_CONTACT": "No contact"}
+# Did the check-in reach the resident? (Stored as REACHED / NO_CONTACT.)
+CONTACT_RESULTS = {"REACHED": "Successful call", "NO_CONTACT": "Unsuccessful call"}
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -84,7 +85,7 @@ def summary(people):
         if not reached or reached < cutoff:
             problems.append(f"Not reached in {hours} h" if reached else "Never reached")
         if latest is not None and is_flagged(latest):
-            problems.append("Last check: " + ("no contact" if latest["contact_result"] == "NO_CONTACT"
+            problems.append("Last check: " + ("unsuccessful call" if latest["contact_result"] == "NO_CONTACT"
                                               else "location not verified"))
         out.append({"id": r["id"], "name": r["name"], "call_in": last["call_in"],
                     "check_in": last["check_in"], "reached": reached, "problems": problems})
@@ -115,7 +116,8 @@ def register(app, staff_required, current_staff):
     @staff_required
     def home_detention_add():
         f = request.form
-        # The In House Call Log's form saves here too, for In House Residents only.
+        # The In House Call Log's form saves here too, for In House Residents only. On the main Call Log,
+        # check-ins are for every resident and call-ins for Home Detention Residents.
         in_house = f.get("log") == "in_house"
         page = "in_house_calls" if in_house else "call_log"
         methods = IN_HOUSE_METHODS if in_house else METHODS
@@ -141,9 +143,11 @@ def register(app, staff_required, current_staff):
         elif ts > fmt(now() + timedelta(minutes=5)):
             errors.append("The time can't be in the future.")
         emp = get_db().execute("SELECT * FROM employees WHERE id = ?", (emp_id,)).fetchone() if emp_id else None
-        if emp is None or emp["category"] != (IN_HOUSE if in_house else HD_CATEGORY) \
-                or not sites.in_scope(emp["location_id"]):
-            errors.append("Pick an In House Resident." if in_house else "Pick a Home Detention Resident.")
+        allowed = (IN_HOUSE,) if in_house else RESIDENT_CATEGORIES if kind == "check_in" else (HD_CATEGORY,)
+        if emp is None or emp["category"] not in allowed or not sites.in_scope(emp["location_id"]):
+            errors.append("Pick an In House Resident." if in_house else
+                          "Pick an In House or Home Detention Resident." if kind == "check_in" else
+                          "Pick a Home Detention Resident.")
         if kind in KINDS and method not in methods[kind]:
             errors.append("Pick how the location was verified." if kind == "call_in"
                           else "Pick how you checked on the resident.")
@@ -152,9 +156,9 @@ def register(app, staff_required, current_staff):
         if kind == "call_in":
             contact = None                       # they called us: contact was made
         elif kind == "check_in" and contact not in CONTACT_RESULTS:
-            errors.append("Tick Reached resident or No contact.")
+            errors.append("Tick Successful call or Unsuccessful call.")
         if contact == "NO_CONTACT" and loc_result == "VERIFIED":
-            errors.append("A location can't be verified when there was no contact.")
+            errors.append("A location can't be verified when the call was unsuccessful.")
         if not loc_result and contact != "NO_CONTACT":
             errors.append("Tick Location verified or Location not verified.")
         if errors:
